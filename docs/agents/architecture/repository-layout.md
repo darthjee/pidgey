@@ -6,11 +6,11 @@ Define the top-level folders of the repository and their responsibilities.
 | --- | --- |
 | `source/` | Backend (PHP). Contains `composer.json`, `lib/` (PSR-4 code), the public web root with the front controller, migrations and tests. |
 | `frontend/` | React admin UI (Vite project). See [frontend/layout.md](../frontend/layout.md). |
-| `clients/` | *(planned)* Client packages: `nodejs/` (library `pidgey-client`, owner `nodejs`), `cli/` (CLI `pidgey-cli`, owner `cli`), `scripts/` (shared check, integration and publish scripts, owner `infra`). Files directly under `clients/` belong to `architect`. |
+| `clients/` | Client packages: `nodejs/` (library `pidgey-client`, owner `nodejs`), `cli/` (CLI `pidgey-cli`, owner `cli`), `scripts/` (shared check, integration and publish scripts, owner `infra`; checks: `checks.sh`, `pack_cli.sh`, `smoke_test.sh`, `test/release_scripts_test.sh`; integration: `integration.sh`; npm release: `release_pack.sh`, `release_publish.sh`, `release_lib.sh`, and `trust_setup.sh`, run by hand to set up npm trusted publishing; see [deployment/pipeline.md](../deployment/pipeline.md#npm-publish-chain)). Files directly under `clients/` belong to `architect`. See [clients.md](../clients.md). |
 | `dockerfiles/` | Docker image definitions: `dev_pidgey-base/`, `dev_pidgey/`, `circleci_pidgey-base/`, `vite_pidgey-base/`, `vite_pidgey/`. See [docker/images.md](../docker/images.md). |
 | `docker_volumes/` | Host-side persistent data mounted into containers (mysql data, vendor, node_modules, configuration, cache). Git-ignored except placeholders. |
 | `dev/` | Development helpers (sample configuration, seed data, local scripts not used in production). |
-| `scripts/` | Host-side / CI-only operational scripts (DB scripts live in `source/bin/`, since only `source/` ships in a release). Not created until such a script is needed. |
+| `scripts/` | Host-side / CI-only operational scripts (DB scripts live in `source/bin/`, since only `source/` ships in a release). Holds `check_openapi_breaking.sh`, the `/v1` OpenAPI breaking-change check run by `backend_checks` and `make openapi-diff`. |
 | `docs/agents/` | Agent documentation, starting at `AGENTS.md`. |
 | `docker-compose.yml`, `Makefile` | Local orchestration. See [docker](../docker.md). |
 | `.circleci/` | CI configuration (owned by infra), including `.circleci/backend-exclude.txt`, the list of paths the backend upload leaves out of a release (see [deployment/pipeline.md](../deployment/pipeline.md#exclude-list)). See [deployment](../deployment.md). |
@@ -29,5 +29,6 @@ Define the top-level folders of the repository and their responsibilities.
 | `source/static/` | The built frontend (`index.html` and `assets/`), outside the web root. Git-ignored; filled by `make build-fe-release` in dev and uploaded with the release in production ([frontend/build.md](../frontend/build.md)). Served at `/` by `StaticFileHandler` ([request-handler/static-files.md](../request-handler/static-files.md)). |
 | `source/config/` | Runtime configuration. In production it holds `config/.env`, a symlink to the shared env file on the host (see [configuration.md](configuration.md#env-file) and [deployment/server.md](../deployment/server.md#the-configenv-link)). `config/.env` is git-ignored. |
 | `source/migrations/` | Plain SQL migration files. See [database.md](database.md). |
+| `source/openapi/` | The committed OpenAPI 3.1 document of the `/v1` API (`v1.json`), served verbatim at `GET /v1/openapi.json` by `OpenApiHandler`. Shipped with the rest of `source/`. See [api](../api.md). |
 | `source/tests/unit/`, `source/tests/integration/` | PHPUnit suites. |
 | `source/tests/support/`, `source/tests/fixtures/` | Shared test helpers and test fixture data (e.g. migration fixture sets in `source/tests/fixtures/migrations/`). |

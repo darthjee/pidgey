@@ -79,6 +79,96 @@ the worker pool for up to `SMTP_TOTAL_TIMEOUT` seconds per request. With
 do it. A global limit belongs to the open rate-limit decision in
 [api/pending.md](../api/pending.md).
 
+## npm publishing from CI not exercised yet
+
+The [npm publish chain](pipeline.md#npm-publish-chain) publishes with
+[trusted publishing](pipeline.md#trusted-publisher), but its real publish path has never run:
+only dry runs and tests against stand-in `npm` and `circleci` commands. It is first exercised at
+the next release, with the
+[first trusted publish](operations.md#first-trusted-publish) checklist.
+
+State on 2026-11-30: `pidgey-client@0.1.0` is on npm, published by hand (#254); `pidgey-cli` is
+not, so its trusted publisher cannot be configured yet; the identifiers in
+`clients/scripts/trust_setup.sh` are empty.
+
+Only the first real setup and publish can confirm:
+
+- that `circleci run oidc get` works in the publish job, and that the empty `pidgey-npm`
+  context appears in the token's `context-ids` claim. CircleCI's documentation shows the command
+  in a Docker job with a context, and says nothing about empty contexts (read 2026-11-30);
+- that the token's claims match the trusted publisher, the VCS origin included;
+- what `npm trust list` answers for a package with no publisher: the setup script takes an empty
+  answer as "none" and refuses on any error, so an error answer would need a script change;
+- whether reading the publishers asks for 2FA, and whether skipping 2FA for 5 minutes covers
+  the script's following read.
+
+## npm packages published without provenance
+
+The packages are published without a provenance attestation, so a consumer cannot verify that
+a tarball was built from a commit of this repository.
+
+- `npm publish --provenance` supports only GitHub Actions and GitLab CI/CD
+  ([generating provenance statements](https://docs.npmjs.com/generating-provenance-statements),
+  read 2026-11-27).
+- Trusted publishing from CircleCI generates none: "Provenance generation is not currently
+  supported for CircleCI" ([trusted publishers](https://docs.npmjs.com/trusted-publishers),
+  read 2026-11-30), and npm skips it there.
+
+It closes when npm supports provenance from CircleCI. Publishing from GitHub Actions would
+close it today (npm turns provenance on by itself for trusted publishing from GitHub Actions on
+a public repository), but a second CI system, which would split the release gate, the tests and
+the publish setup, was rejected when the mechanism was chosen (#223) and again with the switch
+to trusted publishing (#266).
+
+## Releasing both clients at once
+
+`publish_client` and `publish_cli` share one
+[serial group](pipeline.md#serial-group), and `publish_cli` holds it while it waits for the
+library. With both tags pushed at once, if `publish_cli` takes the group first it waits for a
+library version that cannot be published meanwhile, and fails after 5 minutes. The library
+publish then runs after it, or is **skipped** if its pipeline number is lower. Nothing wrong
+is published; the workflows are rerun one at a time.
+
+Until that changes, push the CLI tag only after the library is published (see
+[operations.md](operations.md#release-a-client-package)). One serial group per package would
+remove the restriction; it is not tracked yet.
+
+## Client tags are not protected
+
+No GitHub tag ruleset covers `pidgey-client-v*` / `pidgey-cli-v*`, and a tag may point at any
+commit, not only one of `main`. The pipeline configuration comes from that commit, so whoever
+can push such a tag can run any job with the `pidgey-npm` context, and so publish, whatever the
+committed release scripts check. The [trusted publisher](pipeline.md#trusted-publisher) matches
+the organization, project, pipeline definition and context, not the commit or branch. Today only
+the owner can push. Not tracked yet.
+
+A pipeline can also be started by hand from CircleCI. Where the integration lets the
+configuration branch and the checked-out tag be chosen separately (GitHub App pipelines),
+someone with trigger rights and push access to any branch might run that branch's
+configuration against an existing client tag. Not verified: the integration the project uses,
+and how `pipeline.git.tag`, which the
+[context restriction](pipeline.md#context-restriction) reads, resolves in such a run. A GitHub
+tag ruleset alone would not cover it. Today the owner is the repository's only collaborator.
+
+## npm type declarations are not verified at publish
+
+The publish job rebuilds the tarball from the checkout and compares the bytes, but the
+library's `dist/*.d.ts` files are build output of the pack job, which runs third-party code.
+Their names, count, file type and mode are enforced, their content is not. They are type
+declarations, never executed. Not tracked yet.
+
+## npm publish job hardening
+
+When npm already serves the version, the publish job succeeds without comparing the published
+content with the tarball, so a version published by other means also reports success. Not
+tracked yet.
+
+## Deploy context restriction
+
+The `pidgey-deploy` [restriction](pipeline.md#context-restriction) documented here checks only
+the tag: it has no project restriction and does not exclude SSH reruns, both of which the
+`pidgey-npm` context has. Not tracked yet.
+
 ## No automated image builds
 
 The images CI and development use (`dev_pidgey-base`, `circleci_pidgey-base`,

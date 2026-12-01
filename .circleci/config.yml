@@ -1,11 +1,18 @@
 version: 2.1
 
-ci_base_image: &ci_base_image darthjee/circleci_pidgey-base:0.0.4
+ci_base_image: &ci_base_image darthjee/circleci_pidgey-base:0.0.5
 
 executors:
   pidgey-base:
     docker:
       - image: *ci_base_image
+  # Release image of the client packages (stock, with Yarn and npm): chosen for
+  # npm >= 11.5.1, which npm trusted publishing needs, and pinned by digest
+  # (multi-arch index). pack_package and publish_package share it, so the byte
+  # comparison holds. The engines floor is tested by clients_checks.
+  client-release:
+    docker:
+      - image: cimg/node:24.22.3@sha256:fd58086d53f0713edf07da6e57b383fd386f6199ea82ad546fd4debbf3604b3d
 
 commands:
   prepare_source:
@@ -58,7 +65,7 @@ commands:
         description: Path to the coverage report, relative to the job's working dir
       prefix:
         type: string
-        description: Repo folder the job flattened to the root (e.g. source or frontend)
+        description: Repo folder the job flattened to the root (e.g. source, frontend or clients/nodejs)
     steps:
       - run:
           name: Rewrite coverage paths to be repo-relative
@@ -68,7 +75,7 @@ commands:
             sed -E -i \
               -e "s|${ROOT_ESCAPED}|<< parameters.prefix >>/|g" \
               -e 's|^SF:\./|SF:<< parameters.prefix >>/|' \
-              -e '/^SF:(\/|<< parameters.prefix >>\/)/!s|^SF:|SF:<< parameters.prefix >>/|' \
+              -e '\#^SF:(/|<< parameters.prefix >>/)#!s|^SF:|SF:<< parameters.prefix >>/|' \
               << parameters.report >>
             grep -m3 -E 'SF:|file name=' << parameters.report >> || echo "No path lines found in << parameters.report >>"
       - codacy_reporter:
@@ -94,6 +101,13 @@ jobs:
       - run:
           name: Run Lint
           command: composer lint
+      # Fails on any ERR-level change against the merge-base with main: /v1 is
+      # additive-only. The checkout may not have origin/main, so fetch it.
+      - run:
+          name: OpenAPI breaking-change check
+          command: |
+            git fetch --quiet origin main
+            scripts/check_openapi_breaking.sh openapi/v1.json origin/main
 
   backend_tests:
     docker:
@@ -198,6 +212,63 @@ jobs:
           report: coverage/lcov.info
           prefix: frontend
 
+  # Node floor = engines (22.12.0), tested on stock cimg/node; current = the CI
+  # Node image. Coverage is uploaded once, from the CI Node image only.
+  clients_checks:
+    parameters:
+      node_image:
+        type: string
+    docker:
+      - image: << parameters.node_image >>
+    steps:
+      - checkout
+      - run:
+          name: Client checks
+          command: clients/scripts/checks.sh
+      - run:
+          name: Working tree unchanged
+          command: |
+            test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+      - when:
+          condition:
+            equal: [darthjee/circleci_node:0.2.1, << parameters.node_image >>]
+          steps:
+            - upload_codacy_coverage:
+                report: clients/nodejs/coverage/lcov.info
+                prefix: clients/nodejs
+            - upload_codacy_coverage:
+                report: clients/cli/coverage/lcov.info
+                prefix: clients/cli
+
+  # End-to-end check of the Node clients against a real Pidgey, booted with
+  # docker compose (see docs/agents/specs/node-client/testing.md for the
+  # rejected executors). The same command runs locally.
+  clients_integration:
+    machine:
+      image: ubuntu-2404:2024.11.1
+    steps:
+      - checkout
+      - run:
+          name: Prepare bind-mounted volumes
+          # The containers write these folders as their own users, whose uid
+          # may differ from the machine user.
+          command: |
+            mkdir -p docker_volumes/vendor docker_volumes/mysql_data \
+              docker_volumes/clients_nodejs_node_modules docker_volumes/clients_cli_node_modules
+            chmod -R a+rwX docker_volumes
+      - run:
+          name: Build the dev base image
+          # darthjee/dev_pidgey-base is not published to Docker Hub, so the
+          # dev image cannot pull it; build it here under the tag the dev
+          # Dockerfile starts from (BASE_SUFFIX is empty on this amd64 machine).
+          command: make build-base
+      - run:
+          name: Build the dev image
+          command: docker compose build base_build
+      - run:
+          name: Clients integration
+          command: make clients-integration
+
   coverage_final:
     docker:
       - image: darthjee/circleci_node:0.2.1
@@ -289,6 +360,41 @@ jobs:
           name: Cleanup
           command: deploy_frontend.sh cleanup
 
+  # npm release of one client package (docs/agents/deployment/pipeline.md). The
+  # pack job installs third-party code and has no context. The publish job holds
+  # no npm secret: it publishes with a CircleCI OIDC ID token (npm trusted
+  # publishing). It takes its scripts from the checkout and installs nothing: it
+  # packs the checkout again and publishes only if those bytes equal the packed
+  # tarball, so both jobs must run on the same executor.
+  pack_package:
+    executor: client-release
+    steps:
+      - checkout
+      - run:
+          name: Gate and pack
+          command: clients/scripts/release_pack.sh "$CIRCLE_TAG" release
+      - persist_to_workspace:
+          root: .
+          paths:
+            - release
+
+  publish_package:
+    executor: client-release
+    steps:
+      - checkout
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Publish to npm
+          command: |
+            shopt -s nullglob
+            tarballs=(/tmp/workspace/release/*.tgz)
+            if [ "${#tarballs[@]}" -ne 1 ]; then
+              echo "Expected exactly one tarball in /tmp/workspace/release, found ${#tarballs[@]}" >&2
+              exit 1
+            fi
+            clients/scripts/release_publish.sh "$CIRCLE_TAG" "${tarballs[0]}"
+
 all_tags: &all_tags
   tags:
     only: /.*/
@@ -299,6 +405,27 @@ deploy_tags: &deploy_tags
   branches:
     ignore: /.*/
 
+# Per-package release tags. Neither matches deploy_tags, nor the other.
+client_tags: &client_tags
+  tags:
+    only: /^pidgey-client-v\d+\.\d+\.\d+$/
+  branches:
+    ignore: /.*/
+
+cli_tags: &cli_tags
+  tags:
+    only: /^pidgey-cli-v\d+\.\d+\.\d+$/
+  branches:
+    ignore: /.*/
+
+# Every check job, required before a client package is packed for a release.
+release_checks: &release_checks
+  - backend_checks
+  - backend_tests
+  - frontend_checks
+  - clients_checks
+  - clients_integration
+
 workflows:
   main:
     jobs:
@@ -308,8 +435,16 @@ workflows:
           filters: *all_tags
       - frontend_checks:
           filters: *all_tags
+      - clients_checks:
+          filters: *all_tags
+          matrix:
+            parameters:
+              node_image: [cimg/node:22.12.0, darthjee/circleci_node:0.2.1]
+      - clients_integration:
+          requires: [clients_checks]
+          filters: *all_tags
       - coverage_final:
-          requires: [backend_tests, frontend_checks]
+          requires: [backend_tests, frontend_checks, clients_checks]
           filters: *all_tags
       - build_backend:
           requires: [backend_checks, backend_tests, frontend_checks]
@@ -332,3 +467,25 @@ workflows:
           context: pidgey-deploy
           serial-group: << pipeline.project.slug >>/pidgey-deploy
           filters: *deploy_tags
+      # npm releases (docs/agents/deployment/pipeline.md): only the publish jobs
+      # get the pidgey-npm context, and they run one at a time.
+      - pack_package:
+          name: pack_client
+          requires: *release_checks
+          filters: *client_tags
+      - publish_package:
+          name: publish_client
+          requires: [pack_client]
+          context: pidgey-npm
+          serial-group: << pipeline.project.slug >>/pidgey-npm
+          filters: *client_tags
+      - pack_package:
+          name: pack_cli
+          requires: *release_checks
+          filters: *cli_tags
+      - publish_package:
+          name: publish_cli
+          requires: [pack_cli]
+          context: pidgey-npm
+          serial-group: << pipeline.project.slug >>/pidgey-npm
+          filters: *cli_tags

@@ -1,21 +1,42 @@
 # Variables
 
-List every CircleCI variable the deploy uses, what it holds and its format.
+List every CircleCI variable the deploy and the npm publish use, what it holds and its format.
 
 ## Where they live
 
 - Every deploy variable lives **only** in the `pidgey-deploy` CircleCI context. None is set as
-  a project variable, so jobs without the context (check jobs, build jobs) never see them.
-- The context is attached only to the context jobs and restricted to semver-tag pipelines
-  (see [pipeline.md](pipeline.md#context-restriction)).
+  a project variable, so jobs without a context (check jobs, build jobs) never see them. The
+  npm publish uses no variable (see [npm context](#npm-context)).
+- The `pidgey-deploy` context is attached only to the deploy context jobs and restricted to
+  semver-tag pipelines (see [pipeline.md](pipeline.md#context-restriction)).
 - "Pass secrets to builds from forked pull requests" stays **off** in the project settings.
 - Real values are never committed. The repository refers to them only by name, or by
   placeholders such as `<live>` and `<domain>`.
 
 `CODACY_PROJECT_TOKEN` is the only project-level variable; it is used by the coverage upload,
-not by the deploy.
+not by the deploy or the npm publish.
 
-## Context variables
+## npm context
+
+The `pidgey-npm` context holds **no variable**. It is attached only to `publish_client` and
+`publish_cli`, with the restrictions in
+[pipeline.md](pipeline.md#context-restriction).
+
+Why it exists although it is empty: npm publishing uses trusted publishing, and each package's
+[trusted publisher](pipeline.md#trusted-publisher) accepts only the ID token of a job that uses
+this context. The context is the publish gate: its restrictions decide who can publish.
+
+- `NPM_TOKEN` must not exist anywhere, neither in a context nor as a project variable. A real
+  publish refuses to run when it is set.
+- The ID token is not a CircleCI variable of the project: `release_publish.sh` requests it at
+  publish time (see [pipeline.md](pipeline.md#id-token)).
+- The identifiers of the trusted publishers are not variables either: they are committed in
+  `clients/scripts/trust_setup.sh` (see
+  [operations.md](operations.md#set-up-trusted-publishing)).
+- "Pass secrets to builds from forked pull requests" stays off: with it, CircleCI would also
+  create OIDC tokens for forked builds.
+
+## Deploy context variables
 
 | Variable | Holds | Format | Used by |
 | --- | --- | --- | --- |

@@ -10,11 +10,11 @@ Entries marked *(planned)* do not exist yet.
 |-----------------|-------------|
 | `source/` | PHP backend: `composer.json`, PSR-4 code under `lib/` (namespace `Pidgey\`), public web root with the front controller, SQL migrations and PHPUnit tests. |
 | `frontend/` | React admin UI (Vite project); its built `dist/` is released into `source/static` (`make build-fe-release`) and served at `/` by the PHP static-file handler. |
-| `clients/` | *(planned)* Client packages: `nodejs/` (library `pidgey-client`, owner `nodejs`), `cli/` (CLI `pidgey-cli`, owner `cli`), `scripts/` (shared check, integration and publish scripts, owner `infra`). Files directly under `clients/` belong to `architect`. |
+| `clients/` | Client packages: `nodejs/` (library `pidgey-client`, owner `nodejs`), `cli/` (CLI `pidgey-cli`, owner `cli`), `scripts/` (shared check, integration and publish scripts, owner `infra`; checks: `checks.sh`, `pack_cli.sh`, `smoke_test.sh`, `test/release_scripts_test.sh`; integration: `integration.sh`; npm release: `release_pack.sh`, `release_publish.sh`, `release_lib.sh`, and `trust_setup.sh`, run by hand to set up npm trusted publishing; see [deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)). Files directly under `clients/` belong to `architect`. See [clients.md](clients.md). |
 | `dockerfiles/` | Docker image definitions: `dev_pidgey-base/`, `dev_pidgey/`, `circleci_pidgey-base/` (CI image, built and pushed manually with `make build-ci-base && make push-ci-base`), `vite_pidgey-base/`, `vite_pidgey/` (frontend Node images), `mysql/`; `pidgey/` *(planned)*. |
 | `docker_volumes/` | Host-side persistent data mounted into containers. Git-ignored except placeholders. |
 | `dev/` | *(planned)* Development helpers: sample configuration, seed data, local-only scripts. |
-| `scripts/` | Host-side / CI-only operational scripts. DB scripts live in `source/bin/`, since only `source/` ships in the image. |
+| `scripts/` | Host-side / CI-only operational scripts. DB scripts live in `source/bin/`, since only `source/` ships in the image. Holds `check_openapi_breaking.sh`, the `/v1` OpenAPI breaking-change check run by `backend_checks` and `make openapi-diff`. |
 | `.circleci/` | CircleCI configuration (`config.yml`): `backend_checks`, `backend_tests` and `frontend_checks` on every branch and tag. |
 | `.codacy.yml` | Codacy analysis configuration (`exclude_paths`). |
 | `docker-compose.yml`, `Makefile` | Local orchestration and `make` targets (including `build-ci-base`/`push-ci-base` for the CI image). CI does not call `make`; its jobs run `composer` directly. |
@@ -35,6 +35,7 @@ Entries marked *(planned)* do not exist yet.
 | `static/` | The built frontend (`index.html` and `assets/`), git-ignored and outside the web root; served at `/` by `StaticFileHandler` (see [static files](request-handler/static-files.md)). |
 | `bin/` | Thin PHP CLI entry points (`wait-for-db`, `create-db`, `drop-db`, `migrate`), exposed as `composer db:*` scripts; logic lives in `Pidgey\Infra`. |
 | `migrations/` | Plain SQL migrations named `NNNN_description.sql`, exactly one statement per file. |
+| `openapi/` | The committed OpenAPI 3.1 document of the `/v1` API (`v1.json`), served verbatim at `GET /v1/openapi.json` (see [api](api.md)). |
 | `tests/unit/` | PHPUnit unit suite (no database, no network). |
 | `tests/integration/` | PHPUnit integration suite (against dockerized MySQL and Mailpit), run against the `pidgey_test` database prepared by `composer db:prepare`. |
 | `phpcs.xml`, `phpmd*.xml`, `phpunit.xml`, `phpdoc.dist.xml` | Lint, complexity, test and API-docs tool configuration, run via the `composer.json` scripts. |

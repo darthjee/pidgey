@@ -1,6 +1,11 @@
 # Node Client (spec)
 
-Spec of a feature **not built yet**. Parent epic: #219 ("Create Clients").
+Spec of a feature **not fully released yet**: the clients and their publish pipeline are
+built. The first npm release (#254) is a
+[one-off manual publish](node-client/packaging.md#first-release-010): on 2026-11-30
+`pidgey-client@0.1.0` was on npm and `pidgey-cli` was not. CI publishing uses npm
+[trusted publishing](node-client/packaging.md#authentication-trusted-publishing) (#266) and has
+not been exercised yet. Parent epic: #219 ("Create Clients").
 
 Pidgey exposes a JSON API authenticated by scoped API tokens, but ships no client. Every
 consumer hand-rolls the request body of `POST /v1/messages`, the `Authorization: Bearer`
