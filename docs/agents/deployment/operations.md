@@ -2,7 +2,7 @@
 
 Runbooks for releasing Pidgey, for the manual tasks the deploy does not automate, and for
 publishing the client packages to npm (from
-[Publish the first client release manually](#publish-the-first-client-release-manually) on).
+[Set up trusted publishing](#set-up-trusted-publishing) on).
 
 Placeholders: `<live>` is the live folder (`$SSH_REMOTE_DIR`), `<domain>` is Pidgey's domain.
 Commands on the host run over SSH as the host user (see [variables.md](variables.md)).
@@ -211,122 +211,79 @@ the rotation above, with no previous key) **before** deploying that release, oth
 release stops before going live. No SMTP rows exist in production yet, so nothing needs
 migrating.
 
-## Publish the first client release manually
+## Set up trusted publishing
 
-`0.1.0` of `pidgey-client` and `pidgey-cli` is a **one-off manual publish** from the
-maintainer's machine (#254). The release scripts of the repository still pack the tarballs and
-run the release gate; only the publish command is run by hand. CI publishing starts with the
-next release, after the switch to npm trusted publishing (#266).
+CI publishes the client packages with npm trusted publishing (see
+[pipeline.md](pipeline.md#trusted-publisher)): no npm token exists, and no one approves a
+publish. The setup is done by hand and only part of it is in the repository.
 
-Why:
+Needed first: both packages on npm, since a trusted publisher can only be configured for an
+existing package. `pidgey-client` is; `pidgey-cli` was not on 2026-11-30, so its `0.1.0` has to
+be [published by hand](#publish-a-client-release-manually).
 
-- npm removes direct publishing with a granular access token in January 2027 (see
-  [known-gaps.md](known-gaps.md#npm-token-publishing-ends-in-january-2027)), so the token
-  setup would serve a single release;
-- trusted publishing needs both packages to already exist on npm;
-- neither name existed on npm on 2026-11-27. `0.1.0` claims both, so no `0.0.0` placeholder is
-  published and none has to be deprecated.
+1. Enable 2FA on the npm account.
+2. In each package's **Settings** → **Publishing access**, select **Require two-factor
+   authentication and disallow tokens** and save, right after the package's first publish.
+   People and tokens then need 2FA or are refused; trusted publishers keep working
+   ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30).
+3. Create the CircleCI context `pidgey-npm` with **no variable**, with the project restriction
+   and the expression restriction in [pipeline.md](pipeline.md#context-restriction). If an
+   `NPM_TOKEN` was ever stored in it, delete it.
+4. Check that no `NPM_TOKEN` project variable exists and that "Pass secrets to builds from
+   forked pull requests" is off.
+5. Fill in the four identifiers at the top of `clients/scripts/trust_setup.sh`, which are empty
+   until then, and commit them. They are identifiers, not secrets.
 
-Needed: a clean checkout of the merge commit of the release PR on `main`, with its CI green;
-Node.js 22.12 or later, with Yarn and npm; an npm login (`npm whoami`) on an account with 2FA.
-The release scripts always use the public registry, but the `npm` commands run by hand follow
-the local npm configuration: if `npm config get registry` does not print
-`https://registry.npmjs.org/`, add `--registry https://registry.npmjs.org/` to each of them,
-the login included. Run everything on the host (not in a container), from the repository root,
-in one shell session (the steps share `$out`), the library first.
+   | Constant | Where to find it in CircleCI |
+   | --- | --- |
+   | `ORG_ID` | Organization settings: the organization ID. |
+   | `PROJECT_ID` | Project settings → Overview: the project ID. |
+   | `PIPELINE_DEFINITION_ID` | Project settings → Project Setup: the pipeline definition ID. |
+   | `CONTEXT_ID` | Organization settings → Contexts → `pidgey-npm`: the context ID. |
 
-1. Pack the library. This checks the tag/version match and the `CHANGELOG.md` entry, installs
-   from the frozen lockfile, packs and checks the file list. The tag does not need to exist in
-   git:
+6. Do **not** run the script yet. A new trusted publisher must complete its first publish
+   within 2 days, so it is run only when a release is ready to ship (see
+   [First trusted publish](#first-trusted-publish)).
 
-   ```bash
-   out="$(mktemp -d)"
-   clients/scripts/release_pack.sh pidgey-client-v0.1.0 "$out"
-   ```
+### Run the trust setup
 
-2. Dry-run the publish, which adds the byte comparison with a second pack of the checkout:
+From the maintainer's machine, never from CI. It needs npm 11.15.0 or later, an npm login on an
+account with 2FA and an interactive terminal:
 
-   ```bash
-   clients/scripts/release_publish.sh --dry-run pidgey-client-v0.1.0 "$out/pidgey-client-0.1.0.tgz"
-   ```
+```bash
+clients/scripts/trust_setup.sh
+```
 
-3. Publish **that tarball**, never a fresh pack, and confirm with 2FA:
+For `pidgey-client`, then `pidgey-cli`, the script:
 
-   ```bash
-   npm publish "$out/pidgey-client-0.1.0.tgz" --access public
-   ```
+1. reads the package's trusted publishers. When npm asks for 2FA, it runs `npm trust list` in
+   the terminal: approve it and choose to skip 2FA for the next 5 minutes, so that one approval
+   covers both packages;
+2. refuses a package that already has a publisher, printing the `npm trust revoke` command to
+   run by hand. It never replaces a configuration;
+3. otherwise runs `npm trust circleci` with the settings in
+   [pipeline.md](pipeline.md#trusted-publisher), then `npm trust list`.
 
-4. Check that `npm view pidgey-client@0.1.0 version` prints `0.1.0`; do not go on until it
-   does. Then, in the package's **Settings** → **Publishing access**, require 2FA. No token
-   exists, so no token exception is needed; #266 owns the setting used from then on.
-5. Repeat steps 1 and 2 for the CLI:
+A refused or failed package does not stop the other; the script then ends with an error naming
+it. npm does not check a configuration when it is saved, so compare what `npm trust list <pkg>`
+prints with the identifiers in CircleCI for both packages.
 
-   ```bash
-   clients/scripts/release_pack.sh pidgey-cli-v0.1.0 "$out"
-   clients/scripts/release_publish.sh --dry-run pidgey-cli-v0.1.0 "$out/pidgey-cli-0.1.0.tgz"
-   ```
+### Replace a trusted publisher
 
-   Before publishing, check that the pack printed `^0.1.0` as the `pidgey-client` range of the
-   packed CLI, and that the dry run printed `pidgey-client@0.1.0 is on npm`. A missing library
-   is only a warning there, and a hand-run publish does not wait for it. Then publish that
-   tarball and set the CLI's **Publishing access** as in step 4:
+Needed when the 2-day window expired, when a setting changed, or when CircleCI's pipeline
+definition ID changed (the project was added again, or the GitHub integration migrated):
 
-   ```bash
-   npm publish "$out/pidgey-cli-0.1.0.tgz" --access public
-   ```
-6. Check the result:
-
-   ```bash
-   npm view pidgey-cli@0.1.0 version
-   npm view pidgey-cli@0.1.0 dependencies   # pidgey-client: ^0.1.0
-   npm view pidgey-client dist-tags          # latest: 0.1.0
-   npm view pidgey-cli dist-tags             # latest: 0.1.0
-   npm install -g pidgey-cli
-   pidgey --version
-   ```
-
-7. **Do not push** `pidgey-client-v0.1.0` or `pidgey-cli-v0.1.0` yet: a pushed tag starts the
-   `publish_*` job, which fails without the `pidgey-npm` context. Push both on the published
-   commit once #266 lands. The publish job ends as a no-op for a version already on npm, but a
-   tag runs the pipeline configuration of its commit, which attaches `pidgey-npm`, so check
-   that the context exists then.
-8. Record the outcome in issue #254: the published commit, the versions, the dist-tags and the
-   absence of provenance attestations (expected, see
-   [known-gaps.md](known-gaps.md#npm-packages-published-without-provenance)).
-
-When a check fails before a publish, nothing was published for that package: fix it on `main`
-and start again from the new commit. A published version number cannot be published again.
-
-## Set up npm publishing
-
-The setup of **token** publishing from CI. It is not done for `0.1.0`
-([published by hand](#publish-the-first-client-release-manually)), its token steps are
-superseded by the switch to trusted publishing (#266), and none of it is in the repository. The
-publish jobs [as built](pipeline.md#npm-publish-chain) still expect the token, so they cannot
-publish until #266 lands.
-
-1. Enable 2FA on the npm account. Still needed.
-2. _Not needed:_ the `0.0.0` placeholders (#227) are not published, since `0.1.0` claims both
-   names.
-3. _Superseded by #266:_ in each package's **Settings** → **Publishing access**, require 2FA
-   while still allowing a granular access token that bypasses it. The exact name of that option
-   was not verified. "Require two-factor authentication and disallow tokens" blocks token
-   publishing.
-4. _Superseded by #266:_ create the granular access token with the settings in
-   [variables.md](variables.md#npm-context).
-5. _Superseded by #266:_ create the CircleCI context `pidgey-npm` holding only `NPM_TOKEN`,
-   with the project restriction and the expression restriction in
-   [pipeline.md](pipeline.md#context-restriction), **before** storing the token in it.
-6. Check that "Pass secrets to builds from forked pull requests" is off, and that no
-   `NPM_TOKEN` project variable exists. Still applies.
-7. _Superseded by #266:_ set a reminder before the token expires.
+1. If an identifier changed, update it in `trust_setup.sh`.
+2. For each package to replace, take its ID from `npm trust list <pkg>` and revoke it:
+   `npm trust revoke --id <id> <pkg>`.
+3. [Run the trust setup](#run-the-trust-setup) again. It sets up the packages with no
+   publisher and refuses the others, which then makes it end with an error.
+4. Push the release tag within 2 days.
 
 ## Release a client package
 
-The procedure of a release published by CI, which starts with the first release after #266
-(`0.1.0` is [published by hand](#publish-the-first-client-release-manually)). Direct
-publishing with the token of the jobs as built ends in January 2027 (see
-[known-gaps.md](known-gaps.md#npm-token-publishing-ends-in-january-2027)).
+CI publishes a release. After the tag is pushed there is nothing to approve. The first release
+published this way also follows [First trusted publish](#first-trusted-publish).
 
 1. **Release PR:** bump `version` in the package's `package.json` (`clients/nodejs/` or
    `clients/cli/`) and add its `CHANGELOG.md` entry, a `## X.Y.Z` heading (optionally
@@ -356,13 +313,43 @@ publishing with the token of the jobs as built ends in January 2027 (see
 A CLI-only release needs only its own tag: the library version it depends on is already on
 npm.
 
+### First trusted publish
+
+A one-time checklist, for the first release published by CI. Do it only when that release is
+ready to ship.
+
+- [ ] `pidgey-client` and `pidgey-cli` exist on npm, and steps 1 to 5 of
+      [Set up trusted publishing](#set-up-trusted-publishing) are done.
+- [ ] The release PR is merged and CI is green on `main`.
+- [ ] [Run the trust setup](#run-the-trust-setup) and check `npm trust list` for both packages.
+- [ ] Within 2 days, push the release tag(s) as in
+      [Release a client package](#release-a-client-package): the library first, then the CLI
+      once `publish_client` succeeded.
+- [ ] The publish jobs are green and `npm view` prints the new versions.
+- [ ] A package that was **not** released within those 2 days has an expired publisher:
+      [replace it](#replace-a-trusted-publisher) before its first release.
+- [ ] Push the `pidgey-client-v0.1.0` and `pidgey-cli-v0.1.0` tags on `75f290d`, one at a time,
+      waiting for each workflow to end. Each tag runs the configuration of that commit, which
+      still expects a token; with the version already on npm, its publish job ends as a no-op
+      (`already on npm: nothing to publish`) before it looks for the token. It needs the
+      `pidgey-npm` context to exist, and the version to be on npm: otherwise the job fails with
+      `NPM_TOKEN is not set` and publishes nothing.
+- [ ] Remove
+      [npm publishing from CI not exercised yet](known-gaps.md#npm-publishing-from-ci-not-exercised-yet)
+      from the known gaps, recording anything that had to change.
+
+If trusted publishing turns out not to work from CircleCI, publish
+[by hand](#publish-a-client-release-manually) meanwhile. Staged publishing (`npm stage publish`
+in CI, then `npm stage approve` with 2FA for every release) is only a last resort and needs its
+own change.
+
 ## Dry-run a client release locally
 
 Runs the gates, the pack, the byte comparison and `npm publish --dry-run`. Nothing is
-published and no token is needed. Use Node.js 22.12 or later, with Yarn and npm, from the
-repository root. The tag does not need to exist in git, but its version must equal the one in
-`package.json`, and `CHANGELOG.md` must have that entry; to try it before the release PR, add
-the heading locally and do not commit it.
+published, and neither a credential nor `circleci` is needed. Use Node.js 22.12 or later, with
+Yarn and npm, from the repository root. The tag does not need to exist in git, but its version
+must equal the one in `package.json`, and `CHANGELOG.md` must have that entry; to try it before
+the release PR, add the heading locally and do not commit it.
 
 ```bash
 out="$(mktemp -d)"
@@ -376,31 +363,114 @@ the library floor of the CLI is not on npm, it only warns.
 
 ## Rerun a failed publish
 
-Use **Rerun from failed** in CircleCI. A publish is safe to repeat: when npm already serves
-the version, the job succeeds without publishing.
+Use **Rerun from failed** in CircleCI, not an SSH rerun, which neither gets the context nor is
+accepted by npm. A publish is safe to repeat: when npm already serves the version, the job
+succeeds without publishing and without an ID token.
 
 | Failure | Action |
 | --- | --- |
 | A gate of the pack job (tag, version, `CHANGELOG.md`, file list) | Fix it in a new commit on `main`. If the version was never published, delete the tag and push it on the new commit, or release the next patch version. |
+| `NPM_TOKEN is set` | Delete `NPM_TOKEN` from the `pidgey-npm` context (and any project variable), revoke that token on npm, then rerun. |
 | The publish job reports that the tarball differs from the checkout | Nothing was published. Rerun the **whole** workflow, so the tarball is packed again. If it differs again, treat the pack job as suspect (a dependency changing files) and investigate before retrying. |
 | The CLI gave up waiting for the library floor | Publish the library first, then rerun the CLI workflow. |
 | A publish job shows as skipped | The npm serial group was busy with a newer pipeline. Rerun the workflow once no publish job is running or waiting. |
+| `circleci is not on PATH`, `circleci run oidc get failed` or `printed nothing` | Nothing was published. Check that the job runs on the `client-release` executor with the `pidgey-npm` context, and CircleCI's message above the failure. |
+| `npm publish failed`, with `E401`, `E403` or `ENEEDAUTH` | See [Troubleshoot an npm authentication failure](#troubleshoot-an-npm-authentication-failure). |
 | npm did not serve the new version within 5 minutes | Rerun: the job succeeds once npm answers. |
-| `401` or `403` from npm | Check the token: see [Rotate the npm token](#rotate-the-npm-token). |
 
-## Rotate the npm token
+## Troubleshoot an npm authentication failure
 
-1. Create a new granular token with the same settings
-   (see [variables.md](variables.md#npm-context)).
-2. Replace `NPM_TOKEN` in the `pidgey-npm` context.
-3. Revoke the old token on npm.
-4. Set a reminder before the next expiry.
+npm reports a rejected OIDC exchange only as a generic authentication error; the reason is
+logged at `verbose` level, which the release script does not enable. Check, in order:
 
-An expired or revoked token shows up as a `401` or `403` in the publish job: rotate, then
-rerun the job. From January 2027 a refused publish may instead come from npm's removal of
-direct publishing, which rotating does not fix (see
-[known-gaps.md](known-gaps.md#npm-token-publishing-ends-in-january-2027)). For a **leaked**
-token, revoke it first, then check the published versions of both packages.
+1. `npm trust list <pkg>` shows a publisher. If there is none, or it was not used within 2 days
+   of its creation, [replace it](#replace-a-trusted-publisher).
+2. Its organization ID, project ID, pipeline definition ID and context ID equal the ones in
+   CircleCI, and its VCS origin is `github.com/darthjee/pidgey`.
+3. The job used the `pidgey-npm` context and was not an SSH rerun.
+
+Fix the cause, then rerun the job.
+
+## Publish a client release manually
+
+The **emergency path**, for any version, when CI publishing is broken: the release scripts still
+pack the tarballs and run the release gate, and only the publish command is run by hand.
+
+Needed: a clean checkout of the release commit on `main`, with its CI green; Node.js 22.12 or
+later, with Yarn and npm; an npm login (`npm whoami`) on the account that owns the packages,
+with 2FA. The release scripts always use the public registry, but the `npm` commands run by hand
+follow the local npm configuration: if `npm config get registry` does not print
+`https://registry.npmjs.org/`, add `--registry https://registry.npmjs.org/` to each of them,
+the login included. Run everything on the host (not in a container), from the repository root,
+in one shell session (the steps share `$out` and `$version`), the library first. For a release
+of one package only, do only its steps.
+
+1. Pack the library. This checks the tag/version match and the `CHANGELOG.md` entry, installs
+   from the frozen lockfile, packs and checks the file list. The tag does not need to exist in
+   git:
+
+   ```bash
+   out="$(mktemp -d)"
+   version=X.Y.Z
+   clients/scripts/release_pack.sh "pidgey-client-v$version" "$out"
+   ```
+
+2. Dry-run the publish, which adds the byte comparison with a second pack of the checkout:
+
+   ```bash
+   clients/scripts/release_publish.sh --dry-run "pidgey-client-v$version" "$out/pidgey-client-$version.tgz"
+   ```
+
+3. Publish **that tarball**, never a fresh pack, and confirm with 2FA:
+
+   ```bash
+   npm publish "$out/pidgey-client-$version.tgz" --access public
+   ```
+
+4. Check that `npm view "pidgey-client@$version" version` prints the version; do not go on
+   until it does.
+5. Repeat steps 1 and 2 for the CLI (set `version` to the CLI's version):
+
+   ```bash
+   clients/scripts/release_pack.sh "pidgey-cli-v$version" "$out"
+   clients/scripts/release_publish.sh --dry-run "pidgey-cli-v$version" "$out/pidgey-cli-$version.tgz"
+   ```
+
+   Before publishing, check the `pidgey-client` range the pack printed for the packed CLI, and
+   that the dry run found that library version on npm. A missing library is only a warning
+   there, and a hand-run publish does not wait for it. Then publish that tarball:
+
+   ```bash
+   npm publish "$out/pidgey-cli-$version.tgz" --access public
+   ```
+
+6. Check the result:
+
+   ```bash
+   npm view "pidgey-cli@$version" version
+   npm view "pidgey-cli@$version" dependencies
+   npm view pidgey-client dist-tags
+   npm view pidgey-cli dist-tags
+   npm install -g pidgey-cli
+   pidgey --version
+   ```
+
+7. Check that each published package has the publishing access of
+   [step 2 of the setup](#set-up-trusted-publishing).
+8. The version's tag may be pushed afterwards, on the published commit: its publish job ends as
+   a no-op. Such a no-op does not count as the first publish of a new trusted publisher.
+
+When a check fails before a publish, nothing was published for that package: fix it on `main`
+and start again from the new commit. A published version number cannot be published again.
+
+**A new package name.** On the first publish of a name, npm creates a stub version
+`0.0.0-stage` ("Temporary package placeholder for staged publishing"), and the first
+`npm publish` may not go through; run it again. Deprecate the stub afterwards:
+`npm deprecate <package>@0.0.0-stage "<reason>"`.
+
+**History.** `pidgey-client@0.1.0` was published this way on 2026-11-30 (#254), with the stub
+behaviour above; no tag was pushed for it. `pidgey-cli` was not on npm on that date: publish its
+`0.1.0` from `75f290d`, so that the tag pushed there later matches it.
 
 ## Deprecate a client release
 

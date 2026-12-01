@@ -16,7 +16,7 @@ These run on **every branch and every tag** (`tags: only: /.*/`).
 | `backend_checks` | `darthjee/circleci_pidgey-base` | `composer lint`, then the `OpenAPI breaking-change check` step: `scripts/check_openapi_breaking.sh` compares `source/openapi/v1.json` against its version at the merge-base with `main` (`oasdiff breaking --fail-on ERR`), see [`/v1` is additive-only](../api/endpoints/openapi.md#v1-is-additive-only). The job holds no context. |
 | `backend_tests` | `darthjee/circleci_pidgey-base` (which ships the Mailpit binary), plus a `mysql:9` service container | Starts the three test Mailpit instances on `localhost` and waits for them, then `composer db:prepare`, `composer coverage`, then a partial Codacy coverage upload. |
 | `frontend_checks` | `darthjee/circleci_node` | `yarn install --frozen-lockfile`, `npm run lint`, `npm run coverage`, then a partial Codacy coverage upload. |
-| `clients_checks` | A matrix over two Node.js images: `cimg/node:22.12.0` (the floor of `engines`) and `darthjee/circleci_node:0.2.1` (the current one) | `clients/scripts/checks.sh`, the same script as `make clients-checks`: for the packages `nodejs` and `cli`, the frozen install, `yarn lint`, `yarn typecheck`, `yarn coverage` (100 % threshold) and the pack file-list check, the committed-file lint for `cli`, then the pack smoke test once. A step then asserts that the working tree is unchanged (`git status --porcelain` is empty). The instance on `darthjee/circleci_node:0.2.1` then does two partial Codacy coverage uploads (`clients/nodejs` and `clients/cli`); the floor instance does none. The job holds no context. See [clients.md](../clients.md#checks) and [clients/cli.md](../clients/cli.md). |
+| `clients_checks` | A matrix over two Node.js images: `cimg/node:22.12.0` (the floor of `engines`) and `darthjee/circleci_node:0.2.1` (the current one) | `clients/scripts/checks.sh`, the same script as `make clients-checks`: for the packages `nodejs` and `cli`, the frozen install, `yarn lint`, `yarn typecheck`, `yarn coverage` (100 % threshold) and the pack file-list check, the committed-file lint for `cli`, then the pack smoke test once and the [release script tests](#release-script-tests). A step then asserts that the working tree is unchanged (`git status --porcelain` is empty). The instance on `darthjee/circleci_node:0.2.1` then does two partial Codacy coverage uploads (`clients/nodejs` and `clients/cli`); the floor instance does none. The job holds no context. See [clients.md](../clients.md#checks) and [clients/cli.md](../clients/cli.md). |
 | `clients_integration` | A machine executor (`ubuntu-2404`), not a Docker one: the stack is booted with `docker compose` | Requires `clients_checks`. Builds the dev base image from `dockerfiles/dev_pidgey-base` (`make build-base`; `darthjee/dev_pidgey-base` is not published to Docker Hub and the job has no registry credentials), builds the dev image on top of it (`docker compose build base_build`), then runs `make clients-integration`, the same command as locally: it starts `mysql` and `mailpit-plain`, prepares the `pidgey_integration` database, starts `integration_app`, and runs `clients/scripts/integration.sh` (seed through the admin API, then `yarn test:integration` in `clients/nodejs` and `clients/cli`). The job holds no context and uploads no coverage; it does not feed `coverage_final` and the deploy jobs do not require it (the client [pack jobs](#npm-publish-chain) do). See [clients.md](../clients.md#checks). |
 | `coverage_final` | `darthjee/circleci_node` | Requires `backend_tests`, `frontend_checks` and `clients_checks`; sends the Codacy `final` call. |
 
@@ -142,11 +142,15 @@ tag, and its jobs run **only on that tag** (`branches: ignore: /.*/`):
 Neither filter matches the other, nor the deploy filter `/^\d+\.\d+\.\d+$/`: a client tag
 never deploys the backend, and a deploy tag never publishes to npm.
 
-The first release, `0.1.0`, does not use this chain: it is
-[published by hand](operations.md#publish-the-first-client-release-manually) with the same
-release scripts, and no client tag is pushed for it until #266 lands. The token the publish
-jobs expect is not set up; CI publishing starts with the next release, after the switch to npm
-trusted publishing (#266).
+Publishing uses npm **trusted publishing** (OIDC): no npm token is stored anywhere and no
+human approves a publish. A release is "merge the release PR, push the tag". Each publish job
+proves its identity to npm with a CircleCI ID token (see
+[Trusted publisher](#trusted-publisher)).
+
+`pidgey-client@0.1.0` was
+[published by hand](operations.md#publish-a-client-release-manually) on 2026-11-30, and
+`pidgey-cli` was not on npm on that date. No real release has gone through this chain yet (see
+[known-gaps.md](known-gaps.md#npm-publishing-from-ci-not-exercised-yet)).
 
 | Job | Context | Requires | What it does |
 | --- | --- | --- | --- |
@@ -154,8 +158,20 @@ trusted publishing (#266).
 | `publish_client` / `publish_cli` | `pidgey-npm` | Its pack job | Checks out the repository (the scripts and the package sources come from git), attaches the workspace at `/tmp/workspace`, fails unless it holds exactly one `release/*.tgz`, then runs `clients/scripts/release_publish.sh "$CIRCLE_TAG" <tarball>`. |
 
 The four workflow entries use two job definitions, `pack_package` and `publish_package`, on
-the executor `client-release` (`cimg/node:22.12.0`, the floor of the packages' `engines`,
-with npm 10.9.0).
+the executor `client-release`: `cimg/node:24.22.3`, pinned by its multi-arch index digest in
+`.circleci/config.yml`, with npm 11.19.1.
+
+Why this image:
+
+- trusted publishing needs npm 11.5.1 or later and Node.js 22.14.0 or later, and no Node.js
+  22 release bundles npm 11 (nodejs.org `dist/index.json`, read 2026-11-30: 22.12.0 ships npm
+  10.9.0, 22.23.5 ships npm 10.9.9, 24.11.0 ships npm 11.6.1, 24.22.3 ships npm 11.19.1);
+- both jobs share it, so the [byte comparison](#publish-script) holds and the publish job
+  installs nothing. Rejected: installing npm 11 in the jobs, which would install code in the
+  job that can publish; and packing on one Node.js while publishing on another, since two npm
+  majors may pack different bytes;
+- it is **not** the floor of the packages' `engines` (`>=22.12.0`). The floor stays tested by
+  the `cimg/node:22.12.0` instance of [`clients_checks`](#check-jobs).
 
 ### Pack script
 
@@ -176,7 +192,8 @@ It prints the tarball path.
 
 `release_publish.sh [--dry-run] <tag> <tarball>` does not trust the tarball, which was built
 in a job that runs third-party code. npm is never given it, and nothing is decided from its
-`package.json`. The script:
+`package.json`. A real publish first fails, before packing anything, when `NPM_TOKEN` is set
+and not empty, so a leftover secret never sits unnoticed in the publish job. Then the script:
 
 1. takes the package and version from the **tag**, and checks them against the `package.json`
    of the checkout;
@@ -189,25 +206,90 @@ in a job that runs third-party code. npm is never given it, and nothing is decid
    other than "not found" fails the job;
 5. for the CLI, polls npm for the library floor (the `^X.Y.Z` it depends on) every 10 s for
    up to 5 minutes;
-6. publishes the reference (the same bytes) with
+6. fetches a CircleCI OIDC **ID token** for npm (see [ID token](#id-token)). It fails when
+   `circleci` is not on the `PATH`, when the command fails and when it prints nothing;
+7. publishes the reference (the same bytes) with
    `npm publish <tarball> --access public --ignore-scripts`, without `--provenance` (see
-   [known-gaps.md](known-gaps.md#npm-packages-published-without-provenance));
-7. polls every 10 s, for up to 5 minutes, until npm serves the new version.
+   [known-gaps.md](known-gaps.md#npm-packages-published-without-provenance)). A failure ends
+   the job with a hint to check the package's trusted publisher. There is no retry;
+8. polls every 10 s, for up to 5 minutes, until npm serves the new version.
 
-The token is written to no file: a temporary npm user configuration holds the literal
-`${NPM_TOKEN}`, which npm expands itself, and only the publish command uses it. No release
-script enables shell tracing.
+The token is fetched after every check and wait, so a long wait for the library cannot expire
+it. A rerun of a job whose publish already succeeded stops at step 4 and needs no token.
 
 The byte comparison needs `npm pack` to give the same bytes in both jobs, so both run on the
 same executor and both pack from a staging copy with normalized file modes. A difference fails
 the publish; nothing is published.
 
+### ID token
+
+The script gets it with
+`circleci run oidc get --claims '{"aud":"npm:registry.npmjs.org"}'`, keeps it in a shell
+variable that is not exported, passes it as `NPM_ID_TOKEN` in the environment of the
+`npm publish` command only, and unsets it afterwards. It is never printed or written to a
+file, and no release script enables shell tracing. That command also gets an **empty** npm user
+configuration, so the token exchange is the only credential npm can use.
+
+Inside `npm publish`, npm exchanges the ID token for a short-lived token for that one package.
+A rejected exchange is not an error by itself: npm logs it at `verbose` level only, and the
+publish then fails with a generic authentication error (`E401`, `E403` or `ENEEDAUTH`); this
+is why the script adds its hint (npm 11.17 `lib/utils/oidc.js`, read 2026-11-30). The
+`CIRCLE_OIDC_TOKEN` that context jobs get by default has another audience, and npm does not
+read it.
+
+Never request a V3 token (`--v3`): it lacks the `vcs-origin` and `pipeline-definition-id`
+claims ([CircleCI OIDC tokens](https://circleci.com/docs/guides/permissions-authentication/openid-connect-tokens/),
+read 2026-11-30).
+
 ### Dry run
 
 `--dry-run` runs the same path without publishing: the same checks, comparison and
 "already published" no-op; the CLI floor is checked once and a missing floor is only a
-warning; `npm publish --dry-run` runs without a token; there is no wait for npm. CI never
-passes it. See [operations.md](operations.md#dry-run-a-client-release-locally).
+warning; `npm publish --dry-run` runs with no ID token, so `circleci` is not needed;
+`NPM_TOKEN` is not checked; there is no wait for npm. CI never passes it. See
+[operations.md](operations.md#dry-run-a-client-release-locally).
+
+### Release script tests
+
+`clients/scripts/test/release_scripts_test.sh` tests `release_publish.sh` and
+`trust_setup.sh` against stand-in `npm` and `circleci` executables: nothing is published or
+configured. `clients/scripts/checks.sh` runs it last, so
+[`clients_checks`](#check-jobs) and `make clients-checks` cover it. It packs both packages with
+`release_pack.sh`, so the checks also fail when a package's `CHANGELOG.md` has no heading for
+the version in its `package.json`.
+
+### Trusted publisher
+
+Each package's trusted publisher on npm is what accepts the ID token. It is configured by hand
+with `clients/scripts/trust_setup.sh` (see
+[operations.md](operations.md#set-up-trusted-publishing)), the same way for both packages:
+
+| Setting | Value |
+| --- | --- |
+| Organization ID, project ID, pipeline definition ID | The identifiers of the CircleCI organization, project and pipeline definition. |
+| VCS origin | `github.com/darthjee/pidgey`: the repository URL without its scheme, as in the token's `vcs-origin` claim. |
+| Context ID | The `pidgey-npm` context, and no other. |
+| Allowed action | `--allow-publish`; the script never passes `--allow-stage-publish`. |
+
+- The context ID is **mandatory**. The pack job runs third-party code and has no context;
+  without this restriction any job of the project could get a token that matches.
+- The publisher does not match the commit, branch or tag (see
+  [known-gaps.md](known-gaps.md#client-tags-are-not-protected)).
+- npm does not check the configuration when it is saved: a wrong value shows only when a
+  publish fails.
+- npm rejects a token from an SSH rerun.
+- A new configuration must complete its first publish within 2 days, or it expires.
+- `npm stage publish` cannot be switched off: npm allows it on every configuration created
+  after 2026-09-03, so a matching job could also stage a version. A staged version is not
+  published until a person approves it with 2FA.
+- npm's pages disagree on how many publishers a package may have: the website page says up to
+  10, the `npm trust` command page says one. The setup script refuses a package that already
+  has one.
+
+Read on 2026-11-30 in [trusted publishers](https://docs.npmjs.com/trusted-publishers) (edited
+2026-10-06), [`npm trust`](https://docs.npmjs.com/cli/v11/commands/npm-trust) (edited
+2026-06-02) and CircleCI's
+[deploy to the npm registry](https://circleci.com/docs/guides/deploy/deploy-to-npm-registry/).
 
 ## Build jobs and context jobs
 
@@ -220,12 +302,12 @@ passes it. See [operations.md](operations.md#dry-run-a-client-release-locally).
   [variables.md](variables.md)). They install and build nothing; they only run
   `deploy_frontend.sh` actions on files already built.
 - **Publish jobs** (`publish_client`, `publish_cli`) use the `pidgey-npm` context, which holds
-  only the npm token. They install nothing and run no package lifecycle script; they run the
-  committed release scripts and the tools of the image.
+  no variable: they have no npm secret. They install nothing and run no package lifecycle
+  script; they run the committed release scripts and the tools of the image.
 
-Why: third-party code never runs next to the deploy key or the npm token. A compromised
-dependency in a build job finds no secret to read; at worst it alters the release content,
-which is the same risk any dependency carries at runtime. For the npm packages that is
+Why: third-party code never runs next to the deploy key, or in a job that can publish to npm.
+A compromised dependency in a build job finds no secret to read; at worst it alters the release
+content, which is the same risk any dependency carries at runtime. For the npm packages that is
 narrower still, since the publish job rebuilds the tarball from the checkout (see
 [Publish script](#publish-script); the exception is in
 [known-gaps.md](known-gaps.md#npm-type-declarations-are-not-verified-at-publish)). Builds hand
@@ -252,10 +334,11 @@ Why: the restriction is enforced by CircleCI, outside the repository, so no chan
 `config.yml` can lift it. Together with the tag filter, only someone who can push a semver tag
 can reach the deploy key (see [Who can deploy](#who-can-deploy)).
 
-The `pidgey-npm` context is a separate context, so the deploy key and the npm token are never
-reachable from the same job. It is not set up yet (see
-[operations.md](operations.md#set-up-npm-publishing)); for token publishing it takes two
-restrictions:
+The `pidgey-npm` context is a separate context, so the deploy key and the right to publish are
+never reachable from the same job. It holds **no variable** (see
+[variables.md](variables.md#npm-context)): it is the publish gate, since each
+[trusted publisher](#trusted-publisher) accepts only jobs that use it. It takes two
+restrictions (see [operations.md](operations.md#set-up-trusted-publishing)):
 
 - a **project restriction** to the Pidgey project. Without one, every project of the CircleCI
   organization can use a context;
@@ -265,10 +348,10 @@ restrictions:
   pipeline.git.tag =~ "^pidgey-(client|cli)-v[0-9]+\.[0-9]+\.[0-9]+$" and not job.ssh.enabled
   ```
 
-  Only pipelines on client release tags get the token, and an SSH rerun of a publish job does
-  not. The CircleCI documentation lists `matches /…/` as its regular-expression operator and
-  does not list `=~`; if the settings reject the expression, write the same pattern with
-  `matches`. A rejected or false expression fails closed: the job gets no variables.
+  Only pipelines on client release tags get the context, and an SSH rerun of a publish job
+  does not. The CircleCI documentation lists `matches /…/` as its regular-expression operator
+  and does not list `=~`; if the settings reject the expression, write the same pattern with
+  `matches`. A rejected or false expression fails closed: the job does not get the context.
 
 ## Serial group
 
@@ -389,9 +472,15 @@ editing `config.yml` on a branch, never reaches the host.
 
 ## Who can publish
 
-Anyone who can push a client release tag: today only the owner, the same access model as the
+Anyone who can get a CircleCI job running with the `pidgey-npm` context, which in practice is
+anyone who can push a client release tag: today only the owner, the same access model as the
 deploy. This includes any token, app or agent with push access to the repository. The pipeline
 configuration comes from the tagged commit, and the tag may point at any commit, so the tag
 push is the trust boundary (see
 [known-gaps.md](known-gaps.md#client-tags-are-not-protected)). Pushing a branch never gets the
-npm token.
+context.
+
+CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish, and the
+packages' publishing access disallows tokens. Outside CI, publishing takes the npm account that
+owns the packages, with 2FA (see
+[operations.md](operations.md#publish-a-client-release-manually)).
