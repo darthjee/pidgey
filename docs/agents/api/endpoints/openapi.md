@@ -45,6 +45,13 @@ break tooling that reads the contract.
   build info) and no non-`/v1` route can get into it.
 - It lives outside `source/public/`, so the web server never serves it directly; only the
   route does.
+- The same file is what the CI breaking-change diff ([`/v1` is additive-only](#v1-is-additive-only))
+  and the type generation of the Node.js client
+  ([clients/nodejs.md](../../clients/nodejs.md#types)) read. The file is owned by `backend`.
+- No cache headers: the client never fetches the document at runtime, and the cache-headers
+  pending item of [pending.md](../pending.md) covers any later change. **Rejected:**
+  `Cache-Control: no-cache`, and `max-age` with an `ETag` (an exception to the conventions with
+  no consumer).
 - The route reads a static file and touches no database.
 - No route-specific rate limit: the global rate-limits pending item of
   [pending.md](../pending.md) applies.
@@ -111,6 +118,8 @@ The implementation must cover at least:
 - no other method or path becomes public: `POST /v1/openapi.json`, `/v1/openapi.json/` and
   `/v1/openapi.jsonx` still get the `404`; `POST /v1/messages` still needs its token;
 - the served body equals the committed file;
+- the statuses the document lists for `POST /v1/messages` match the endpoint's errors table
+  ([sending.md](sending.md#errors));
 - the committed file validates against the OpenAPI 3.1 meta-schema and follows the
   [content rules](#content-rules): only `/v1` paths, no real `servers` host, the contract
   `info.version`, placeholder examples only.

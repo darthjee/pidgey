@@ -2,12 +2,21 @@
 
 Client libraries for Pidgey's `/v1` API, kept under `clients/`. They are Bearer-token clients
 of `POST /v1/messages` only; the admin UI keeps its own cookie-authenticated client layer
-([frontend/layout.md](frontend/layout.md)).
+([frontend/layout.md](frontend/layout.md)), because mixing credentials on the admin UI's surface
+would break the disjoint-credentials rule.
+
+Why: without a client, every consumer hand-rolls the request body of `POST /v1/messages`, the
+`Authorization: Bearer` header, the decoding of the success body and of the error envelope, and
+the decision of whether an `SMTP_*` failure may be retried. The clients consume the API contract
+as built in [api/endpoints/sending.md](api/endpoints/sending.md),
+[api/conventions/errors.md](api/conventions/errors.md) and [email/failures.md](email/failures.md);
+their types and contract spec come from the `/v1` OpenAPI document
+([api/endpoints/openapi.md](api/endpoints/openapi.md)).
 
 | File | Content |
 | --- | --- |
-| [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: core (send, retries, errors, validation), current surface, the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
-| [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library, commands, CI. |
+| [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: usage, surface (options, the cleartext rule, `send`, retry policy, `PidgeyError` and client-local codes, failure classification, forward compatibility), the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
+| [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library and its range rules, commands, CI. |
 
 The `clients/` folder:
 
@@ -18,7 +27,93 @@ The `clients/` folder:
 | `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing and `test/release_scripts_test.sh` tests the publish and trust setup scripts ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
-the repository root, so `make tests` stays the single command that runs every check.
+the repository root, so `make tests` stays the single command that runs every check. A root
+workspace was rejected because it would add a root Node project competing with `make tests`.
+Two packages, not one: a single package carrying the library and the `pidgey` bin was rejected,
+because library consumers would install CLI code they do not use; two packages keep ownership
+and releases separate.
+
+**Names.** Both packages are unscoped. The unscoped name `pidgey` belongs to an unrelated
+library (an event emitter with no `bin`), so only the CLI's package name differs from its
+command; the command does not clash.
+
+## Scope
+
+Out of scope (non-goals of the clients):
+
+- **Other languages.** Ruby, Python, PHP or any other client is a separate, future issue, living
+  in its own folder under `clients/`.
+- **Browser target.** No browser build, bundle or browser test run. The library uses no
+  Node-only API beyond `fetch` and `AbortSignal`, so a later browser target needs no rewrite.
+- **CLI Docker image or standalone binaries.** The CLI is distributed only as an npm package.
+- **Admin API.** No organization, user, API-token or SMTP-connection management: those routes
+  are cookie-session only, and the OpenAPI document covers `/v1` only.
+- **Future message fields.** Multiple recipients, `cc`/`bcc`, `reply_to`, custom headers, `from`
+  override, attachments and templates (the pending items of
+  [email/message-scope.md](email/message-scope.md#pending-decisions-future-scope)). The clients
+  send only the v1 fields; supporting a new API field is a client release.
+
+Docs and examples of the clients use placeholder tokens (`pdg_example…`) and `example.com` hosts
+only.
+
+## Stack
+
+- **Plain JavaScript, ESM only:** `"type": "module"`, an `exports` map, no CommonJS build.
+  CommonJS consumers use `require(esm)` on a supported Node.js ([Node.js version](#nodejs-version)).
+  There is no TypeScript source and no build step for the library code; the only build step
+  emits the `.d.ts` declarations ([nodejs.md](clients/nodejs.md#types)).
+- **Zero runtime dependencies** for the library: the Node.js standard library only (`fetch`,
+  `AbortSignal`), so a consumer does not inherit a dependency tree. HTTP libraries (`axios`,
+  `got`, `node-fetch`) were rejected.
+- The CLI parses its flags with `node:util` `parseArgs` in strict mode; `commander` and `yargs`
+  were rejected.
+- **Tooling:** Yarn, Jasmine, `c8` for coverage (100 % threshold), ESLint 9 flat config with the
+  same rules as `frontend/` ([frontend/stack.md](frontend/stack.md)), and `tsc --checkJs` for the
+  JSDoc types (`yarn typecheck`, in both packages).
+- **Code style:** the repository's JavaScript rules apply: files declare one module, the
+  entrypoint is the only script, public exports carry accurate JSDoc.
+- **Rejected:** TypeScript source (types are delivered as generated `.d.ts`); a dual ESM +
+  CommonJS build (it needs a build step).
+
+### Node.js version
+
+Both packages declare `"engines": { "node": ">=22.12.0" }`, and their READMEs say "Node.js 22.12
+or later". The version follows the frontend images under `dockerfiles/vite_pidgey-base/`, so
+every JavaScript area of the repository runs one Node.js major.
+
+- No upper bound: newer majors are expected to work but are not tested. `engine-strict` is not
+  set.
+- **Why 22.12.0:** the lowest 22.x where `require(esm)` works unflagged (no experimental warning
+  for modules under `node_modules`). Node.js 20 is end-of-life (April 2026) and unsupported.
+- Every API the clients rely on exists on the floor:
+
+  | API | Available since |
+  | --- | --- |
+  | Global `fetch` | 18 (stable in 21) |
+  | `AbortSignal.timeout` | 17.3 |
+  | `AbortSignal.any` | 20.3 |
+  | `parseArgs` (strict mode) | 18.3 (stable in 20) |
+  | `require(esm)` | 22.12.0 |
+
+- **Images.** `darthjee/node:0.2.1` (`dockerfiles/vite_pidgey-base/`, the development version)
+  runs 22.21.1; the CI image `darthjee/circleci_node:0.2.1` runs 22.14.0. The mismatch is
+  accepted: both are 22.x, above the floor. The checks follow `darthjee/circleci_node` when it
+  moves.
+- **CI matrix.** `clients_checks` runs on the floor (`cimg/node:22.12.0`) and on the current
+  version (`darthjee/circleci_node:0.2.1`); it would be one job if the two were equal. Each
+  instance runs the full `checks.sh`. No latest-LTS job. `clients_integration` and the Codacy
+  upload run on the current version only, and `make clients-checks` on the development version
+  only: the floor is checked in CI only (an accepted gap). **Rejected:** one job per supported
+  major, deferring the matrix, a single version.
+- **Raising the floor** follows the major of `dockerfiles/vite_pidgey-base/`: at the latest when
+  Node.js 22 reaches end of life (30 April 2027), the floor moves to the lowest release of the
+  new major that keeps every API above. A floor raise is breaking
+  ([What is breaking](#what-is-breaking)).
+- **Rejected:** `>=22` (22.0 to 22.11 need `--experimental-require-module`); `>=24` (drops
+  Node.js 22 users while the repository runs 22).
+
+The release jobs run on another image (Node.js 24, for npm 11), which is not the floor
+([deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)).
 
 ## Checks
 
@@ -69,6 +164,39 @@ difference is the Node.js version: `make clients-checks` runs on the development
 only, while CI also runs the floor version ([nodejs.md](clients/nodejs.md#ci)). CI also asserts
 that the working tree is unchanged after the checks, which proves no pack touched it.
 
+## Testing approach
+
+- **Real `fetch`, local server.** The unit specs exercise HTTP with real `fetch` against an
+  in-process `node:http` server started per spec (`specs/support/TestServer.js` in each
+  package), never a stubbed `globalThis.fetch`: only a real server proves that a redirect is
+  not followed, timeouts, non-JSON bodies and the abort wiring.
+- **The receiver is the spec itself.** The server records every request for the spec to assert
+  on and is scripted per spec (envelope errors, delays, a reset after the request is written, a
+  non-JSON or oversized body, an idle keep-alive socket). `clients_checks` runs on a single
+  container with no secondary one. **Rejected:** a mock server image (WireMock, MockServer, an
+  echo server) as a secondary container: it cannot easily script those transport failures,
+  makes the specs slower and flakier, and adds an image to maintain.
+- **Fast backoff.** The backoff is tested with a tiny `retryDelayMs` and a spy on the delay
+  function, so the specs stay fast without fake timers.
+- **Rules.** The test server listens on `127.0.0.1` with port `0`, and the clients under test
+  target `127.0.0.1`, never `localhost`: `localhost` resolves IPv6-first, and a fixed port
+  collides in parallel runs. Teardown calls `server.closeAllConnections()` before
+  `server.close()`, so an idle keep-alive socket never keeps Jasmine alive.
+- **Specs mirror the source tree** of each package ([nodejs.md](clients/nodejs.md#specs-layout),
+  [cli.md](clients/cli.md#specs-layout)).
+- **CLI subprocess spec, thin.** One CLI spec spawns the real `bin/pidgey.js`, for only what an
+  in-process spec cannot prove: the real `bin` and shebang, the exit status, real pipes, signals
+  and the process lifetime, including the **no-hang** case (against a keep-alive server the CLI
+  exits `0` within a bounded time). Parsing, token sources, body selection, output and the
+  exit-code mapping stay in the in-process specs. **Rejected:** replacing the in-process
+  exit-code spec with subprocess tests; no subprocess test at all.
+- **Coverage.** 100 % of lines, branches, functions and statements for both packages, with
+  `c8` (`check-coverage: true`). A branch that cannot be reached takes a `c8 ignore` comment with
+  a reason. Only `yarn coverage` counts (the in-process specs plus the subprocess spec, which c8
+  follows through `NODE_V8_COVERAGE`); the integration specs never count. **Rejected:** 95 % for
+  the CLI, a 90 % floor, merging integration coverage.
+- **End-to-end in CI**, not opt-in: see [Integration](#integration).
+
 ## Integration
 
 The unit specs run against an in-process server; the integration specs prove the clients
@@ -79,9 +207,10 @@ client and asserts, through Mailpit's HTTP API, that exactly one message arrived
 both specs: a successful send; the same `Idempotency-Key` and body as a replay (`replayed: true`,
 CLI exit `0`) with still one message; the same key with a different body as
 `422 IDEMPOTENCY_KEY_REUSED`; `409 NO_SMTP_CONNECTION` for an organization without an SMTP
-connection; `401 UNAUTHORIZED` for a revoked token. `409 IDEMPOTENCY_KEY_IN_USE` is not covered: it
-needs a send still in flight. The rules are in
-[specs/node-client/testing.md](specs/node-client/testing.md#integration).
+connection, with `possiblySent: false`; `401 UNAUTHORIZED` for a revoked token.
+`409 IDEMPOTENCY_KEY_IN_USE` is not covered: it needs a send still in flight. The clients are
+built with `allowInsecureHttp` / `--allow-insecure-http`, because the stack is plain HTTP on a
+non-loopback host.
 
 **Stack.** A dedicated compose app service, `integration_app` (reached at `http://integration_app`,
 no published host port), with its own database `pidgey_integration`, `USER_APPROVAL_REQUIRED=false`
@@ -93,6 +222,11 @@ through the admin JSON API, with fresh organizations per run, so reruns never co
 `make tests` runs it too, and so does the CircleCI job `clients_integration` (machine executor,
 current Node.js only, after `clients_checks`): the `Makefile` target and the job call the same
 script. The script runs `yarn test:integration` in each package.
+
+**Rejected executors:** a Docker executor with the Pidgey image as a secondary container (it
+needs a Pidgey image per branch, and `build_backend` only builds at release); a primary
+container carrying both PHP and Node (it needs a new CI image). Accepted trade-off: the machine
+executor boots slower, and so does a local `make tests`.
 
 **Environment handed to the specs** (by `integration.sh`):
 
@@ -132,9 +266,21 @@ empty ([known gap](deployment/known-gaps.md#npm-publishing-from-ci-not-exercised
 maintainer's machine: library first and with 2FA, the maintainer publishes the tarballs that
 `release_pack.sh` produces and the dry run of `release_publish.sh` checks
 ([runbook](deployment/operations.md#publish-a-client-release-manually), which stays as the
-emergency path for any version). The CLI's `0.1.0` is to be published from commit `75f290d`.
-The `0.1.0` tags are pushed on that commit only after the first publish by CI
-([details](specs/node-client/packaging.md#first-release-010)).
+emergency path for any version). The CLI's `0.1.0` is to be published from commit `75f290d`
+(the merge of the release PR). The `0.1.0` tags are pushed on that commit only after the first
+publish by CI, as a step of the
+[first trusted publish](deployment/operations.md#first-trusted-publish) checklist; with the
+version already on npm, their publish jobs end as a no-op. Why manual:
+
+- npm removes direct publishing with a granular token in January 2027, so setting up a token
+  would have served a single release;
+- a trusted publisher can be configured only for an existing package, so trusted publishing
+  cannot publish a first version;
+- neither name existed on npm when this was decided. The `0.1.0` publish claims both names; the
+  `0.0.0` placeholders once planned were never published.
+
+Not enforced by a pipeline: the maintainer runs the checks and keeps the order, and the dry run
+only warns when the CLI's library floor is missing from npm.
 
 **CI releases.** Each package is released on its own, by its own tag (`pidgey-client-vX.Y.Z`
 or `pidgey-cli-vX.Y.Z`): a CircleCI pack job, then a publish job. Neither holds an npm secret.
@@ -144,6 +290,23 @@ ID token, so after the tag is pushed nobody approves anything
 published this way also follows a one-time
 [checklist](deployment/operations.md#first-trusted-publish), which sets up the trusted
 publishers.
+
+- **Who can publish:** whoever can push a client release tag (today only the owner), the same
+  access model as the backend deploy
+  ([deployment/pipeline.md](deployment/pipeline.md#who-can-publish)). No npm token exists: none
+  is committed, stored in CircleCI or available to a pull request.
+- **Why trusted publishing:** npm removes direct publishing with a stored granular token in
+  January 2027, and trusted publishing needs no stored secret and no human step at release time,
+  on the one CI system. Staged publishing (`npm stage publish`, then a 2FA `npm stage approve`
+  per release) is a last resort only, if trusted publishing turns out not to work from
+  CircleCI; it would need its own change.
+- **Rejected mechanisms:** one `X.Y.Z` tag releasing every package not yet on npm (the navi
+  model: a client-only release would need a backend tag, and so a backend deploy; its "skip if
+  already on npm" and "wait for npm" ideas are kept); a manual `npm publish` of every release
+  (no automated gate, and a tarball built on a laptop; kept as the
+  [emergency path](deployment/operations.md#publish-a-client-release-manually)); GitHub Actions
+  (a second CI system, which would split the release gate, the tests and the publish setup,
+  though it is the only option that would give provenance today).
 
 The logic of the jobs is in `clients/scripts/`, so the pack and a dry run of the publish also
 run locally:
@@ -168,8 +331,77 @@ The file does not ship in the tarball.
 **Procedure and limits.** The library is released first; in CI releases, the CLI tag is pushed
 only after the library is published
 ([operations.md](deployment/operations.md#release-a-client-package)). The packages carry
-[no provenance](deployment/known-gaps.md#npm-packages-published-without-provenance). The rules
-are in [specs/node-client/packaging.md](specs/node-client/packaging.md#publishing).
+[no provenance](deployment/known-gaps.md#npm-packages-published-without-provenance).
+
+**Rollback.** No unpublish by default: a bad release is deprecated
+([runbook](deployment/operations.md#deprecate-a-client-release)) and fixed forward with a patch
+release, which also moves the `latest` dist-tag. Unpublish only to remove a leaked secret,
+within npm's 72-hour window, together with rotating that secret
+([runbook](deployment/operations.md#unpublish-a-client-release)). No dist-tag juggling (`next`,
+`beta`) and no pre-releases on `0.x`.
+
+## Versioning
+
+- The first release is `0.1.0` for both packages. While on `0.x`, semver's `0.x` rules apply: a
+  breaking change bumps the **minor** (`0.1.x` to `0.2.0`), anything else bumps the patch.
+  Moving to `1.0.0` is a later, explicit decision.
+- Package versions are independent from each other and from the backend version. The only link
+  is the CLI's dependency range on the library
+  ([cli.md](clients/cli.md#the-dependency-on-the-library)).
+- Each package keeps a `CHANGELOG.md` ([Releases](#releases)); a version bump adds its heading
+  in the same change.
+
+### What is breaking
+
+| Package | Breaking |
+| --- | --- |
+| Library | Removing or renaming an export, an option or a `PidgeyError` field; changing a default (`maxRetries`, `retryAmbiguous`, `timeoutMs`, `retryDelayMs`); making the retry policy retry **more** cases; changing a client-local code; narrowing or removing the loopback exemption for `http://`; dropping a Node.js major (raising the `engines` floor). |
+| CLI | Removing or renaming a flag; changing an exit code or its meaning; changing what is printed on success; lowering the stdin cap; dropping a Node.js major. |
+
+Not breaking: raising the floor of the CLI's `pidgey-client` range; a new library export (such
+as `VERSION`); a new option, flag or `PidgeyError` field; a new client-local code (the docs say
+codes may be added); a case that becomes **not** retried; a new opt-in (such as an environment
+variable for `--allow-insecure-http`, or a `--max-body-size` flag); documentation.
+
+### Compatibility
+
+- The library works with **any Pidgey serving `POST /v1/messages`**. It never calls `GET /v1/openapi.json` at runtime, so servers older than that route are
+  supported.
+- It always sends an `Idempotency-Key` header. A Pidgey predating the header ignores it, so the
+  promise above holds; only the duplicate-free retry needs a Pidgey that supports keys.
+- It tolerates API growth: the success body is passed through, unknown `SMTP_*` codes follow
+  their status, other unknown codes are surfaced as received
+  ([nodejs.md](clients/nodejs.md#forward-compatibility)). A new request field needs a client
+  release, because the request body is a whitelist.
+- `/v1` itself is additive-only, enforced in backend CI
+  ([api/endpoints/openapi.md](api/endpoints/openapi.md#v1-is-additive-only)); a breaking API
+  change needs a `/v2` and a new major line of the clients.
+
+## Supply chain
+
+- **What ships.** Each package declares a `files` allowlist in `package.json`; there is no
+  `.npmignore`. Specs, fixtures, the `types/` sources, coverage and lint config never enter the
+  tarball; the generated `.d.ts` declarations do. devDependencies are never installed by
+  consumers.
+- **Pack check.** The file list of `npm pack --dry-run` is compared with a committed expected
+  list per package ([nodejs.md](clients/nodejs.md#pack-check)). Comparing with the allowlist
+  alone could never fail, since `npm pack` only packs what the allowlist matches; the expected
+  list catches an allowlist glob that is too broad. At release, the same list is compared with
+  the files of the packed tarball itself.
+- **Pack smoke test** on every build, not only before a publish, so a broken tarball is found
+  before the release ([Checks](#checks)).
+- **No install scripts** in either package: installing them runs no code.
+- **No stored credential.** CI publishes only as each package's trusted publisher, people need
+  2FA, and each package's publishing access disallows tokens
+  ([deployment/operations.md](deployment/operations.md#set-up-trusted-publishing)).
+- **Frozen installs.** The checks and the release pack install from the committed lockfile
+  (`--frozen-lockfile`), so a release never resolves new dependency versions; the release pack
+  also passes `--ignore-scripts`.
+- **The publish job** runs on an image pinned by digest, installs nothing, runs no package
+  lifecycle script and publishes only bytes identical to a pack of the checkout
+  ([deployment/pipeline.md](deployment/pipeline.md#publish-script)).
+- The approach follows darthjee/navi's `navi-hey-client` package (a `files` allowlist), adding
+  the pack check and publishing with no stored npm credential.
 
 ## Owners
 
@@ -180,11 +412,11 @@ are in [specs/node-client/packaging.md](specs/node-client/packaging.md#publishin
 | `infra` | `clients/scripts/` (including the pack script, the smoke test, the integration scripts, the release scripts, the trust setup and the release script tests), the `clients` compose service (with its `source/openapi` mount), the `integration_app` compose service, the `make` targets and the CI jobs. |
 | `product-owner` | These docs. |
 
-## Still to come
+The agent `cli` is named like its folder `clients/cli/`, so the ownership rule is unambiguous;
+the library folder `clients/nodejs/` names the runtime and leaves room for other runtimes under
+`clients/`.
 
-The behaviour of the clients is still in the spec
-[specs/node-client.md](specs/node-client.md), which is removed once these docs cover it (#229).
-Not done yet:
+## Still to come
 
 - the manual publish of `pidgey-cli@0.1.0`, which completes the first release (#254), see
   [Releases](#releases);

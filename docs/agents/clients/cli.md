@@ -4,9 +4,12 @@ The `pidgey` command, in `clients/cli/`. It is a thin layer over the library
 ([nodejs.md](nodejs.md)): the HTTP, the errors and the retries live in `pidgey-client`, not
 here. It sends one message from the command line, with the token and the URL taken from a file
 or the environment, the body from a flag or stdin, and an exit code per kind of outcome. The
-rules are specified in [specs/node-client/cli.md](../specs/node-client/cli.md) and
-[specs/node-client/packaging.md](../specs/node-client/packaging.md); this page records what was
-built and links the rules instead of copying them.
+stack, the Node.js version, versioning and releases of both packages are in
+[clients.md](../clients.md).
+
+**Thin layer.** The CLI parses flags, reads stdin, calls `send()` of the library and maps the
+result to an exit code. It contains no HTTP code and no retry logic of its own: if a CLI change
+needs to know what a status or code means, the classification belongs in the library.
 
 ## Package
 
@@ -31,7 +34,14 @@ argument-parsing dependency.
 
 ```shell
 pidgey --to user@example.com --subject Hello --text 'Hi!'
+
 printf 'Hi!' | pidgey --to user@example.com --subject Hello
+
+PIDGEY_URL=https://pidgey.example.com PIDGEY_TOKEN=pdg_example... \
+  pidgey --to user@example.com --subject Hello --html '<p>Hi!</p>'
+
+PIDGEY_URL=https://pidgey.example.com \
+  pidgey --token-file /run/secrets/pidgey_token --to user@example.com --subject Hello --text 'Hi!'
 ```
 
 ### Flags
@@ -53,6 +63,20 @@ repeated flag, a positional argument, a flag without its value or a missing `--t
 `--subject` is a **parse error**. Values are forwarded as given: `--text ''` is sent, and the
 CLI validates nothing, the API does.
 
+- **Flags only, no subcommands:** v1 has exactly one operation, and subcommands can be added
+  later without breaking the flags.
+- A **repeated** flag (`--to a --to b`) is an error, not "last wins": it must not suggest
+  multiple recipients.
+- `--version` prints the **resolved** library version (its `VERSION` export), not the declared
+  range: under a caret range, that is the version a bug report needs.
+- `--idempotency-key` takes 1 to 255 printable ASCII characters; an invalid value is the
+  library's `CLIENT_CONFIGURATION` (exit `2`), and without the flag the library generates one
+  key per call. The key is never printed.
+- `--allow-insecure-http` has no environment variable; one can be added later without a breaking
+  change. Without it, an `http://` `--url` on a non-loopback host exits `2` with the library's
+  cleartext reason, which names neither the token nor the URL. With an `https://` URL the flag
+  has no effect.
+
 ### Token and URL
 
 - The token comes from `--token-file`, otherwise from `PIDGEY_TOKEN`; the URL from `--url`,
@@ -67,7 +91,21 @@ CLI validates nothing, the API does.
 - On POSIX, a file readable by group or others (`mode & 0o077`, from `fstat`) writes a warning to
   stderr (`pidgey: warning: token file '<path>' is readable by group or others`) and the send
   goes on. There is no check on `win32`.
-- See [Credentials and URL](../specs/node-client/cli.md#credentials-and-url).
+- **Why never from argv.** Command-line arguments are readable by every local user (`ps`,
+  `/proc/<pid>/cmdline`) and land in shell history; the environment is readable only by the same
+  user and root. `--token` was removed before the first release, while removing it was free.
+  Refusing a non-regular file keeps the token off stdin (`/dev/stdin`, a named pipe). The token
+  is never read from stdin (so piping a body never exposes it), never prompted for and never
+  printed.
+- **Why only a warning on broad modes.** Refusing such a file (as `ssh` does for keys) was
+  rejected because orchestrator-mounted secrets often carry broad modes. The mode comes from
+  `fstat` on the descriptor actually read, not a separate `stat` of the path, which a swap
+  between check and read could defeat.
+- **Rejected:** keeping `--token` with a stderr warning (noisy, cannot be silenced, ignored in
+  practice) or documented only; an interactive `/dev/tty` prompt (unfit for scripting, and it
+  conflicts with "missing token is exit `2`"); a config file or keychain with `pidgey login` (a
+  feature of its own); a `PIDGEY_TOKEN_FILE` variable (not needed now; it can be added later
+  without a breaking change).
 
 ### Body and stdin
 
@@ -77,8 +115,20 @@ CLI validates nothing, the API does.
   TTY stdin is a usage error instead of a blocking read.
 - Stdin is capped at 1048576 bytes, counted before decoding; the read stops as soon as the
   input goes over, destroying stdin, and nothing is sent. Exactly 1 MiB is accepted. An
-  unreadable stdin is a usage error. A SIGINT while stdin is being read stops the read and exits
-  `130` without sending or printing.
+  unreadable stdin or a closed pipe is a usage error. A SIGINT while stdin is being read stops
+  the read and exits `130` without sending or printing.
+- The cap equals the API's request body limit of 1 MiB
+  ([api/endpoints/sending.md](../api/endpoints/sending.md#size-limits)). The body sent is the JSON
+  encoding of the message, which can be larger than the stdin text: a stdin under the cap whose
+  JSON body goes over 1 MiB gets the API's `413 HTTP_413` (exit `1`).
+- `--text` and `--html` are not capped: the shell already limits argument size. The library does
+  not cap `text` or `html` either.
+- A stdin that never closes (`tail -f | pidgey`) blocks forever: there is no stdin timeout, and
+  the README says so.
+- The cap is not configurable; a `--max-body-size` flag can be added later without a breaking
+  change. **Rejected:** a library cap (it duplicates a rule the API owns); a configurable cap
+  (nobody needs it yet); no cap (no protection against an endless pipe such as
+  `pidgey < /dev/zero`).
 
 ### Output
 
@@ -101,6 +151,10 @@ CLI validates nothing, the API does.
 | `1` | Any `PidgeyError` except `CLIENT_CONFIGURATION`: a rejected send, the network failures included. |
 | `2` | A usage error: a parse error, a token, URL or stdin problem, or `CLIENT_CONFIGURATION` from the library. |
 | `130` | SIGINT. |
+
+Separate codes let a shell script tell a rejected send from a mistyped command. Changing an exit
+code, its meaning or what is printed on success is a breaking change of the CLI
+([clients.md](../clients.md#what-is-breaking)).
 
 On SIGINT, `bin/pidgey.js` aborts the controller whose signal is passed to `run`, which hands it
 to `send()`; an `ABORTED` error raised while that signal is aborted exits `130`, with the
@@ -206,6 +260,38 @@ leave the file dependency swapped. Why the modes: the packed bytes must not depe
 of the checkout, because the publish compares two packs byte for byte. Besides the smoke test,
 both release scripts pack the CLI with it ([clients.md](../clients.md#releases)). See
 [clients.md](../clients.md#checks) for the checks that guard both forms.
+
+**Why a caret range.** The CLI is a thin layer and all HTTP and retry logic lives in the
+library, so library patch fixes reach CLI users without a CLI release. The library has zero
+runtime dependencies and only this project publishes it, so the range pulls in nothing but its
+own releases. The one added risk is that a compromised `pidgey-client` publish reaches CLI
+installs without a CLI release; a pin would not protect library consumers from the same
+publish, so the publishing controls remain the defence.
+
+- **The floor is derived, never bumped by hand:** it is the library version on the branch being
+  packed, read from `clients/nodejs/package.json`. A hand-edited floor was rejected (one more
+  manual step that can drift).
+- **On `0.x`,** `^0.1.0` means `>=0.1.0 <0.2.0`: a library minor, breaking on `0.x`, is not
+  accepted and needs a CLI release that raises the floor.
+- **From `1.0.0`,** the caret also accepts library minors, which are additive. A CLI release
+  raises the floor when it starts using a newer library feature; a library major needs a CLI
+  release.
+- **Rejected ranges:** an exact pin (every library fix would need a CLI release, and npm ignores
+  the CLI's lockfile for consumers, so a pin buys little reproducibility); a tilde (identical on
+  `0.x`, and after `1.0` it forces a CLI release for every additive minor); lockstep versions
+  (they couple two release cycles and force empty CLI releases).
+- **Why a staging copy:** a committed `^0.1.0` could not install before `0.1.0` was on npm, and
+  would need `yarn link` or resolutions in development and CI. A `prepack`/`postpack` hook that
+  rewrites the committed file was rejected, because a failed pack leaves it dirty.
+- **Release order: library first.** A release changing both packages publishes the library
+  first; a CLI-only release keeps the current library version as its floor. Before a CLI
+  publish, the publish job waits for the floor on npm and aborts if it never shows up
+  ([deployment/pipeline.md](../deployment/pipeline.md#publish-script)); the smoke test never
+  checks the registry.
+- **A library patch that breaks the CLI** is fixed forward: a library patch release reverts or
+  fixes it, and the bad version is deprecated ([Rollback](../clients.md#releases)). No range
+  exclusions (such as `^0.1.0 !0.1.3`) and no emergency CLI pin. **No backports on `0.x`:** a
+  CLI still on `^0.1.x` gets no fix made in `0.2.x`; users upgrade the CLI.
 
 **Committed-file lint.** `checks.sh` fails when the committed dependency is anything other
 than `file:../nodejs` (for example `^0.1.0`), before the CLI's own checks run.

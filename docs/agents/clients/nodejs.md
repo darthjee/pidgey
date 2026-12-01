@@ -3,10 +3,47 @@
 The library for Pidgey's `/v1` API, in `clients/nodejs/`. It has the working **core**: the
 configuration, `send` with its retry policy, `PidgeyError` and the failure classification, its
 types generated from the `/v1` OpenAPI document and its contract spec (#250). The CLI that
-consumes it is in [cli.md](cli.md). The rules are specified in
-[specs/node-client/library.md](../specs/node-client/library.md) and
-[specs/node-client/errors-and-retry.md](../specs/node-client/errors-and-retry.md); this page
-records what was built and links the rules instead of copying them.
+consumes it is in [cli.md](cli.md); the stack, the Node.js version, versioning and releases of
+both packages are in [clients.md](../clients.md).
+
+The library covers one operation, `POST /v1/messages`, as documented in
+[api/endpoints/sending.md](../api/endpoints/sending.md). It never calls `GET /v1/openapi.json`
+at runtime.
+
+## Usage
+
+```js
+import { PidgeyClient, PidgeyError } from 'pidgey-client';
+
+const client = new PidgeyClient({
+  token: process.env.PIDGEY_TOKEN, // e.g. pdg_example...
+  baseUrl: 'https://pidgey.example.com',
+});
+
+const result = await client.send({
+  to: 'user@example.com',
+  subject: 'Hello',
+  text: 'Hi!',
+  html: '<p>Hi!</p>',
+});
+// result: { status: 'sent', smtp: { code: 250, message: 'OK: queued as 1a2b3c' }, replayed: false }
+
+try {
+  await client.send({ to: 'user@example.com', subject: 'Hello', text: 'Hi!' });
+} catch (error) {
+  if (error instanceof PidgeyError) {
+    error.statusCode;   // 409
+    error.code;         // 'NO_SMTP_CONNECTION'
+    error.message;      // from the envelope
+    error.details;      // validation details, when present
+    error.smtp;         // { code, message } when the SMTP server replied
+    error.possiblySent; // true when the message may have been delivered
+  }
+}
+
+// An optional caller key (same format as the server's), see send() below.
+await client.send({ to: 'user@example.com', subject: 'Hello', text: 'Hi!' }, { idempotencyKey: 'order-1234' });
+```
 
 ## Package
 
@@ -28,9 +65,11 @@ fails the checks.
 
 ## Surface
 
-`lib/index.js` exports `PidgeyClient`, `PidgeyError` and `VERSION`, and nothing else
-([library.md](../specs/node-client/library.md#exports)). `VERSION` is a string literal
-(`'0.1.0'`) that `specs/lib/Version_spec.js` keeps equal to `package.json`.
+`lib/index.js` exports `PidgeyClient`, `PidgeyError` and `VERSION`, and nothing else.
+`VERSION` is a string literal (`'0.1.0'`) that `specs/lib/Version_spec.js` keeps equal to
+`package.json`, since there is no build step to inject it; the CLI prints it in `--version`.
+Every public export carries accurate JSDoc, which references the generated schema types
+([Types](#types)).
 
 ### Modules
 
@@ -48,14 +87,12 @@ fails the checks.
 ### Options
 
 `new PidgeyClient(options)` validates synchronously and throws `PidgeyError`
-`CLIENT_CONFIGURATION`, before any request. `undefined` means "use the default". The table
-sums up what was built; the rules are in
-[library.md](../specs/node-client/library.md#new-pidgeyclientoptions).
+`CLIENT_CONFIGURATION`, before any request. `undefined` means "use the default".
 
 | Option | Default | Valid |
 | --- | --- | --- |
 | `token` | required | A string with a non-whitespace character. |
-| `baseUrl` | required | Parses as an absolute URL with the `http:` or `https:` scheme. The endpoint is `<baseUrl>/v1/messages`: a trailing slash is dropped and a path prefix is kept. |
+| `baseUrl` | required | Parses as an absolute URL with the `http:` or `https:` scheme. The endpoint is `<baseUrl>/v1/messages`: a trailing slash is dropped and a path prefix is kept (`https://example.com/pidgey/` sends to `https://example.com/pidgey/v1/messages`). |
 | `allowInsecureHttp` | `false` | A boolean. |
 | `maxRetries` | `2` | A non-negative integer. At most `maxRetries + 1` attempts per `send`; `0` means exactly one. |
 | `retryDelayMs` | `500` | A non-negative integer. The base of the backoff; every wait is capped at 8000 ms, so a larger value waits 8000 ms. |
@@ -68,7 +105,17 @@ The error messages never include the token, the URL or the key.
 the Bearer token would travel in clear text. The check runs on the hostname as normalized by URL
 parsing, with no DNS lookup: `localhost`, any `127.x.x.x` address and `[::1]` are exempt;
 `localhost.`, `*.localhost`, `[::ffff:7f00:1]` and `0.0.0.0` are not. With `https:` the option
-has no effect ([library.md](../specs/node-client/library.md#cleartext-transport)).
+has no effect.
+
+- The rejection names the reason (cleartext token), never the token, and not the URL, so
+  credentials written as `http://user:pass@host` are never echoed.
+- No warning is printed in any case. There is no environment variable for the opt-in; one can
+  be added later without a breaking change.
+- A redirect cannot downgrade the connection to cleartext: any 3xx is already
+  `INVALID_RESPONSE`.
+- **Rejected:** staying silent (it leaks the token on a mistyped production URL); a warning only
+  (easy to ignore, and a library warning is noise for server consumers); requiring the opt-in
+  for loopback too (friction with no gain, since loopback traffic never leaves the host).
 
 ### `send(message, { signal, idempotencyKey })`
 
@@ -79,26 +126,59 @@ has no effect ([library.md](../specs/node-client/library.md#cleartext-transport)
 - **Request.** `POST <endpoint>` with `Authorization: Bearer <token>`, `Content-Type` and
   `Accept` as `application/json`, no `Origin`, and an `Idempotency-Key` always sent: the
   caller's key, or a `crypto.randomUUID()` generated once per `send` call. The body holds only
-  `to`, `subject`, `text` and `html`, with `undefined` fields omitted and no value validated:
-  the API is the only validator
-  ([library.md](../specs/node-client/library.md#message)).
+  `to`, `subject`, `text` and `html` (the v1 fields of
+  [email/message-scope.md](../email/message-scope.md#v1)), with `undefined` fields omitted and
+  no value validated: the API is the only validator (a `400 VALIDATION_FAILED` comes back as a
+  `PidgeyError` with `details`), and duplicating its rules would drift. Any other key of the
+  message is not sent; supporting a new API field is a client release. The library does not cap
+  the size of `text` or `html` either: the API's limits (1 MiB body, 255-character `subject`,
+  [api/endpoints/sending.md](../api/endpoints/sending.md#size-limits)) come back as
+  `413 HTTP_413` or `400 VALIDATION_FAILED`.
+- **Independent attempts.** Every attempt is a normal request: the client caches nothing about
+  the token and does not pre-check the SMTP connection. All the attempts of one `send` carry the
+  same `Idempotency-Key`, so an ambiguous retry (only with `retryAmbiguous`) is duplicate-free
+  on a server that supports keys ([api/endpoints/sending.md](../api/endpoints/sending.md#idempotency-key));
+  a server predating the header ignores it. A caller key lets two separate `send` calls (or two
+  processes) deduplicate; it is never echoed in a message.
 - **Success.** On a 2xx with a JSON object body, the promise resolves with that body unchanged
-  plus `replayed`, `true` only when the response carries `Idempotent-Replayed: true`
-  ([library.md](../specs/node-client/library.md#success)).
+  plus `replayed`, `true` only when the response carries `Idempotent-Replayed: true` (a replay
+  of a stored answer: nothing was sent by this call). The client does not reshape the body nor
+  require fields the API does not promise to keep (a `200` without `smtp` resolves unchanged),
+  so a field added by the API reaches the consumer without a client release.
 - **Redirects.** `fetch` runs with `redirect: 'manual'`. A 3xx is never followed, so the `POST`
   is not replayed as a `GET` and the token goes to no other host. It rejects with
   `INVALID_RESPONSE`, keeping its `statusCode`, with `possiblySent: false`. `redirect: 'error'`
   was not used because it surfaces the redirect as a network error without a status.
 - **Retries.** See [Retry policy](#retry-policy).
 - **Abort and timeout.** The caller's signal and a per-attempt timer (`timeoutMs`) are combined
-  with `AbortSignal.any`, and the timer is cleared when the attempt ends. See
-  [Failure classification](#failure-classification).
+  with `AbortSignal.any`, and the timer is cleared when the attempt ends. Aborting cancels the
+  attempt in flight and any backoff wait. See [Failure classification](#failure-classification).
+
+**Worst-case duration.** `timeoutMs` bounds each attempt, not the whole call: with the defaults
+a call can take about 91.5 s (3 attempts of 30 s, plus 0.5 s and 1 s of backoff), reached only
+by retried, unambiguous failures that each run to the timeout. There is no overall-deadline
+option: the README shows `send(msg, { signal: AbortSignal.timeout(ms) })` to bound the whole
+call. **Rejected:** a `deadlineMs` option (it duplicates `AbortSignal`); lower default timeouts
+(they would cut legitimate slow SMTP sends into ambiguous errors).
+
+**Connections.** The library uses Node's global `fetch` dispatcher as is, with its default
+keep-alive, so connections are reused across sends; the README says so, and that undici's
+`setGlobalDispatcher` tunes this process-wide. There is no custom `Agent` (it would need the
+`undici` package, breaking the zero-runtime-dependency rule) and no custom `fetch` option
+(rejected: API surface nobody needs yet).
 
 ### Retry policy
 
 `send` runs the attempt in a loop of at most `maxRetries + 1` attempts. Every attempt sends the
-same body and the same `Idempotency-Key`; the next `send` call gets a new key. The rules are in
-[errors-and-retry.md](../specs/node-client/errors-and-retry.md#retry-policy).
+same body and the same `Idempotency-Key`; the next `send` call gets a new key. Retries are on by
+default and opt-out (`maxRetries: 0`).
+
+**Why by code.** The decision reads Pidgey's `error.code`, not the HTTP status alone: `502` mixes
+a transient failure (`SMTP_CONNECTION_FAILED`) with permanent ones (`SMTP_REJECTED`,
+`SMTP_AUTH_FAILED`, `SMTP_TLS_FAILED`) ([email/failures.md](../email/failures.md#codes)). A
+validation error, a bad token, a missing SMTP connection or a refused credential will not fix
+itself, and retrying multiplies the load, so every `400`, `401`, `403`, `409`, `413`, `415`,
+`422`, `429` (`/v1` does not rate limit today), `500` and 3xx is final.
 
 **Decision.** `lib/retry.js` decides from the error's `code`, `statusCode` and `possiblySent`,
 never from the raw `smtp` reply, in this order:
@@ -115,6 +195,15 @@ never from the raw `smtp` reply, in this order:
    ambiguous, so step 2 gates it); a `502` or any other status is not. A known code that is not
    in steps 3 and 4, such as `SMTP_REJECTED`, falls to step 6.
 6. Anything else is not retried.
+
+**Safe by default.** `retryAmbiguous` stays `false` even though every call sends an
+`Idempotency-Key`, because the client cannot detect whether the server supports keys. With the
+option on, an ambiguous `NETWORK_ERROR` retry is duplicate-free on a server that supports keys
+(the server replays the stored answer, or answers `409 IDEMPOTENCY_KEY_IN_USE` while the first
+request still runs), while a retry after `SMTP_TIMEOUT` gets the **stored `504` replayed**, not a
+second send: SMTP has no idempotency, so a key cannot make a timeout after the final `.` safe to
+re-send. `SMTP_PROTOCOL_ERROR` is never retried because it may happen after `DATA`: a retry
+risks a duplicate for no likely gain.
 
 **Backoff.** Before retry *n* (1-based) the loop waits `min(retryDelayMs * 2^(n-1), 8000)` ms, so
 the defaults wait 500, 1000, 2000... ms. The cap applies to the first wait too: a `retryDelayMs`
@@ -133,7 +222,9 @@ none).
 
 ### `PidgeyError`
 
-`extends Error`, with `name = 'PidgeyError'`. Fields:
+Every failure of `send` and every configuration mistake rejects with this single class. A
+result object was rejected: it would hide the difference between a transport failure and an
+application failure. `extends Error`, with `name = 'PidgeyError'`. Fields:
 
 | Field | Notes |
 | --- | --- |
@@ -141,8 +232,19 @@ none).
 | `statusCode`, `details`, `smtp` | Enumerable and **absent** (not `undefined`) when there is none. `statusCode` is the envelope's, else the HTTP status. |
 | `body`, `bodyTruncated` | **Non-enumerable**, read-only, set only when a response text was read, so `JSON.stringify`, `util.inspect` and enumerating loggers do not print them. |
 
-The codes, the fields and the response body rules are in
-[errors-and-retry.md](../specs/node-client/errors-and-retry.md#pidgeyerror).
+**Client-local codes.** Transport and configuration failures have no envelope, so they get
+stable codes, outside the API's taxonomy: the classification stays total and consumers never
+inspect exception types. New client-local codes may be added; that is not breaking.
+
+| Code | When | Retried |
+| --- | --- | --- |
+| `CLIENT_CONFIGURATION` | A configuration or argument mistake ([Options](#options), [`send`](#sendmessage--signal-idempotencykey-)). No request is made; `possiblySent: false`. | never |
+| `NETWORK_ERROR` | DNS failure, refused connection, reset, TLS failure, the per-attempt timeout. | see [Retry policy](#retry-policy) |
+| `INVALID_RESPONSE` | A body without the envelope on a non-2xx, a non-JSON-object body on a 2xx, a body over 64 KiB, any 3xx. Keeps the HTTP status. | never |
+| `ABORTED` | The caller's signal fired, before or during an attempt or during the backoff. | never |
+
+`statusCode` and `body` are absent for `CLIENT_CONFIGURATION`, `ABORTED` and `NETWORK_ERROR`,
+which have no HTTP response.
 
 **Response body.** Every response is read up to 64 KiB of bytes after decompression: a
 `Content-Length` above the cap is refused without reading, and a longer stream cancels the read.
@@ -152,6 +254,18 @@ Invalid UTF-8 becomes replacement characters. The token is redacted from the who
 header whitespace) are matched, the longer first; encoded forms are not. `body` keeps the
 redacted text cut to 4 KiB of UTF-8 without splitting a character, and `bodyTruncated` says
 whether it was cut.
+
+- **Why caps and redaction.** Pidgey's own bodies are already safe: `error.smtp.message` is
+  redacted, sanitized and capped ([email/failures.md](../email/failures.md#echo-redaction)),
+  `details` hold rule messages, and the token is never echoed. The cap and the redaction guard
+  against bodies that do not come from Pidgey: a proxy page, or a wrong `baseUrl` pointing at a
+  server that reflects request headers.
+- **Logging.** A serializer that enumerates own property names (for example `serialize-error`)
+  would include `body`, which is why it is redacted and capped anyway; `err.body` still works
+  when read on purpose. The CLI never prints it.
+- **Rejected:** no caps (a broken or hostile server could push unbounded memory into the
+  client); keeping only the parsed envelope (it loses the proxy page needed to diagnose); a
+  custom `toJSON` or `util.inspect.custom` (more code, and logger serializers bypass it).
 
 ### Failure classification
 
@@ -173,8 +287,27 @@ A caller abort wins over the timeout when both fired. **`NETWORK_ERROR` cause-co
 `ENOTFOUND`, `EAI_AGAIN`, `EHOSTUNREACH`, `ENETUNREACH`, `DEPTH_ZERO_SELF_SIGNED_CERT`,
 `UNABLE_TO_VERIFY_LEAF_SIGNATURE` and the TLS or certificate codes (`ERR_TLS_*`, `ERR_SSL_*`,
 `CERT_*`, `*_CERT_*`). Everything else, such as `ECONNRESET`, `UND_ERR_SOCKET` or a failure
-with no code, is ambiguous. This errs on the safe side
-([errors-and-retry.md](../specs/node-client/errors-and-retry.md#ambiguous-failures)).
+with no code, is ambiguous. This errs on the safe side.
+
+A failure is ambiguous (`possiblySent: true`) when Pidgey may have delivered the message: a
+timeout or a reset after the request was written; `SMTP_TIMEOUT` (a timeout after the final `.`
+does not prove non-delivery, [email/failures.md](../email/failures.md#classification-rules)); any
+`SMTP_*` on a `504`; `SMTP_PROTOCOL_ERROR` (it may happen after `DATA`); a broken 2xx body; and
+an abort after the request was dispatched. The `ABORTED` rule is deliberately broad: an abort
+while reading the body of an already-received `400`, `401`, `403` or `409` reports `true` too,
+which errs on the safe side and needs no status check.
+
+### Forward compatibility
+
+- The success body is passed through unchanged ([`send`](#sendmessage--signal-idempotencykey-)).
+- An unknown `SMTP_*` code follows its status in the [retry policy](#retry-policy): retried on
+  `503`, retried on `504` only with `retryAmbiguous`, not retried on `502`.
+- Any other unknown code is surfaced as received and never retried.
+
+### Runtime constraints
+
+The library uses no Node-only API beyond `fetch` and `AbortSignal`, so a later browser target
+(out of scope, see [clients.md](../clients.md#scope)) is possible without a rewrite.
 
 ### Specs layout
 
@@ -209,12 +342,17 @@ JavaScript with JSDoc, and keeps zero runtime dependencies.
 `openapi-typescript`. Rules:
 
 - a change to the `/v1` document (the contract is additive-only, see
-  [openapi.md](../specs/node-client/openapi.md#v1-is-additive-only)) needs a regeneration, in
+  [api/endpoints/openapi.md](../api/endpoints/openapi.md#v1-is-additive-only)) needs a regeneration, in
   the same change set: run `yarn generate:types` and commit the result;
 - never edit `types/v1.ts` by hand;
 - `openapi-typescript`, `ajv` and `ajv-formats` are pinned to exact versions in `package.json`.
   Why: the up-to-date check below compares the generator output byte for byte, so a floating
   generator version would fail it without any change to the document.
+
+Only the types are generated. Generating the whole client (`openapi-generator` and similar) was
+rejected: generated clients bring runtime dependencies and a generic shape, while the retry and
+error classification are hand-designed. The CLI consumes the library's declarations and has no
+OpenAPI step of its own.
 
 **Use in the JSDoc.** The public JSDoc references the generated schemas
 (`import('../types/v1.js').components['schemas'][...]`): `send`'s message is
@@ -274,7 +412,10 @@ narrows a caught error with `instanceof PidgeyError`. It imports only `pidgey-cl
 needs no `@types/node`. It is never executed: Jasmine does not pick it up (it is not
 `*_spec.js`) and ESLint does not lint `.ts`. The pack smoke test type-checks it against the
 installed tarball ([Pack smoke test](#pack-smoke-test)); that check is what proves the
-`exports` `types` condition and the declarations in `dist/`.
+`exports` `types` condition and the declarations in `dist/`. The check runs against the
+installed tarball, not the in-repo declarations, so a `.d.ts` missing from `files` fails too.
+Not adopted: `@ts-expect-error` negative cases and a CommonJS consumer fixture. Accepted gap:
+declarations degraded to `any` would still compile.
 
 ## Scripts
 
