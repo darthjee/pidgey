@@ -332,8 +332,9 @@ ready to ship.
       waiting for each workflow to end. Each tag runs the configuration of that commit, which
       still expects a token; with the version already on npm, its publish job ends as a no-op
       (`already on npm: nothing to publish`) before it looks for the token. It needs the
-      `pidgey-npm` context to exist, and the version to be on npm: otherwise the job fails with
-      `NPM_TOKEN is not set` and publishes nothing.
+      `pidgey-npm` context to exist, since that configuration attaches it, and the version to be
+      on npm: for a version that is not, the job fails with `NPM_TOKEN is not set` and publishes
+      nothing.
 - [ ] Remove
       [npm publishing from CI not exercised yet](known-gaps.md#npm-publishing-from-ci-not-exercised-yet)
       from the known gaps, recording anything that had to change.

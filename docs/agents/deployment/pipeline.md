@@ -480,7 +480,8 @@ push is the trust boundary (see
 [known-gaps.md](known-gaps.md#client-tags-are-not-protected)). Pushing a branch never gets the
 context.
 
-CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish, and the
-packages' publishing access disallows tokens. Outside CI, publishing takes the npm account that
-owns the packages, with 2FA (see
+CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish. Each
+package's publishing access is set by hand to disallow tokens after its first publish (see
+[operations.md](operations.md#set-up-trusted-publishing)). Outside CI, publishing takes the npm
+account that owns the packages, with 2FA (see
 [operations.md](operations.md#publish-a-client-release-manually)).
