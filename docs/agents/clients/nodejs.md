@@ -13,7 +13,7 @@ records what was built and links the rules instead of copying them.
 | Field | Value |
 | --- | --- |
 | Name | `pidgey-client` |
-| Version | `0.1.0`, the first release line; nothing is published yet, see [Releases](../clients.md#releases). |
+| Version | `0.1.0`, the first release line, on npm since 2026-11-30 (published by hand), see [Releases](../clients.md#releases). |
 | Module system | ESM (`"type": "module"`). |
 | Entry point | `exports` maps `.` to `{ "types": "./dist/lib/index.d.ts", "default": "./lib/index.js" }`: the runtime is `lib/index.js` and the declarations are in `dist/`, see [Types](#types). |
 | Node.js | `engines.node` is `>=22.12.0`. |
@@ -329,13 +329,15 @@ wrong `types` path in `exports` or a broken declaration fails it. It also assert
 dependency range and its `--version` output, which is the library's `VERSION` as installed from
 the tarball. What it checks is listed in [clients.md](../clients.md#checks).
 
-**Bumping the library `version`.** The CLI's `yarn.lock` records the `file:../nodejs` entry
-with the library version (`"pidgey-client@file:../nodejs": version "<x>"`). Checked with Yarn
-1.22: after a bump, `yarn install --frozen-lockfile` in `clients/cli/` still **passes** and
-leaves the lockfile as it was, so a stale entry does not fail the checks. Refresh it in the
-same change anyway, with a plain `yarn install` in `clients/cli/` (in the compose `clients`
-service), so the lockfile does not drift. The packed range follows `package.json` on its own,
-with no manual edit.
+**Bumping the library `version`.** The change also adds the `## X.Y.Z` heading to
+`CHANGELOG.md`, or the checks fail ([clients.md](../clients.md#checks)).
+
+The CLI's `yarn.lock` records the `file:../nodejs` entry with the library version
+(`"pidgey-client@file:../nodejs": version "<x>"`). Checked with Yarn 1.22: after a bump,
+`yarn install --frozen-lockfile` in `clients/cli/` still **passes** and leaves the lockfile as
+it was, so a stale entry does not fail the checks. Refresh it in the same change anyway, with a
+plain `yarn install` in `clients/cli/` (in the compose `clients` service), so the lockfile does
+not drift. The packed range follows `package.json` on its own, with no manual edit.
 
 ## Commands
 
@@ -359,8 +361,8 @@ images:
 It runs on every branch and tag, in parallel with the other check jobs, and `coverage_final`
 requires it. Only the current-version instance uploads coverage to Codacy: `clients/nodejs/coverage/lcov.info`
 with the prefix `clients/nodejs`, then `clients/cli/coverage/lcov.info` with the prefix
-`clients/cli` ([cli.md](cli.md#ci)). The job also runs the smoke test (through `checks.sh`) and
-then asserts that the working tree is unchanged. The clients are not deployed, so no deploy job
-requires it; the pack jobs of a client release do. A `pidgey-client-v*` tag also runs the
-release jobs `pack_client` and `publish_client` ([clients.md](../clients.md#releases)). See
-[deployment/pipeline.md](../deployment/pipeline.md).
+`clients/cli` ([cli.md](cli.md#ci)). The job also runs the smoke test and the release script
+tests (through `checks.sh`) and then asserts that the working tree is unchanged. The clients
+are not deployed, so no deploy job requires it; the pack jobs of a client release do. A
+`pidgey-client-v*` tag also runs the release jobs `pack_client` and `publish_client`
+([clients.md](../clients.md#releases)). See [deployment/pipeline.md](../deployment/pipeline.md).

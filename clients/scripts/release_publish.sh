@@ -19,20 +19,33 @@
 #    must be byte-identical to <tarball>.
 # 4. If npm already serves the version, ends as a no-op success.
 # 5. For pidgey-cli, waits until npm serves the pidgey-client floor.
-# 6. Publishes the reference, then waits until npm serves the new version.
+# 6. Fetches a CircleCI OIDC ID token (circleci run oidc get).
+# 7. Publishes the reference with that token, then waits until npm serves the new
+#    version.
 #
-# NPM_TOKEN is required to publish, and is not read with --dry-run. A dry run
-# runs `npm publish --dry-run`, checks the floor once (a missing floor is only a
-# warning) and does not wait for npm.
+# No NPM_TOKEN: publishes with a CircleCI OIDC ID token exchanged by npm (trusted
+# publishing). The token is passed to `npm publish` only. That command also gets
+# an empty userconfig and an empty global config, so it reads no credential from a
+# user-level or global npmrc. npm still reads its builtin npmrc and honours the
+# npm_config_* environment variables. A real publish needs `circleci` and a
+# CircleCI job that matches the trusted publisher of the package
+# (trust_setup.sh). It fails at the start when NPM_TOKEN is set: a leftover secret
+# must not stay in the publish job.
 #
-# No --provenance: npm generates provenance only on GitHub Actions and GitLab
-# CI/CD, not on CircleCI.
+# A dry run fetches no token, needs no `circleci` and does not check NPM_TOKEN.
+# It runs `npm publish --dry-run`, checks the floor once (a missing floor is only
+# a warning) and does not wait for npm.
 #
-# Never enable shell tracing in a release script, and never print the token.
+# No --provenance: npm skips provenance on CircleCI, also with trusted publishing.
+#
+# Never enable shell tracing in a release script, and never print the ID token.
 set -euo pipefail
 
 CLIENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 REGISTRY="https://registry.npmjs.org/"
+# The audience npm accepts in an ID token: npm:<registry host>.
+REGISTRY_HOST="${REGISTRY#*://}"
+ID_TOKEN_AUDIENCE="npm:${REGISTRY_HOST%%/*}"
 WAIT_INTERVAL=10
 WAIT_TIMEOUT=300
 
@@ -86,6 +99,21 @@ wait_for_version() {
   done
 }
 
+# Sets ID_TOKEN, never exported, to a CircleCI OIDC ID token for npm. Never call
+# it in a command substitution. No token version flag (such as --v3): the default
+# token holds the claims a trusted publisher matches.
+fetch_id_token() {
+  command -v circleci > /dev/null \
+    || fail "circleci is not on PATH: only a CircleCI job can publish"
+
+  # Drops any ID_TOKEN of the environment, which would stay exported.
+  unset ID_TOKEN
+  ID_TOKEN="$(circleci run oidc get --claims "{\"aud\":\"${ID_TOKEN_AUDIENCE}\"}")" \
+    || fail "circleci run oidc get failed: no OIDC ID token"
+
+  [ -n "$ID_TOKEN" ] || fail "circleci run oidc get printed nothing: no OIDC ID token"
+}
+
 # extract_dist <tarball> <dir>
 #
 # Extracts package/dist, and nothing else, from a tarball that is not trusted.
@@ -110,6 +138,10 @@ if [ "${1:-}" = "--dry-run" ]; then
 fi
 
 [ "$#" -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || usage
+
+if [ "$DRY_RUN" = false ] && [ -n "${NPM_TOKEN:-}" ]; then
+  fail "NPM_TOKEN is set: remove it from the pidgey-npm context"
+fi
 
 # Tag and version gate: sets what is published, whatever the tarball says.
 read_release_tag "$1"
@@ -178,14 +210,23 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
-[ -n "${NPM_TOKEN:-}" ] || fail "NPM_TOKEN is not set"
+# An empty userconfig and an empty global config: npm publish reads no credential
+# stored in a user-level or global npmrc. Two files, as npm refuses to load one
+# file twice.
+: > "${WORK}/npmrc"
+: > "${WORK}/global-npmrc"
 
-# The file holds the variable name, not its value: npm expands it itself.
-# shellcheck disable=SC2016
-printf '%s\n' '//registry.npmjs.org/:_authToken=${NPM_TOKEN}' > "${WORK}/npmrc"
+# Fetched after every check and wait, so it cannot expire before the publish.
+fetch_id_token
 
-NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
-  npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"
+# npm does not fail on a rejected OIDC exchange: it only reports, afterwards, that
+# it has no credential. No retry.
+if ! NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+  NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc" \
+  npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"; then
+  fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of ${PACKAGE_NAME} (organization, project, pipeline definition, pidgey-npm context) with npm trust list ${PACKAGE_NAME}"
+fi
+unset ID_TOKEN
 
 wait_for_version "${PACKAGE_NAME}@${VERSION}" \
   || fail "npm does not serve ${PACKAGE_NAME}@${VERSION} after ${WAIT_TIMEOUT} s; re-run the job to check again"

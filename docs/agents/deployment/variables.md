@@ -4,11 +4,11 @@ List every CircleCI variable the deploy and the npm publish use, what it holds a
 
 ## Where they live
 
-- Every deploy variable lives **only** in the `pidgey-deploy` CircleCI context, and the npm
-  token only in the `pidgey-npm` context (see [npm context](#npm-context)). None is set as a
-  project variable, so jobs without a context (check jobs, build jobs) never see them.
-- The context is attached only to the context jobs and restricted to semver-tag pipelines
-  (see [pipeline.md](pipeline.md#context-restriction)).
+- Every deploy variable lives **only** in the `pidgey-deploy` CircleCI context. None is set as
+  a project variable, so jobs without a context (check jobs, build jobs) never see them. The
+  npm publish uses no variable (see [npm context](#npm-context)).
+- The `pidgey-deploy` context is attached only to the deploy context jobs and restricted to
+  semver-tag pipelines (see [pipeline.md](pipeline.md#context-restriction)).
 - "Pass secrets to builds from forked pull requests" stays **off** in the project settings.
 - Real values are never committed. The repository refers to them only by name, or by
   placeholders such as `<live>` and `<domain>`.
@@ -18,37 +18,23 @@ not by the deploy or the npm publish.
 
 ## npm context
 
-The `pidgey-npm` context holds one variable and is attached only to `publish_client` and
+The `pidgey-npm` context holds **no variable**. It is attached only to `publish_client` and
 `publish_cli`, with the restrictions in
-[pipeline.md](pipeline.md#context-restriction). It is what the publish jobs as built expect;
-neither the context nor the token is set up for the first release, and the token is superseded
-by trusted publishing, #266 (see
-[operations.md](operations.md#set-up-npm-publishing)).
+[pipeline.md](pipeline.md#context-restriction).
 
-| Variable | Holds | Format | Used by |
-| --- | --- | --- | --- |
-| `NPM_TOKEN` | npm token that publishes both packages. **Secret.** | An npm granular access token, one line. | `release_publish.sh` (the publish command only). |
+Why it exists although it is empty: npm publishing uses trusted publishing, and each package's
+[trusted publisher](pipeline.md#trusted-publisher) accepts only the ID token of a job that uses
+this context. The context is the publish gate: its restrictions decide who can publish.
 
-The token's settings, with the labels of the npm token form:
-
-| Setting | Value |
-| --- | --- |
-| **Packages and scopes**: Permissions | **Read and write (publish and stage)**. |
-| **Packages and scopes**: Select Packages | **Only select packages and scopes**: `pidgey-client` and `pidgey-cli`. |
-| **Organizations** | No access. |
-| **Bypass two-factor authentication** | Checked: CI cannot answer a 2FA prompt. Unchecked by default. |
-| **Expiration** | A date, at most 90 days ahead. npm announced a 90-day maximum and a 7-day default for write tokens in [September 2025](https://github.blog/changelog/2025-09-29-strengthening-npm-security-important-changes-to-authentication-and-token-management/); the current token pages do not state either, so check the form. |
-
-Labels and behaviour as read on 2026-11-27 in
-[creating and viewing access tokens](https://docs.npmjs.com/creating-and-viewing-access-tokens)
-and [about access tokens](https://docs.npmjs.com/about-access-tokens). The latter announces
-that granular tokens lose direct publishing in **January 2027** (see
-[known-gaps.md](known-gaps.md#npm-token-publishing-ends-in-january-2027)). Classic tokens no
-longer exist.
-
-`NPM_TOKEN` is never a project variable, and "Pass secrets to builds from forked pull
-requests" stays off. Rotation steps are in
-[operations.md](operations.md#rotate-the-npm-token).
+- `NPM_TOKEN` must not exist anywhere, neither in a context nor as a project variable. A real
+  publish refuses to run when it is set.
+- The ID token is not a CircleCI variable of the project: `release_publish.sh` requests it at
+  publish time (see [pipeline.md](pipeline.md#id-token)).
+- The identifiers of the trusted publishers are not variables either: they are committed in
+  `clients/scripts/trust_setup.sh` (see
+  [operations.md](operations.md#set-up-trusted-publishing)).
+- "Pass secrets to builds from forked pull requests" stays off: with it, CircleCI would also
+  create OIDC tokens for forked builds.
 
 ## Deploy context variables
 

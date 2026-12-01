@@ -182,6 +182,10 @@ Details in [frontend/testing.md](../frontend/testing.md).
   CLI's packed dependency range, the library's `exports` (`import` and `require(esm)`) and
   `pidgey --version` / `--help`; `checks.sh` also lints the CLI's committed dependency
   (`file:../nodejs`).
+- Release script tests: `clients/scripts/test/release_scripts_test.sh`, plain bash, runs
+  `release_publish.sh` and `trust_setup.sh` against stand-in `npm` and `circleci` commands. A
+  change to either script changes its tests (see
+  [deployment/pipeline.md](../deployment/pipeline.md#release-script-tests)).
 - One script runs all of it: `clients/scripts/checks.sh`, called by `make clients-checks`
   (and so by `make tests`) and by the CI job `clients_checks`.
 - Commands: `make clients-checks`; one script on its own with

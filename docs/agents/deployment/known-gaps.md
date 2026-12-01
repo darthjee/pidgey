@@ -79,25 +79,28 @@ the worker pool for up to `SMTP_TOTAL_TIMEOUT` seconds per request. With
 do it. A global limit belongs to the open rate-limit decision in
 [api/pending.md](../api/pending.md).
 
-## npm publishing not set up or exercised yet
+## npm publishing from CI not exercised yet
 
-The [npm publish chain](pipeline.md#npm-publish-chain) is in the repository, but its real
-publish path (token, upload, wait for npm) has never run: only dry runs and runs against a
-stand-in `npm`. On 2026-11-27, `npm view` answered "not found" for `pidgey-client` and
-`pidgey-cli`. The first release, `0.1.0` (#254), is a
-[manual publish](operations.md#publish-the-first-client-release-manually) that does not go
-through the chain: no `0.0.0` placeholder, token or `pidgey-npm` context is set up. The CI
-publish path stays unexercised until the switch to trusted publishing (#266).
+The [npm publish chain](pipeline.md#npm-publish-chain) publishes with
+[trusted publishing](pipeline.md#trusted-publisher), but its real publish path has never run:
+only dry runs and tests against stand-in `npm` and `circleci` commands. It is first exercised at
+the next release, with the
+[first trusted publish](operations.md#first-trusted-publish) checklist.
 
-## npm token publishing ends in January 2027
+State on 2026-11-30: `pidgey-client@0.1.0` is on npm, published by hand (#254); `pidgey-cli` is
+not, so its trusted publisher cannot be configured yet; the identifiers in
+`clients/scripts/trust_setup.sh` are empty.
 
-npm announces in [about access tokens](https://docs.npmjs.com/about-access-tokens) (read
-2026-11-27): "The ability to publish new package versions directly with a granular access
-token will be removed in **January 2027**." The publish jobs publish exactly that way, so
-from then on they stop working, and rotating the token will not help. The token path is
-therefore not set up for the first release, which is published by hand (#254), and CI
-publishing depends on the switch to npm trusted publishing (OIDC), which supports CircleCI:
-#266.
+Only the first real setup and publish can confirm:
+
+- that `circleci run oidc get` works in the publish job, and that the empty `pidgey-npm`
+  context appears in the token's `context-ids` claim. CircleCI's documentation shows the command
+  in a Docker job with a context, and says nothing about empty contexts (read 2026-11-30);
+- that the token's claims match the trusted publisher, the VCS origin included;
+- what `npm trust list` answers for a package with no publisher: the setup script takes an empty
+  answer as "none" and refuses on any error, so an error answer would need a script change;
+- whether reading the publishers asks for 2FA, and whether skipping 2FA for 5 minutes covers
+  the script's following read.
 
 ## npm packages published without provenance
 
@@ -107,12 +110,15 @@ a tarball was built from a commit of this repository.
 - `npm publish --provenance` supports only GitHub Actions and GitLab CI/CD
   ([generating provenance statements](https://docs.npmjs.com/generating-provenance-statements),
   read 2026-11-27).
-- npm trusted publishing supports CircleCI, but "Provenance generation is not currently
+- Trusted publishing from CircleCI generates none: "Provenance generation is not currently
   supported for CircleCI" ([trusted publishers](https://docs.npmjs.com/trusted-publishers),
-  read 2026-11-27). The switch of #266 therefore does not close this gap.
+  read 2026-11-30), and npm skips it there.
 
-It closes when npm supports provenance from CircleCI. Publishing from a second CI system was
-rejected when the mechanism was chosen (#223).
+It closes when npm supports provenance from CircleCI. Publishing from GitHub Actions would
+close it today (npm turns provenance on by itself for trusted publishing from GitHub Actions on
+a public repository), but a second CI system, which would split the release gate, the tests and
+the publish setup, was rejected when the mechanism was chosen (#223) and again with the switch
+to trusted publishing (#266).
 
 ## Releasing both clients at once
 
@@ -131,8 +137,18 @@ remove the restriction; it is not tracked yet.
 
 No GitHub tag ruleset covers `pidgey-client-v*` / `pidgey-cli-v*`, and a tag may point at any
 commit, not only one of `main`. The pipeline configuration comes from that commit, so whoever
-can push such a tag can run any job with the `pidgey-npm` context, whatever the committed
-release scripts check. Today only the owner can push. Not tracked yet.
+can push such a tag can run any job with the `pidgey-npm` context, and so publish, whatever the
+committed release scripts check. The [trusted publisher](pipeline.md#trusted-publisher) matches
+the organization, project, pipeline definition and context, not the commit or branch. Today only
+the owner can push. Not tracked yet.
+
+A pipeline can also be started by hand from CircleCI. Where the integration lets the
+configuration branch and the checked-out tag be chosen separately (GitHub App pipelines),
+someone with trigger rights and push access to any branch might run that branch's
+configuration against an existing client tag. Not verified: the integration the project uses,
+and how `pipeline.git.tag`, which the
+[context restriction](pipeline.md#context-restriction) reads, resolves in such a run. A GitHub
+tag ruleset alone would not cover it. Today the owner is the repository's only collaborator.
 
 ## npm type declarations are not verified at publish
 
@@ -143,14 +159,9 @@ declarations, never executed. Not tracked yet.
 
 ## npm publish job hardening
 
-- When npm already serves the version, the publish job succeeds without comparing the
-  published content with the tarball, so a version published by other means also reports
-  success.
-- The `client-release` image is referenced by a tag, not pinned by digest.
-- `NPM_TOKEN` is in the environment of every step of the publish job, not only of the publish
-  command.
-
-Not tracked yet.
+When npm already serves the version, the publish job succeeds without comparing the published
+content with the tarball, so a version published by other means also reports success. Not
+tracked yet.
 
 ## Deploy context restriction
 

@@ -9,8 +9,8 @@ are updated in the same change that ships a deployment change (see
 
 | File | Content |
 | --- | --- |
-| [pipeline.md](deployment/pipeline.md) | CircleCI check jobs, CI database access and Codacy, deploy chain, tag filters, npm publish chain and its scripts, the `pidgey-deploy` and `pidgey-npm` contexts and their restrictions, `serial-group`, `SSH_KNOWN_HOSTS` guard, deploy-script actions and version, exclude list and what ships, logs, who can deploy and publish. |
-| [variables.md](deployment/variables.md) | Every variable of the `pidgey-deploy` and `pidgey-npm` contexts, what it holds and its value format; the npm token settings, the deploy key and host key. |
+| [pipeline.md](deployment/pipeline.md) | CircleCI check jobs, CI database access and Codacy, deploy chain, tag filters, npm publish chain, its scripts and the trusted publisher, the `pidgey-deploy` and `pidgey-npm` contexts and their restrictions, `serial-group`, `SSH_KNOWN_HOSTS` guard, deploy-script actions and version, exclude list and what ships, logs, who can deploy and publish. |
+| [variables.md](deployment/variables.md) | Every variable of the `pidgey-deploy` context, what it holds and its value format; why the `pidgey-npm` context holds none; the deploy key and host key. |
 | [server.md](deployment/server.md) | Host folders (live, staging, shared), the `config/.env` link, the web directory, the shared `.env`, host requirements, the database users and HTTPS. |
-| [operations.md](deployment/operations.md) | Releasing, rerunning, rotating keys, recovering a broken swap and removing stale staging folders; publishing the first client release manually, setting up npm publishing, releasing, dry-running, deprecating and unpublishing the client packages, rotating the npm token. |
+| [operations.md](deployment/operations.md) | Releasing, rerunning, rotating keys, recovering a broken swap and removing stale staging folders; setting up trusted publishing, releasing, dry-running, rerunning and troubleshooting a client publish, publishing a client release by hand, deprecating and unpublishing the client packages. |
 | [known-gaps.md](deployment/known-gaps.md) | What the current deployment and npm publishing do not cover yet, and where each gap is tracked. |

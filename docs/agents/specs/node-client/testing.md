@@ -158,7 +158,7 @@ script):
 
 | Script | Runs |
 | --- | --- |
-| `clients/scripts/checks.sh` | Per package: `yarn install --frozen-lockfile`, `yarn lint`, `yarn typecheck`, `yarn coverage` (including the CLI subprocess spec and the 100 % threshold); then the committed-file lint of the CLI's `pidgey-client` dependency, the pack file-list check and the [smoke test](#pack-smoke-test-adopted) (CLI packed through the staging-copy script, range assertion, offline install) with the `.d.ts` check. |
+| `clients/scripts/checks.sh` | Per package: `yarn install --frozen-lockfile`, `yarn lint`, `yarn typecheck`, `yarn coverage` (including the CLI subprocess spec and the 100 % threshold); then the committed-file lint of the CLI's `pidgey-client` dependency, the pack file-list check and the [smoke test](#pack-smoke-test-adopted) (CLI packed through the staging-copy script, range assertion, offline install) with the `.d.ts` check; last, the [release script tests](#release-script-tests-adopted). |
 | `clients/scripts/integration.sh` | The [integration](#integration) spec, with the "required" flag set. |
 
 | Job | Runs |
@@ -256,6 +256,21 @@ indicative: the rule is that the `Makefile` target and the CI job call the same 
   subprocess tests; rejecting subprocess tests altogether.
 - **Cases:** see its row in the [CLI table](#cli-clientsclispecs). The **no-hang** case
   settles the [No-hang expectation](#no-hang-expectation).
+
+### Release script tests: adopted
+
+- **Decided in #266:** committed shell tests,
+  `clients/scripts/test/release_scripts_test.sh`, cover the publish script
+  ([packaging.md](packaging.md#publish-script)) and the trust setup
+  ([packaging.md](packaging.md#trusted-publisher)). `checks.sh` runs them, in `clients_checks`
+  on both Node.js versions and in `make clients-checks`.
+- **Stand-ins.** Stub `npm` and `circleci` commands record their calls and answer as each
+  scenario needs: nothing is published or configured. The real CI publish is only exercised by
+  a release
+  ([known gap](../../deployment/known-gaps.md#npm-publishing-from-ci-not-exercised-yet)).
+- **Changelog.** They pack both packages with the release pack script, so the client checks
+  fail when a package's `CHANGELOG.md` has no heading for the version in its `package.json`
+  ([pipeline.md](../../deployment/pipeline.md#release-script-tests)).
 
 ### Coverage threshold: adopted
 

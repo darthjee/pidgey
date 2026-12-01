@@ -15,7 +15,7 @@ The `clients/` folder:
 | --- | --- | --- |
 | `clients/nodejs/` | The Node.js library `pidgey-client`. | Built: send, retries, errors, validation, the types generated from the OpenAPI document and the contract spec. |
 | `clients/cli/` | The command-line client `pidgey-cli`. | Built: the send flags, the token file and environment, the body and capped stdin, the output, the exit codes and SIGINT. |
-| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts ([Releases](#releases)). | Built. |
+| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing and `test/release_scripts_test.sh` tests the publish and trust setup scripts ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
 the repository root, so `make tests` stays the single command that runs every check.
@@ -54,6 +54,14 @@ together in an empty project, offline and without install scripts, then fails on
 
 The smoke test needs neither the network nor `pidgey-client` on the registry, because the
 library tarball satisfies the CLI's dependency.
+
+Last, it runs the **release script tests** (`clients/scripts/test/release_scripts_test.sh`)
+once. They test `release_publish.sh` and `trust_setup.sh` against stand-in `npm` and
+`circleci` commands, so nothing is published or configured
+([deployment/pipeline.md](deployment/pipeline.md#release-script-tests)). They pack both
+packages with `release_pack.sh`, so the checks also fail when a package's `CHANGELOG.md` has
+no `## X.Y.Z` heading for the version in its `package.json`: **a version bump adds that heading
+in the same change**.
 
 Both `make clients-checks` (which `make tests` also runs) and the CircleCI job
 `clients_checks` call this same script, so a green `make tests` means a green job. The one
@@ -109,45 +117,59 @@ the 100 % threshold or the Codacy upload.
 
 ## Releases
 
-The publish pipeline is built, but **nothing is published yet**: on 2026-11-27 neither package
-name existed on npm.
+State on 2026-11-30:
+
+| Package | On npm |
+| --- | --- |
+| `pidgey-client` | `0.1.0`, published by hand, and the stub `0.0.0-stage` that npm creates for a new package name. |
+| `pidgey-cli` | Not on npm. Its `0.1.0` is still to be published by hand. |
+
+No release tag has been pushed. CI publishing is built, but its real publish path has not been
+exercised, and the identifiers in `trust_setup.sh`, which sets up the trusted publishers, are
+empty ([known gap](deployment/known-gaps.md#npm-publishing-from-ci-not-exercised-yet)).
 
 **First release (#254).** `0.1.0` of both packages is a one-off manual publish from the
-maintainer's machine, after the merge of its release change. The maintainer publishes, library
-first and with 2FA, the tarballs that `release_pack.sh` produces and the dry run of
-`release_publish.sh` checks
-([runbook](deployment/operations.md#publish-the-first-client-release-manually)). There are no
-`0.0.0` placeholders and no npm token setup, and no release tag is pushed yet. CI publishing
-starts with the next release, after npm trusted publishing (#266)
-([why](specs/node-client/packaging.md#first-release-010)).
+maintainer's machine: library first and with 2FA, the maintainer publishes the tarballs that
+`release_pack.sh` produces and the dry run of `release_publish.sh` checks
+([runbook](deployment/operations.md#publish-a-client-release-manually), which stays as the
+emergency path for any version). The CLI's `0.1.0` is to be published from commit `75f290d`.
+The `0.1.0` tags are pushed on that commit only after the first publish by CI
+([details](specs/node-client/packaging.md#first-release-010)).
 
-In CI, each package is released on its own, by its own tag (`pidgey-client-vX.Y.Z` or
-`pidgey-cli-vX.Y.Z`): a CircleCI pack job, which holds no secret, then a publish job, which as
-built holds an npm token
-([deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)). Their logic is in
-`clients/scripts/`, so it also runs locally:
+**CI releases.** Each package is released on its own, by its own tag (`pidgey-client-vX.Y.Z`
+or `pidgey-cli-vX.Y.Z`): a CircleCI pack job, then a publish job. Neither holds an npm secret.
+The publish job uses npm **trusted publishing**: it proves its identity to npm with a CircleCI
+ID token, so after the tag is pushed nobody approves anything
+([deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)). The first release
+published this way also follows a one-time
+[checklist](deployment/operations.md#first-trusted-publish), which sets up the trusted
+publishers.
+
+The logic of the jobs is in `clients/scripts/`, so the pack and a dry run of the publish also
+run locally:
 
 | Script | Role |
 | --- | --- |
 | `release_pack.sh` | The pack job: the tag, version and changelog gates, an install without lifecycle scripts, the pack and the file-list check. |
-| `release_publish.sh` | The publish job: packs a reference from the checkout and publishes only if the pack job's tarball is byte-identical to it. It has a [dry-run mode](deployment/operations.md#dry-run-a-client-release-locally). |
+| `release_publish.sh` | The publish job: packs a reference from the checkout and publishes only if the pack job's tarball is byte-identical to it, with an ID token requested right before the publish. A real publish works only in CircleCI; its [dry-run mode](deployment/operations.md#dry-run-a-client-release-locally) needs no credential. |
 | `release_lib.sh` | Shared by the two, so both read the tag, pack and check the file list in the same way. Sourced, never run. |
+| `trust_setup.sh` | Not part of a job: the maintainer runs it by hand, never in CI, to set up the trusted publisher of both packages ([runbook](deployment/operations.md#run-the-trust-setup)). |
+| `test/release_scripts_test.sh` | The tests of `release_publish.sh` and `trust_setup.sh`, run by `checks.sh` ([Checks](#checks)). |
 
-Both pack the CLI through `pack_cli.sh`
+The pack and publish scripts pack the CLI through `pack_cli.sh`
 ([clients/cli.md](clients/cli.md#the-dependency-on-the-library)).
 
 **Changelog.** Each package has a `CHANGELOG.md`: an empty `## Unreleased` heading and, below
 it, the `## 0.1.0` entry of the first release. The release gate reads the `## X.Y.Z` heading of
 the version being released (optionally `## X.Y.Z - YYYY-MM-DD`, without brackets around the
-version). The file does not ship in the tarball.
+version). The [checks](#checks) require the heading of the current `package.json` version too.
+The file does not ship in the tarball.
 
 **Procedure and limits.** The library is released first; in CI releases, the CLI tag is pushed
 only after the library is published
 ([operations.md](deployment/operations.md#release-a-client-package)). The packages carry
-[no provenance](deployment/known-gaps.md#npm-packages-published-without-provenance), and
-[publishing with the npm token ends in January 2027](deployment/known-gaps.md#npm-token-publishing-ends-in-january-2027),
-so CI publishing waits for #266. The rules are in
-[specs/node-client/packaging.md](specs/node-client/packaging.md#publishing).
+[no provenance](deployment/known-gaps.md#npm-packages-published-without-provenance). The rules
+are in [specs/node-client/packaging.md](specs/node-client/packaging.md#publishing).
 
 ## Owners
 
@@ -155,7 +177,7 @@ so CI publishing waits for #266. The rules are in
 | --- | --- |
 | `nodejs` | `clients/nodejs/`. |
 | `cli` | `clients/cli/`. |
-| `infra` | `clients/scripts/` (including the pack script, the smoke test, the integration scripts and the release scripts), the `clients` compose service (with its `source/openapi` mount), the `integration_app` compose service, the `make` targets and the CI jobs. |
+| `infra` | `clients/scripts/` (including the pack script, the smoke test, the integration scripts, the release scripts, the trust setup and the release script tests), the `clients` compose service (with its `source/openapi` mount), the `integration_app` compose service, the `make` targets and the CI jobs. |
 | `product-owner` | These docs. |
 
 ## Still to come
@@ -164,6 +186,7 @@ The behaviour of the clients is still in the spec
 [specs/node-client.md](specs/node-client.md), which is removed once these docs cover it (#229).
 Not done yet:
 
-- the manual publish of the first release, `0.1.0` of both packages (#254), see
+- the manual publish of `pidgey-cli@0.1.0`, which completes the first release (#254), see
   [Releases](#releases);
-- the switch to npm trusted publishing (#266), which CI publishing waits for.
+- the first publish by CI, with the one-time setup of the trusted publishers
+  ([checklist](deployment/operations.md#first-trusted-publish)).
