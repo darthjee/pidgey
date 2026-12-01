@@ -56,10 +56,12 @@ STUB_REAL_NPM="$(command -v npm)"
 
 mkdir -p "$STUB_DIR" "${T}/bin-npm" "${T}/bin-circleci" "${T}/trust"
 printf '%s\n' "$TOKEN" > "${STUB_DIR}/token"
-# Not empty, so a publish must replace it with an empty userconfig.
+# Not empty, so a publish must replace them with empty files.
 echo "# userconfig of the release script tests" > "${T}/userconfig"
+echo "# global config of the release script tests" > "${T}/globalconfig"
 
-# Records: <call> TAB <variables holding the ID token> TAB <userconfig state>.
+# Records: <call> TAB <variables holding the ID token> TAB <userconfig state>
+# TAB <global config state>.
 cat > "${T}/bin-npm/npm" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -67,18 +69,28 @@ set -euo pipefail
 token="$(cat "${STUB_DIR}/token")"
 token_vars="$(env | { grep -F -- "$token" || true; } | cut -d= -f1 | LC_ALL=C sort | tr '\n' ' ')"
 
-if [ -z "${NPM_CONFIG_USERCONFIG:-}" ]; then
-  userconfig=unset
-elif [ ! -f "$NPM_CONFIG_USERCONFIG" ]; then
-  userconfig=missing
-elif [ -s "$NPM_CONFIG_USERCONFIG" ]; then
-  userconfig=nonempty
-else
-  userconfig=empty
+config_state() {
+  if [ -z "$1" ]; then
+    echo unset
+  elif [ ! -f "$1" ]; then
+    echo missing
+  elif [ -s "$1" ]; then
+    echo nonempty
+  else
+    echo empty
+  fi
+}
+
+userconfig="$(config_state "${NPM_CONFIG_USERCONFIG:-}")"
+globalconfig="$(config_state "${NPM_CONFIG_GLOBALCONFIG:-}")"
+# npm refuses to load one file twice.
+if [ -n "${NPM_CONFIG_GLOBALCONFIG:-}" ] \
+  && [ "$NPM_CONFIG_GLOBALCONFIG" = "${NPM_CONFIG_USERCONFIG:-}" ]; then
+  globalconfig=userconfig
 fi
 
-printf 'npm %s\ttoken_vars=%s\tuserconfig=%s\n' "$*" "${token_vars% }" "$userconfig" \
-  >> "${STUB_DIR}/calls"
+printf 'npm %s\ttoken_vars=%s\tuserconfig=%s\tglobalconfig=%s\n' \
+  "$*" "${token_vars% }" "$userconfig" "$globalconfig" >> "${STUB_DIR}/calls"
 
 unexpected() {
   echo "stub npm: unexpected call" >&2
@@ -212,7 +224,8 @@ scenario() {
 # run [NAME=value ...] <command> [argument ...]: runs it with the stubs.
 run() {
   STATUS=0
-  env PATH="$STUB_PATH" NPM_CONFIG_USERCONFIG="${T}/userconfig" NPM_CONFIG_OFFLINE=true \
+  env PATH="$STUB_PATH" NPM_CONFIG_USERCONFIG="${T}/userconfig" \
+    NPM_CONFIG_GLOBALCONFIG="${T}/globalconfig" NPM_CONFIG_OFFLINE=true \
     NPM_CONFIG_UPDATE_NOTIFIER=false "$@" > "${T}/stdout" 2> "${T}/stderr" || STATUS=$?
 }
 
@@ -265,12 +278,13 @@ calls_are() {
 }
 
 # Only `npm publish` has the ID token, in NPM_ID_TOKEN alone, with an empty
-# userconfig.
+# userconfig and an empty global config, in two different files.
 only_publish_gets_token() {
   awk -F '\t' '
     $1 ~ /^npm publish / {
       publishes++
-      if ($2 != "token_vars=NPM_ID_TOKEN" || $3 != "userconfig=empty") bad = 1
+      if ($2 != "token_vars=NPM_ID_TOKEN") bad = 1
+      if ($3 != "userconfig=empty" || $4 != "globalconfig=empty") bad = 1
       next
     }
     $1 ~ /^npm / && $2 != "token_vars=" { bad = 1 }
@@ -304,7 +318,7 @@ expect "pack, published check, ID token, publish, wait, in this order" calls_are
   "npm publish <reference>/pidgey-client-${LIB_VERSION}.tgz ${PUBLISH_FLAGS}" \
   "$(view_call "pidgey-client@${LIB_VERSION}")"
 expect "the claims in one argument" grep -qF "${OIDC_CALL}"$'\t'"argc=5" "${STUB_DIR}/calls"
-expect "the token for npm publish only, with an empty userconfig" only_publish_gets_token
+expect "the token for npm publish only, with empty user and global configs" only_publish_gets_token
 expect "the published message" printed_line "Published pidgey-client@${LIB_VERSION}"
 verdict
 
@@ -319,7 +333,7 @@ expect "the ID token fetched after the published check and the floor wait" calls
   "$OIDC_CALL" \
   "npm publish <reference>/pidgey-cli-${CLI_VERSION}.tgz ${PUBLISH_FLAGS}" \
   "$(view_call "pidgey-cli@${CLI_VERSION}")"
-expect "the token for npm publish only, with an empty userconfig" only_publish_gets_token
+expect "the token for npm publish only, with empty user and global configs" only_publish_gets_token
 verdict
 
 scenario "release_publish: NPM_TOKEN set"

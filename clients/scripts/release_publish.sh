@@ -24,11 +24,13 @@
 #    version.
 #
 # No NPM_TOKEN: publishes with a CircleCI OIDC ID token exchanged by npm (trusted
-# publishing). The token is passed to `npm publish` only, and npm gets an empty
-# userconfig, so the exchange is its only credential. A real publish therefore
-# needs `circleci` and a CircleCI job that matches the trusted publisher of the
-# package (trust_setup.sh). It fails at the start when NPM_TOKEN is set: a
-# leftover secret must not stay in the publish job.
+# publishing). The token is passed to `npm publish` only. That command also gets
+# an empty userconfig and an empty global config, so it reads no credential from a
+# user-level or global npmrc. npm still reads its builtin npmrc and honours the
+# npm_config_* environment variables. A real publish needs `circleci` and a
+# CircleCI job that matches the trusted publisher of the package
+# (trust_setup.sh). It fails at the start when NPM_TOKEN is set: a leftover secret
+# must not stay in the publish job.
 #
 # A dry run fetches no token, needs no `circleci` and does not check NPM_TOKEN.
 # It runs `npm publish --dry-run`, checks the floor once (a missing floor is only
@@ -208,8 +210,11 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
-# An empty userconfig: no stored credential can reach npm.
+# An empty userconfig and an empty global config: npm publish reads no credential
+# stored in a user-level or global npmrc. Two files, as npm refuses to load one
+# file twice.
 : > "${WORK}/npmrc"
+: > "${WORK}/global-npmrc"
 
 # Fetched after every check and wait, so it cannot expire before the publish.
 fetch_id_token
@@ -217,6 +222,7 @@ fetch_id_token
 # npm does not fail on a rejected OIDC exchange: it only reports, afterwards, that
 # it has no credential. No retry.
 if ! NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+  NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc" \
   npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"; then
   fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of ${PACKAGE_NAME} (organization, project, pipeline definition, pidgey-npm context) with npm trust list ${PACKAGE_NAME}"
 fi
