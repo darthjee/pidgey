@@ -119,7 +119,10 @@ case "${1:-}" in
           echo "type: circleci"
           exit 0
         fi
-        if [ "${STUB_OTP:-}" = required ] && [ ! -f "${STUB_DIR}/otp-approved" ]; then
+        # required: until the call in the terminal; always: also after it, as
+        # when 2FA is not skipped for 5 minutes.
+        if [ "${STUB_OTP:-}" = always ] \
+          || { [ "${STUB_OTP:-}" = required ] && [ ! -f "${STUB_DIR}/otp-approved" ]; }; then
           echo "npm error code EOTP" >&2
           exit 1
         fi
@@ -547,6 +550,15 @@ expect "one npm trust list in the terminal, then the read again" calls_are \
   "$(list_json_call pidgey-cli)" \
   "$(create_call pidgey-cli)" \
   "$(list_call pidgey-cli)"
+expect "the report of the first read not shown" not_printed "npm error code EOTP"
+verdict
+
+scenario "trust_setup: 2FA asked again after the approval"
+run STUB_OTP=always "$TRUST"
+expect "failure" failed
+expect "the error of npm passed through" printed_line "npm error code EOTP"
+expect "both packages named" printed_line "Trust setup failed: refused or failed: pidgey-client pidgey-cli"
+expect "nothing created" not_called "npm trust circleci "
 verdict
 
 if [ "$FAILURES" -ne 0 ]; then

@@ -15,9 +15,9 @@
 #
 # It never replaces a configuration: a package that already has a trusted
 # publisher is refused, with the `npm trust revoke` command to run by hand.
-# Otherwise the publisher is created (npm publish only, never --allow-stage-publish,
-# restricted to the pidgey-npm context) and listed. Exits non-zero if any package
-# was refused or failed.
+# Otherwise the publisher is created (restricted to the pidgey-npm context, with
+# --allow-publish and never --allow-stage-publish) and listed. Exits non-zero if
+# any package was refused or failed.
 set -euo pipefail
 
 REGISTRY="https://registry.npmjs.org/"
@@ -70,31 +70,33 @@ check_npm_version() {
     || fail "npm ${found} is too old: ${MIN_NPM_VERSION} or later is needed"
 }
 
-# Writes `npm trust list <pkg> --json` to ${WORK}/list.json, and returns its exit
-# status. Its output is not a terminal, so npm cannot ask for 2FA here.
+# Writes `npm trust list <pkg> --json` to ${WORK}/list.json and its messages to
+# ${WORK}/list.err, and returns its exit status. Its output is not a terminal, so
+# npm cannot ask for 2FA here.
 list_json() {
-  local status=0
-
-  npm trust list "$1" --json --registry "$REGISTRY" > "${WORK}/list.json" 2> "${WORK}/list.err" \
-    || status=$?
-  cat "${WORK}/list.err" >&2
-  return "$status"
+  npm trust list "$1" --json --registry "$REGISTRY" > "${WORK}/list.json" 2> "${WORK}/list.err"
 }
 
 # Sets TRUST_IDS to the IDs of the trusted publishers of <pkg>, one per line, and
 # returns 1 when they cannot be told. Never call it in a command substitution.
 read_trust_ids() {
-  local pkg="$1"
+  local pkg="$1" status=0
 
   TRUST_IDS=""
 
-  if ! list_json "$pkg"; then
-    grep -Eq '^npm (error|ERR!) code EOTP$' "${WORK}/list.err" || return 1
+  list_json "$pkg" || status=$?
 
+  if [ "$status" -ne 0 ] && grep -Eq '^npm (error|ERR!) code EOTP$' "${WORK}/list.err"; then
+    # That report is not shown: nothing waits for the URL it prints. The call in
+    # the terminal prints the one to open.
     log "npm needs 2FA: approve it and choose to skip 2FA for the next 5 minutes"
     npm trust list "$pkg" --registry "$REGISTRY" || return 1
-    list_json "$pkg" || return 1
+    status=0
+    list_json "$pkg" || status=$?
   fi
+
+  cat "${WORK}/list.err" >&2
+  [ "$status" -eq 0 ] || return 1
 
   # npm prints nothing when there is no configuration, otherwise one JSON object
   # per configuration, one after the other. Anything else is an error: nothing may
