@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The committed `/v1` OpenAPI document (source/openapi/v1.json): valid OpenAPI 3.1 and the content
- * rules of specs/node-client/openapi.md.
+ * rules of docs/agents/api/endpoints/openapi.md ("Content rules").
  */
 #[CoversNothing]
 final class V1DocumentTest extends TestCase
