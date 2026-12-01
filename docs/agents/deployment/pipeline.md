@@ -228,7 +228,9 @@ The script gets it with
 variable that is not exported, passes it as `NPM_ID_TOKEN` in the environment of the
 `npm publish` command only, and unsets it afterwards. It is never printed or written to a
 file, and no release script enables shell tracing. That command also gets an **empty** npm user
-configuration, so the token exchange is the only credential npm can use.
+configuration and an **empty** global one (two files, since npm refuses to load one twice), so no
+credential stored in a user or global npmrc can stand in for the token exchange. npm still reads
+its builtin npmrc and honours the `npm_config_*` environment variables.
 
 Inside `npm publish`, npm exchanges the ID token for a short-lived token for that one package.
 A rejected exchange is not an error by itself: npm logs it at `verbose` level only, and the
