@@ -137,7 +137,7 @@ services:
     command: yarn server
 
   # One-off service for the client packages under clients/ (see
-  # docs/agents/specs/node-client/testing.md). Run it with `make clients-checks`.
+  # docs/agents/clients.md#checks). Run it with `make clients-checks`.
   clients:
     image: darthjee/node:0.2.1
     working_dir: /home/node/app

@@ -241,7 +241,7 @@ jobs:
                 prefix: clients/cli
 
   # End-to-end check of the Node clients against a real Pidgey, booted with
-  # docker compose (see docs/agents/specs/node-client/testing.md for the
+  # docker compose (see docs/agents/clients.md#integration for the
   # rejected executors). The same command runs locally.
   clients_integration:
     machine:
