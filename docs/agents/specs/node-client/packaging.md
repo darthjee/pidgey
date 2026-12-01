@@ -282,7 +282,7 @@ sits unnoticed in the publish job. Then the script:
 4. if `npm view <pkg>@<version>` already answers, ends as a **no-op success**, so a failed
    workflow can be re-run;
 5. for the CLI, waits for the floor ([below](#both-packages-in-one-release));
-6. requests the [ID token](#id-token), the publish's only credential;
+6. requests the [ID token](#id-token) that the publish authenticates with;
 7. publishes those identical bytes with
    `npm publish <tarball> --access public --ignore-scripts`, without `--provenance`
    ([Provenance](#provenance)). A failure ends the job with a hint to check the package's
@@ -368,9 +368,10 @@ npm 11. The exact image is in
 
 - The publish script requests a CircleCI OIDC ID token for npm **right before**
   `npm publish`, after every check and wait, so a wait cannot outlast it.
-- It reaches that command only: never printed, exported or written to disk. npm runs with an
-  empty user configuration, so the token exchange is its only credential, and npm gets a
-  short-lived token for that one package.
+- It reaches that command only: never printed, exported or written to disk. That command gets
+  an empty npm user configuration and an empty global one, so no credential stored in either
+  can stand in for the token exchange, which gives npm a short-lived token for that one
+  package.
 - Never a V3 token: it lacks the `vcs-origin` and `pipeline-definition-id` claims the trusted
   publisher matches.
 - A publish fails clearly when no token can be requested. npm reports a rejected exchange only
