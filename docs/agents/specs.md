@@ -26,9 +26,7 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 Features not built yet. Each spec is temporary: it is removed, with its row, once the as-built
 docs of its area cover it.
 
-| Spec | Purpose |
-| --- | --- |
-| [node-client](specs/node-client.md) | Node.js library `pidgey-client`, CLI `pidgey-cli` and the `/v1` OpenAPI document (epic #219). The library (send, retries, errors, validation) and the CLI (send flags, token and URL, body and stdin, output, exit codes) are built and described in [clients.md](clients.md); the generated types and the contract spec are built too, and so is the npm publish pipeline ([deployment](deployment.md)). The first release (#254) is a one-off manual publish: `pidgey-client` `0.1.0` is on npm, `pidgey-cli` was not yet on 2026-11-30. CI publishing uses npm trusted publishing (#266) and has not been exercised yet. |
+No spec in progress.
 
 ## Conventions
 
