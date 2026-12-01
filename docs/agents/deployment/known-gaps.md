@@ -142,6 +142,14 @@ committed release scripts check. The [trusted publisher](pipeline.md#trusted-pub
 the organization, project, pipeline definition and context, not the commit or branch. Today only
 the owner can push. Not tracked yet.
 
+A pipeline can also be started by hand from CircleCI. Where the integration lets the
+configuration branch and the checked-out tag be chosen separately (GitHub App pipelines),
+someone with trigger rights and push access to any branch might run that branch's
+configuration against an existing client tag. Not verified: the integration the project uses,
+and how `pipeline.git.tag`, which the
+[context restriction](pipeline.md#context-restriction) reads, resolves in such a run. A GitHub
+tag ruleset alone would not cover it. Today the owner is the repository's only collaborator.
+
 ## npm type declarations are not verified at publish
 
 The publish job rebuilds the tarball from the checkout and compares the bytes, but the

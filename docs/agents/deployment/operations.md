@@ -228,7 +228,9 @@ be [published by hand](#publish-a-client-release-manually).
    ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30).
 3. Create the CircleCI context `pidgey-npm` with **no variable**, with the project restriction
    and the expression restriction in [pipeline.md](pipeline.md#context-restriction). If an
-   `NPM_TOKEN` was ever stored in it, delete it.
+   `NPM_TOKEN` was ever stored in it, delete it. After saving, check that **both** restrictions
+   are listed on the context page: without them any job of the project could publish. To prove
+   it, a job on a throwaway branch that attaches the context must be refused as unauthorized.
 4. Check that no `NPM_TOKEN` project variable exists and that "Pass secrets to builds from
    forked pull requests" is off.
 5. Fill in the four identifiers at the top of `clients/scripts/trust_setup.sh`, which are empty
@@ -320,12 +322,16 @@ ready to ship.
 
 - [ ] `pidgey-client` and `pidgey-cli` exist on npm, and steps 1 to 5 of
       [Set up trusted publishing](#set-up-trusted-publishing) are done.
+- [ ] Both restrictions are listed on the `pidgey-npm` context page.
 - [ ] The release PR is merged and CI is green on `main`.
 - [ ] [Run the trust setup](#run-the-trust-setup) and check `npm trust list` for both packages.
 - [ ] Within 2 days, push the release tag(s) as in
       [Release a client package](#release-a-client-package): the library first, then the CLI
       once `publish_client` succeeded.
 - [ ] The publish jobs are green and `npm view` prints the new versions.
+- [ ] Check which CircleCI integration the project uses (GitHub App or OAuth) and what a
+      manually triggered pipeline lets one choose, then update
+      [client tags are not protected](known-gaps.md#client-tags-are-not-protected).
 - [ ] A package that was **not** released within those 2 days has an expired publisher:
       [replace it](#replace-a-trusted-publisher) before its first release.
 - [ ] Push the `pidgey-client-v0.1.0` and `pidgey-cli-v0.1.0` tags on `75f290d`, one at a time,

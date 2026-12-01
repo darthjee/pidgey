@@ -351,7 +351,9 @@ restrictions (see [operations.md](operations.md#set-up-trusted-publishing)):
   Only pipelines on client release tags get the context, and an SSH rerun of a publish job
   does not. The CircleCI documentation lists `matches /…/` as its regular-expression operator
   and does not list `=~`; if the settings reject the expression, write the same pattern with
-  `matches`. A rejected or false expression fails closed: the job does not get the context.
+  `matches`. A false expression fails closed: the job does not get the context. An expression
+  that was never saved restricts nothing, and since the context is empty no publish would show
+  it, so check that both restrictions are listed on the context page.
 
 ## Serial group
 
@@ -479,6 +481,10 @@ configuration comes from the tagged commit, and the tag may point at any commit,
 push is the trust boundary (see
 [known-gaps.md](known-gaps.md#client-tags-are-not-protected)). Pushing a branch never gets the
 context.
+
+CircleCI can also start a pipeline by hand (web app and API), so rights to trigger pipelines of
+the project count too; how far they reach is
+[not verified](known-gaps.md#client-tags-are-not-protected).
 
 CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish. Each
 package's publishing access is set by hand to disallow tokens after its first publish (see
