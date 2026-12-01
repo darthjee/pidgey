@@ -64,7 +64,7 @@ lint → typecheck → coverage, looped until all three are clean. Never conside
 
 ## Conventions
 
-- Read `docs/agents/specs/node-client.md` and `docs/agents/specs/node-client/*.md` while they exist, then the as-built `docs/agents/clients/cli.md`. `product-owner` updates those docs in the same change set as the code. Never implement a **Pending decision** by guessing.
+- Read the as-built `docs/agents/clients/cli.md`. `product-owner` updates it in the same change set as the code. Never implement a **Pending decision** by guessing.
 - Consult `security` before adding any (dev)dependency.
 - Follow `docs/agents/contributing.md`.
 
