@@ -101,13 +101,19 @@ read_trust_ids() {
   # be created on an answer that is not understood.
   TRUST_IDS="$(node -e '
     const text = require("fs").readFileSync(0, "utf8").trim();
+    const unexpected = () => {
+      console.error("Unexpected output of npm trust list:\n" + text);
+      process.exit(1);
+    };
     if (text) {
-      const configs = JSON.parse("[" + text.replace(/^\}\s*(?=\{)/gm, "},") + "]").flat();
+      let configs;
+      try {
+        configs = JSON.parse("[" + text.replace(/^\}\s*(?=\{)/gm, "},") + "]").flat();
+      } catch {
+        unexpected();
+      }
       for (const config of configs) {
-        if (!config || typeof config.id !== "string" || !config.id) {
-          console.error("Unexpected output of npm trust list:\n" + text);
-          process.exit(1);
-        }
+        if (!config || typeof config.id !== "string" || !config.id) unexpected();
         console.log(config.id);
       }
     }

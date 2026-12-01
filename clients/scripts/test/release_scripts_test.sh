@@ -516,6 +516,7 @@ echo "not JSON" > "${STUB_DIR}/trust-pidgey-cli"
 run "$TRUST"
 expect "failure" failed
 expect "both packages named" printed_line "Trust setup failed: refused or failed: pidgey-client pidgey-cli"
+expect "the unexpected output shown" printed_line "not JSON"
 expect "nothing created" not_called "npm trust circleci "
 verdict
 
