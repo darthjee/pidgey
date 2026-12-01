@@ -13,7 +13,7 @@ built and links the rules instead of copying them.
 | Field | Value |
 | --- | --- |
 | Name | `pidgey-cli` |
-| Version | `0.1.0`, the first release line; nothing is published yet, see [Releases](../clients.md#releases). |
+| Version | `0.1.0`, the first release line; not on npm as of 2026-11-30, see [Releases](../clients.md#releases). |
 | Command | `pidgey`, mapped by `bin` to `bin/pidgey.js`. |
 | Module system | ESM (`"type": "module"`). |
 | Node.js | `engines.node` is `>=22.12.0`. |

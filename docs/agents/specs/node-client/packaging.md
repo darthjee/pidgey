@@ -21,15 +21,17 @@ publishing.
   belongs to an unrelated library (an event emitter with no `bin`), so only the CLI's package
   name differs from its command; the command does not clash.
 - **Name reservation.** **Decided in #254:** both names are claimed by the
-  [manual publish of `0.1.0`](#first-release-010), their first version on npm.
-  - **Not claimed yet.** On 2026-11-27, `npm view pidgey-client` and
-    `npm view pidgey-cli` both answer `404`. Neither name is reserved until that publish.
+  [manual publish of `0.1.0`](#first-release-010), their first release on npm.
+  - **State on 2026-11-30.** `pidgey-client` is claimed: npm has its `0.1.0` and the stub
+    `0.0.0-stage` that npm creates for a new package name. `pidgey-cli` is **not** on npm
+    (`npm view` answers `E404`), so that name is not reserved until its `0.1.0` is published.
   - **No placeholders.** The `0.0.0` placeholders planned in #227 were never published and are
-    dropped, so there is nothing to deprecate. They were needed to limit the npm token to the
-    two packages before a first release by CI.
-  - **Locked at the first publish.** Right after each `0.1.0` is published, the package's
-    publishing settings are set to require 2FA
-    ([Credential](#credential-the-pidgey-npm-context)).
+    dropped. They were needed to limit an npm token to the two packages before a first release
+    by CI. The `0.0.0-stage` stub is npm's own and is deprecated by hand
+    ([runbook](../../deployment/operations.md#publish-a-client-release-manually)).
+  - **Locked at the first publish.** Right after a package's first publish, its publishing
+    access is set to require 2FA and disallow tokens
+    ([Publishing access and 2FA](#publishing-access-and-2fa)).
 - **Not consumed by `frontend/`.** The admin UI keeps its own cookie-authenticated client
   layer: the client is Bearer-token only, and mixing credentials on the admin UI's surface
   would break the disjoint-credentials rule.
@@ -96,7 +98,7 @@ keeps the CLI buildable without a workspace. A published CLI release depends on 
     upgrade the CLI.
 - **What the publish procedure must do.** The procedure in [Publishing](#publishing) applies
   library-first order, the staging-copy pack and the registry check. The mechanism, tags,
-  credential, gate and rollback are specified there.
+  authentication, gate and rollback are specified there.
 
 ## Stack
 
@@ -168,13 +170,15 @@ in the package README, so every JavaScript area runs one Node major.
 
 ## Versioning
 
-- **First release `0.1.0`** for both packages, the first version of each on npm, published
-  [by hand](#first-release-010) (#254).
+- **First release `0.1.0`** for both packages, published [by hand](#first-release-010)
+  (#254): the library's on 2026-11-30, the CLI's still to be done.
 - While on `0.x`, semver's `0.x` rules apply: a breaking change bumps the **minor**
   (`0.1.x` → `0.2.0`), everything else bumps the patch. Moving to `1.0.0` is a later,
   explicit decision.
 - Each package keeps a `CHANGELOG.md`. A release has a `## X.Y.Z` heading (optionally
-  `## X.Y.Z - YYYY-MM-DD`), which the [pre-publish gate](#pre-publish-gate) reads. The file
+  `## X.Y.Z - YYYY-MM-DD`), which the [pre-publish gate](#pre-publish-gate) reads. The client
+  checks require the heading of the current `package.json` version too, so a version bump adds
+  it in the same change ([testing.md](testing.md#release-script-tests-adopted)). The file
   does not ship in the tarball.
 - Package versions are independent from each other and from the backend version. The only
   link is the CLI's dependency range, whose floor rule is in
@@ -211,19 +215,23 @@ state that codes may be added); a case that becomes **not** retried; a new opt-i
 ## Publishing
 
 - Both packages are published to the public npm registry within the epic: `pidgey-client`
-  `0.1.0` first, then `pidgey-cli` `0.1.0` depending on it. Nothing is published yet.
-- **CI publishes, except the first release.** The mechanism below is built (#253), and
-  releases use it from the first one after #266 (trusted publishing). `0.1.0` is a
+  `0.1.0` first, then `pidgey-cli` `0.1.0` depending on it.
+- **State on 2026-11-30.** `pidgey-client@0.1.0` is on npm, published by hand; `pidgey-cli`
+  is not on npm yet. No release tag has been pushed, the identifiers in
+  `clients/scripts/trust_setup.sh` are empty, and the real CI publish path has not been
+  exercised
+  ([known gap](../../deployment/known-gaps.md#npm-publishing-from-ci-not-exercised-yet)).
+- **CI publishes, except the first release.** The pipeline was built in #253 and switched to
+  npm [trusted publishing](#authentication-trusted-publishing) in #266. `0.1.0` is a
   [one-off manual publish](#first-release-010).
+- **No human step.** A release is "merge the release PR, push the tag, done": after the tag
+  is pushed nobody approves anything (no 2FA prompt, no `npm stage approve`).
 - **Who can publish from CI:** whoever can push a package tag (today only the owner), the same
   access model as the backend deploy
-  ([pipeline.md](../../deployment/pipeline.md#who-can-publish)). The jobs as built take the
-  credential from a CircleCI context `pidgey-npm` with a **project restriction** and an
-  **expression restriction**, not a security group: security groups are not available on the
-  CircleCI free plan ([pipeline.md](../../deployment/pipeline.md#context-restriction)).
-- npm credentials are never committed and never provided as repository secrets in a pull
-  request; where the credential lives is documented in `docs/agents/deployment/` (owned by
-  `architect`).
+  ([pipeline.md](../../deployment/pipeline.md#who-can-publish)). The publish jobs hold no npm
+  secret; the [`pidgey-npm` context](#the-pidgey-npm-context) is their gate.
+- No npm token exists: none is committed, stored in CircleCI or available to a pull request.
+  The setup is documented in `docs/agents/deployment/` (owned by `architect`).
 
 ### Mechanism: CircleCI on a per-package tag
 
@@ -239,14 +247,14 @@ state that codes may be added); a case that becomes **not** retried; a new opt-i
 | Option | Why rejected |
 | --- | --- |
 | CircleCI, navi model (one `X.Y.Z` tag releases every package whose version is not on npm) | A client-only release would need a backend tag, and so a backend deploy. Its idempotent "skip if already on npm" and "wait for npm" ideas are kept. |
-| Manual `npm publish` from the maintainer's laptop | No automated pre-publish gate, and the tarball is built on a laptop instead of from a tagged commit. Rejected as the release mechanism; used once, for `0.1.0`, with the scripted gate and the byte comparison run locally ([First release](#first-release-010)). |
-| GitHub Actions with trusted publishing (OIDC) | A second CI system next to CircleCI, for one job. |
+| Manual `npm publish` from the maintainer's laptop | No automated pre-publish gate, and the tarball is built on a laptop instead of from a tagged commit. Rejected as the release mechanism; used for `0.1.0`, with the scripted gate and the byte comparison run locally ([First release](#first-release-010)), and kept as the [emergency path](../../deployment/operations.md#publish-a-client-release-manually) for when CI publishing is broken. |
+| GitHub Actions with trusted publishing (OIDC) | A second CI system next to CircleCI. Rejected again in #266 ([options](#authentication-trusted-publishing)). |
 
 ### CI jobs, per package
 
 Following the backend's split
 ([pipeline.md](../../deployment/pipeline.md#build-jobs-and-context-jobs)): third-party code
-never runs next to the npm token.
+never runs in a job that can publish to npm.
 
 | Job | Context | What it does |
 | --- | --- | --- |
@@ -255,12 +263,15 @@ never runs next to the npm token.
 
 - The publish jobs share `serial-group: << pipeline.project.slug >>/pidgey-npm`, so publishes
   run one at a time.
+- The pack and publish jobs run on the same [executor](#executor).
 - The scripts, their order of checks and the executor are described in
   [pipeline.md](../../deployment/pipeline.md#npm-publish-chain).
 
 ### Publish script
 
-`clients/scripts/release_publish.sh [--dry-run] <tag> <tarball>`:
+`clients/scripts/release_publish.sh [--dry-run] <tag> <tarball>`. A real publish first fails,
+before packing anything, when `NPM_TOKEN` is set and not empty, so a leftover secret never
+sits unnoticed in the publish job. Then the script:
 
 1. takes the package and the version from the **tag**; the `package.json` of the checkout must
    have that version;
@@ -271,24 +282,30 @@ never runs next to the npm token.
 4. if `npm view <pkg>@<version>` already answers, ends as a **no-op success**, so a failed
    workflow can be re-run;
 5. for the CLI, waits for the floor ([below](#both-packages-in-one-release));
-6. publishes those identical bytes with
+6. requests the [ID token](#id-token), the publish's only credential;
+7. publishes those identical bytes with
    `npm publish <tarball> --access public --ignore-scripts`, without `--provenance`
-   ([Provenance](#provenance));
-7. waits until npm serves the new version.
+   ([Provenance](#provenance)). A failure ends the job with a hint to check the package's
+   [trusted publisher](#trusted-publisher); there is no retry;
+8. waits until npm serves the new version.
 
 - **What is published.** The published bytes are the ones the pack job built and checked. The
   second pack is only a comparison: if the two differ, nothing is published.
 - **Why:** the pack job runs third-party code, so its tarball is not trusted. A security review
   found that `npm publish <tarball>` honours the tarball's `publishConfig`, which could
-  redirect the token, and that inspecting the archive with `tar` is not reliable. Equality with
-  a tarball built from the checkout settles both. The content of the library's `dist/`
-  declarations is the one part this does not verify
+  redirect the publish and its credential, and that inspecting the archive with `tar` is not
+  reliable. Equality with a tarball built from the checkout settles both. The content of the
+  library's `dist/` declarations is the one part this does not verify
   ([known-gaps.md](../../deployment/known-gaps.md#npm-type-declarations-are-not-verified-at-publish)).
+- **Rerun.** A rerun after a successful publish stops at the no-op of step 4 and needs no ID
+  token.
 - **Dry run.** `--dry-run` runs the same path without publishing: the same checks, comparison
-  and no-op; `npm publish --dry-run` without a token; a CLI floor missing from npm is only a
-  warning; no wait for the new version. CI never passes it; it exercises the publish path
-  before a real release
+  and no-op; `npm publish --dry-run` with no ID token, so `circleci` is not needed;
+  `NPM_TOKEN` is not checked; a CLI floor missing from npm is only a warning; no wait for the
+  new version. CI never passes it; it exercises the publish path before a real release
   ([operations.md](../../deployment/operations.md#dry-run-a-client-release-locally)).
+- **Tests.** Committed tests of this script and of the trust setup run in the client checks
+  ([testing.md](testing.md#release-script-tests-adopted)).
 
 ### Both packages in one release
 
@@ -308,51 +325,103 @@ the procedure.
 - A CLI-only release keeps the current library version as its floor, which is already on npm,
   so the wait ends at once.
 
-### Credential: the `pidgey-npm` context
+### Authentication: trusted publishing
 
-- **Superseded by #266, not set up (#254).** The first release uses no token
-  ([First release](#first-release-010)), and trusted publishing replaces the token before the
-  first CI publish. So neither the token nor the context is created. The rules below are what
-  the publish jobs as built (#253) expect; only the 2FA requirement applies to the first
-  release.
-- A **new** CircleCI context `pidgey-npm`, holding only `NPM_TOKEN`, separate from
-  `pidgey-deploy`, so the SSH deploy key and the npm token are never reachable from the same
-  job.
-- **Restrictions** in the CircleCI organization settings, no security group
-  ([pipeline.md](../../deployment/pipeline.md#context-restriction)):
-  - a **project restriction** to the Pidgey project, since otherwise every project of the
-    organization can use the context;
-  - an **expression restriction**, so only client release tags get the token and an SSH rerun
-    does not:
-    `pipeline.git.tag =~ "^pidgey-(client|cli)-v[0-9]+\.[0-9]+\.[0-9]+$" and not job.ssh.enabled`.
-- Attached only to the two publish jobs. Never a project variable; "Pass secrets to builds
-  from forked pull requests" stays off.
-- **Token:** an npm **granular** access token, read and write, limited to the packages
-  `pidgey-client` and `pidgey-cli`, with an expiry date.
-  - **Settings:** "Read and write (publish and stage)", "Only select packages and scopes", and
-    the "Bypass two-factor authentication" checkbox checked, since CI cannot answer a 2FA
-    prompt
-    ([creating and viewing access tokens](https://docs.npmjs.com/creating-and-viewing-access-tokens)).
-    The full table is in [variables.md](../../deployment/variables.md#npm-context).
-  - **Lifetime:** npm announced a 90-day maximum and a 7-day default for write tokens
-    ([September 2025](https://github.blog/changelog/2025-09-29-strengthening-npm-security-important-changes-to-authentication-and-token-management/)).
-    The current token pages state neither.
-- **2FA:** required on the maintainer's npm account and in both packages' publishing
-  settings, allowing only 2FA or a granular token.
-  - The exact name of the option under a package's "Publishing access" that allows a token
-    bypassing 2FA could **not be verified**. What is known: "Require two-factor authentication
-    and disallow tokens" must not be chosen
-    ([trusted publishers](https://docs.npmjs.com/trusted-publishers)).
-- **Time limit:** npm announces that direct publishing with granular tokens is removed in
-  **January 2027** ([about access tokens](https://docs.npmjs.com/about-access-tokens), read
-  2026-11-27). The publish jobs stop working then, and rotating the token does not help. The
-  switch to trusted publishing is the follow-up #266
-  ([known-gaps.md](../../deployment/known-gaps.md#npm-token-publishing-ends-in-january-2027)).
-- **Rotation:** a new token with the same settings replaces `NPM_TOKEN`, then the old one is
-  revoked ([operations.md](../../deployment/operations.md#rotate-the-npm-token)). An expired or
-  revoked token shows up as a `401`/`403` in the publish job: rotate, then re-run the job (it
-  is idempotent).
-- The token is never echoed; no release script uses `set -x`.
+**Decided in #266:** CI publishes with npm **trusted publishing** (OIDC) from CircleCI. No
+npm token is stored anywhere: each publish job proves its identity to npm with a CircleCI ID
+token, and npm accepts it only when it matches the package's trusted publisher. "Who can
+publish" is "who can get a job running with the [`pidgey-npm` context](#the-pidgey-npm-context)",
+not "who can read a secret".
+
+- **Why:** the publish jobs built in #253 expected a stored granular token. npm announces that
+  direct publishing with such a token is removed in **January 2027**
+  ([about access tokens](https://docs.npmjs.com/about-access-tokens), read 2026-11-27), so
+  rotating a token would not keep them working. That token was never set up (#254).
+- **Options:**
+
+| Option | Verdict |
+| --- | --- |
+| Trusted publishing from CircleCI | **Chosen:** no stored secret, no human step at release time, one CI system. |
+| Staged publishing (`npm stage publish` in CI, then `npm stage approve` with 2FA) | Rejected: a 2FA approval on every release. A **last resort only**, if trusted publishing turns out not to work from CircleCI; it would need its own change. |
+| Manual publish of every release | Rejected for the same reason. Kept as the [emergency path](../../deployment/operations.md#publish-a-client-release-manually). |
+| A granular token until January 2027 | Moot: it was never set up, and npm removes that path then. |
+| Trusted publishing from GitHub Actions | Rejected again, as in #223: a second CI system, which would split the release gate, the tests and the publish setup. It is the only option that would close the [provenance](#provenance) gap today. |
+
+#### Executor
+
+The pack and publish jobs share one executor, a Node.js 24 image pinned by digest, which ships
+npm 11. The exact image is in
+[pipeline.md](../../deployment/pipeline.md#npm-publish-chain).
+
+- **Why:** trusted publishing needs npm 11.5.1 or later and Node.js 22.14.0 or later, and no
+  Node.js 22 release bundles npm 11 (nodejs.org `dist/index.json`, read 2026-11-30). One image
+  for both jobs keeps the two packs byte-identical, and the publish job installs nothing. The
+  digest pins the image of the job that can publish.
+- The executor is not the floor of [`engines`](#nodejs-version): the client checks keep
+  testing the floor on a Node.js 22.12.0 image. Consumers see no change: same content, same
+  `engines`.
+- **Rejected:** installing npm 11 in the jobs, which would install code in the job that can
+  publish; packing on Node.js 22 and publishing on 24, since two npm majors may pack different
+  bytes.
+
+#### ID token
+
+- The publish script requests a CircleCI OIDC ID token for npm **right before**
+  `npm publish`, after every check and wait, so a wait cannot outlast it.
+- It reaches that command only: never printed, exported or written to disk. npm runs with an
+  empty user configuration, so the token exchange is its only credential, and npm gets a
+  short-lived token for that one package.
+- Never a V3 token: it lacks the `vcs-origin` and `pipeline-definition-id` claims the trusted
+  publisher matches.
+- A publish fails clearly when no token can be requested. npm reports a rejected exchange only
+  as a generic authentication error, hence the script's hint.
+- The command, the audience and the details are in
+  [pipeline.md](../../deployment/pipeline.md#id-token).
+
+#### Trusted publisher
+
+Each package has a trusted publisher on npm, with the same settings for both: the CircleCI
+organization, project and pipeline definition, the VCS origin `github.com/darthjee/pidgey`,
+the context ID of `pidgey-npm` and no other, and the publish action
+([settings](../../deployment/pipeline.md#trusted-publisher)).
+
+- **The context restriction is mandatory.** The pack job runs third-party code and has no
+  context; without the restriction, any job of the project could get a token that matches.
+- **Set up by hand.** The maintainer runs `clients/scripts/trust_setup.sh` with 2FA, never CI.
+  The identifiers it holds are committed, since they are not secrets; they are empty until the
+  maintainer fills them in
+  ([runbook](../../deployment/operations.md#set-up-trusted-publishing)).
+- **Nothing is replaced silently.** The script refuses a package that already has a trusted
+  publisher and prints the command that revokes it.
+- **Timing.** A trusted publisher can be configured only for a package that exists on npm, and
+  a new one must complete its first publish within 2 days: it is set up only when a release is
+  ready to ship.
+- **Staged publishing.** The script allows publishing and never asks for staged publishing,
+  but npm allows `npm stage publish` on every configuration created after 2026-09-03.
+  Publishing a staged version still needs a person's 2FA approval.
+- It does not match the commit, branch or tag
+  ([known gap](../../deployment/known-gaps.md#client-tags-are-not-protected)).
+
+#### The `pidgey-npm` context
+
+- It holds **no variable**. It is kept as the publish gate: each trusted publisher accepts only
+  jobs that use it. It is separate from `pidgey-deploy`, so the SSH deploy key and the right to
+  publish are never reachable from the same job.
+- A **project restriction** to the Pidgey project and an **expression restriction** limit it to
+  client release tags and exclude SSH reruns
+  ([pipeline.md](../../deployment/pipeline.md#context-restriction)). No security group: security
+  groups are not available on the CircleCI free plan.
+- Attached only to the two publish jobs; "Pass secrets to builds from forked pull requests"
+  stays off. No `NPM_TOKEN` exists, in this context or as a project variable
+  ([variables.md](../../deployment/variables.md#npm-context)).
+
+#### Publishing access and 2FA
+
+- 2FA is required on the maintainer's npm account.
+- Each package's publishing access is "Require two-factor authentication and disallow tokens",
+  set right after its first publish: people need 2FA, tokens are refused, and trusted
+  publishing, the only way CI publishes, keeps working
+  ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30).
 
 ### Provenance
 
@@ -362,9 +431,10 @@ manual `0.1.0` publish and for CI publishing.
 
 - `npm publish --provenance` supports only GitHub Actions and GitLab CI/CD
   ([generating provenance statements](https://docs.npmjs.com/generating-provenance-statements)).
-- npm trusted publishing (OIDC) supports CircleCI cloud, but generates no provenance there
-  ([trusted publishers](https://docs.npmjs.com/trusted-publishers)). Switching to it is #266,
-  which replaces the stored token but does **not** close the provenance gap.
+- npm [trusted publishing](#authentication-trusted-publishing) supports CircleCI cloud, but
+  generates no provenance there
+  ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30). The
+  switch to it (#266) removed the stored token and did **not** close the provenance gap.
 - The goal stays: the gap is recorded in
   [known-gaps.md](../../deployment/known-gaps.md#npm-packages-published-without-provenance) and
   closes when npm supports provenance from CircleCI.
@@ -388,33 +458,40 @@ A version already on npm is not an error but a no-op, as described above.
 
 ### Release procedure
 
-This is the CI procedure. It applies from the first release after #266; `0.1.0` is the
+This is the CI procedure. It applies from the first release after `0.1.0`, which is the
 [exception](#first-release-010).
 
 1. **Release PR:** bumps `version` in the package's `package.json` and adds its `CHANGELOG.md`
    entry. A release changing both packages bumps both in the same PR.
 2. After merge, the maintainer tags the merge commit on `main` and pushes **one tag**:
    `pidgey-client-vX.Y.Z`, or `pidgey-cli-vX.Y.Z` for a CLI-only release.
-3. CI runs the gate and publishes.
+3. CI runs the gate and publishes; nobody approves anything.
 4. When both packages are released, only after `publish_client` succeeded, the maintainer
    tags and pushes `pidgey-cli-vX.Y.Z` ([why](#both-packages-in-one-release)).
+
+The **first release published by CI** also sets up the
+[trusted publishers](#trusted-publisher): after the release PR is merged, and at most 2 days
+before the publish
+([first trusted publish](../../deployment/operations.md#first-trusted-publish)).
 
 The runbook is in [operations.md](../../deployment/operations.md#release-a-client-package).
 
 #### First release (`0.1.0`)
 
 **Decided in #254:** `0.1.0` of both packages is a **one-off manual publish** from the
-maintainer's machine, after the release PR is merged. It has not happened yet.
+maintainer's machine, after the release PR is merged. `pidgey-client@0.1.0` was published on
+2026-11-30; `pidgey-cli@0.1.0` is **still to be published**, from commit `75f290d` (the merge
+of the release PR).
 
 - **Why:**
   - npm removes direct publishing with a granular token in **January 2027**, so setting up
-    the token would serve a single release
-    ([Credential](#credential-the-pidgey-npm-context));
-  - npm trusted publishing needs the packages to already exist, so #266 cannot be set up
-    before a first publish;
-  - neither name exists on npm (`404` on 2026-11-27).
-- **Release PR:** adds the `## 0.1.0` entry to both `CHANGELOG.md` files. Both `package.json`
-  files already have that version.
+    a token would have served a single release
+    ([Authentication](#authentication-trusted-publishing));
+  - a trusted publisher can be configured only for an existing package, so trusted publishing
+    cannot publish a first version;
+  - neither name existed on npm when this was decided (`404` on 2026-11-27).
+- **Release PR:** added the `## 0.1.0` entry to both `CHANGELOG.md` files. Both `package.json`
+  files already had that version.
 - **Source:** a clean checkout of the merge commit on `main`, with CI green.
 - **Order:** [library first](#cli-to-library-dependency).
 - **Checks:** for each package, [`release_pack.sh`](#ci-jobs-per-package) produces the
@@ -426,15 +503,19 @@ maintainer's machine, after the release PR is merged. It has not happened yet.
   run only warns when the CLI's library floor is missing from npm, so the library must be
   visible on npm before the CLI is published. The tarball is built on the machine that holds
   the npm login, without the separation of the [CI jobs](#ci-jobs-per-package).
+- **New package name:** npm creates the stub version `0.0.0-stage`, and the first
+  `npm publish` may not go through; running it again publishes (observed with
+  `pidgey-client`).
 - **No token setup and no placeholders:** `0.1.0` claims both names
   ([Name reservation](#packages)).
-- **No release tag is pushed until #266 lands:** a pushed tag would start `publish_*`, which
-  fails without the `pidgey-npm` context. The `0.1.0` tags are pushed afterwards, under the
-  conditions the runbook states; the publish job ends as a no-op for a version already on
-  npm.
+- **Tags:** no release tag has been pushed. `pidgey-client-v0.1.0` and `pidgey-cli-v0.1.0` are
+  pushed on `75f290d` after the first green CI publish, as a step of the
+  [first trusted publish](../../deployment/operations.md#first-trusted-publish) checklist. Each
+  runs the configuration of that commit, which still expects a token; with the version already
+  on npm, its publish job ends as a no-op.
 
-The runbook is in
-[operations.md](../../deployment/operations.md#publish-the-first-client-release-manually).
+The runbook, which stays as the emergency path for any version, is in
+[operations.md](../../deployment/operations.md#publish-a-client-release-manually).
 
 ### Rollback
 
@@ -450,25 +531,25 @@ The runbook is in
 
 ### Deployment docs
 
-The pipeline as built (#253) is documented in `docs/agents/deployment/` (owned by
+The pipeline as built (#253, #266) is documented in `docs/agents/deployment/` (owned by
 `architect`):
 
 - [pipeline.md](../../deployment/pipeline.md#npm-publish-chain): the four jobs, their filters,
-  the release scripts and the dry run; the
+  the executor, the release scripts, the ID token, the dry run, the release script tests and
+  the trusted publisher; the
   [context restriction](../../deployment/pipeline.md#context-restriction) and the
   [serial group](../../deployment/pipeline.md#serial-group);
-- [variables.md](../../deployment/variables.md#npm-context): the `pidgey-npm` context,
-  `NPM_TOKEN` and the token settings;
-- [operations.md](../../deployment/operations.md#publish-the-first-client-release-manually):
-  the manual first release; also the
-  [token setup](../../deployment/operations.md#set-up-npm-publishing) (superseded by #266),
-  release, dry run, rerun, token rotation, deprecation and unpublish;
+- [variables.md](../../deployment/variables.md#npm-context): the `pidgey-npm` context, which
+  holds no variable;
+- [operations.md](../../deployment/operations.md#set-up-trusted-publishing): the setup of
+  trusted publishing, the first trusted publish, release, dry run, rerun, authentication
+  troubleshooting, manual publish, deprecation and unpublish;
 - [known-gaps.md](../../deployment/known-gaps.md): what the publishing does not cover yet.
 
 ### Supply chain
 
 The approach follows darthjee/navi's `navi-hey-client` package (a `files` allowlist), adding
-the pack check and the hardened publishing token that navi lacks.
+the pack check and publishing with no stored npm credential.
 
 - **What ships.** Each package declares a `files` allowlist in `package.json`; there is no
   `.npmignore`. devDependencies (`openapi-typescript`, `typescript`, the contract-test schema
@@ -487,12 +568,12 @@ the pack check and the hardened publishing token that navi lacks.
   compared with the files of the packed tarball itself.
 - **No install scripts.** Neither package declares `preinstall`, `install` or `postinstall`
   scripts: installing them runs no code.
-- **2FA and token.** 2FA is required on the maintainer's npm account and in each package's
-  publishing settings. The CI publish jobs as built expect a **granular** npm token limited to
-  `pidgey-client` and `pidgey-cli`, with an expiry date, never a classic long-lived automation
-  token; it is not set up, since #266 replaces it. Where the token would live, its rotation
-  and the release procedure are in
-  [Credential](#credential-the-pidgey-npm-context) and [Release procedure](#release-procedure).
+- **2FA and no token.** No long-lived npm credential exists. CI publishes only as each
+  package's trusted publisher, and people need 2FA
+  ([Authentication](#authentication-trusted-publishing),
+  [Release procedure](#release-procedure)).
+- **Publish job.** It runs on an image pinned by digest, installs nothing and runs no package
+  lifecycle script.
 - **Provenance.** The goal is provenance-attested releases. It is not met: npm generates no
   provenance from CircleCI, so releases are published without it
   ([Provenance](#provenance)).
@@ -501,7 +582,7 @@ the pack check and the hardened publishing token that navi lacks.
   so the published range only ever comes from the staging-copy pack
   ([CLI to library dependency](#cli-to-library-dependency)).
 - **Range versus pin.** The range admits only this project's own releases, published under
-  the credential, 2FA and gate rules above and in [Publishing](#publishing). The one added
+  the authentication, 2FA and gate rules above and in [Publishing](#publishing). The one added
   risk is that a compromised `pidgey-client` publish reaches CLI installs without a CLI
   release; a pin would not protect library consumers from the same publish, so the publishing
   controls remain the defence.
