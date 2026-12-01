@@ -74,3 +74,4 @@ for pkg in $PACKAGES; do
 done
 
 "${CLIENTS_DIR}/scripts/smoke_test.sh"
+"${CLIENTS_DIR}/scripts/test/release_scripts_test.sh"
