@@ -6,10 +6,13 @@ executors:
   pidgey-base:
     docker:
       - image: *ci_base_image
-  # Stock image at the clients' Node floor (engines), with Yarn and npm.
+  # Release image of the client packages (stock, with Yarn and npm): chosen for
+  # npm >= 11.5.1, which npm trusted publishing needs, and pinned by digest
+  # (multi-arch index). pack_package and publish_package share it, so the byte
+  # comparison holds. The engines floor is tested by clients_checks.
   client-release:
     docker:
-      - image: cimg/node:22.12.0
+      - image: cimg/node:24.22.3@sha256:fd58086d53f0713edf07da6e57b383fd386f6199ea82ad546fd4debbf3604b3d
 
 commands:
   prepare_source:
@@ -359,7 +362,8 @@ jobs:
 
   # npm release of one client package (docs/agents/deployment/pipeline.md). The
   # pack job installs third-party code and has no context. The publish job holds
-  # the npm token, takes its scripts from the checkout and installs nothing: it
+  # no npm secret: it publishes with a CircleCI OIDC ID token (npm trusted
+  # publishing). It takes its scripts from the checkout and installs nothing: it
   # packs the checkout again and publishes only if those bytes equal the packed
   # tarball, so both jobs must run on the same executor.
   pack_package:
