@@ -20,7 +20,7 @@ Entries marked *(planned)* do not exist yet.
 | `docker-compose.yml`, `Makefile` | Local orchestration and `make` targets (including `build-ci-base`/`push-ci-base` for the CI image). CI does not call `make`; its jobs run `composer` directly. |
 | `.env` | Committed, development-only values (local MySQL credentials, DB/SMTP hosts) loaded by the compose services. Never holds real secrets. |
 | `docs/agents/` | Agent documentation: area docs, guides, issues and plans. The area docs are indexed in `docs/agents/specs.md`. |
-| `docs/README.md`, `docs/guides/` | Consumer-facing documentation: the index and one folder per guide ([`guides/pidgey-api/`](../guides/pidgey-api/README.md), for third-party client authors). |
+| `docs/README.md`, `docs/guides/` | Consumer-facing documentation: the index and one folder per guide ([`guides/pidgey-api/`](../guides/pidgey-api/README.md), for third-party client authors; [`guides/pidgey-nodejs/`](../guides/pidgey-nodejs/README.md), for users of the `pidgey-client` library). |
 | `.github/` | PR template, commit message templates and Copilot instructions. |
 | `AGENTS.md` | Agent entry point (rules and documentation index). |
 | `CLAUDE.md` | Points Claude Code to `AGENTS.md`. |
