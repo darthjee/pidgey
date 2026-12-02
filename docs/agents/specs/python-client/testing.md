@@ -2,8 +2,8 @@
 
 Part of the [Python client spec](../python-client.md). How the Python client is tested and which
 CI jobs run its checks. Its development image and static checks are in
-[development.md](development.md); the Django backend's own tests are pending in
-[django.md](django.md#backend).
+[development.md](development.md); the Django backend's required test cases are in
+[django.md > Testing](django.md#testing).
 
 The model is the Node.js clients: real HTTP against an in-process server, 100 % coverage, a pack
 smoke test, integration specs against a real Pidgey, and the `clients_checks` and
@@ -46,11 +46,27 @@ The surface, errors and retry policy add these required cases, beyond those of p
 - the generated types up to date, and the contract test
   ([library.md](library.md#openapi-document)).
 
+The Django backend adds its own required cases ([django.md > Testing](django.md#testing), #277):
+
+- **with Django** (a development dependency, `settings.configure()`, the real `send_mail`,
+  `EmailMessage.send()` and `get_connection()` against the same real local server): every row of
+  the mapping table, the fan-out order and deduplication, each refusal (the batch checked before
+  any request), the return count, `fail_silently` both ways (the failed request logged without an
+  address), `ImproperlyConfigured` also with `fail_silently=True`, and each setting and its
+  keyword override;
+- **without Django:** in the build smoke check, the wheel installed without the extra,
+  `"django" not in sys.modules` after importing `pidgey_client`, and the `ImportError` install
+  hint for `import pidgey_client.django`.
+
 **Pending decision** (#279): which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey?
 
 ## CI
 
 The matrix is the floor (3.11), the house version (3.12) and the newest stable minor, with
 integration and coverage on the house version ([packaging.md](packaging.md#python-versions)).
+
+**Django matrix** (constraint from #277, [django.md > Testing](django.md#testing)): the Django
+backend's tests run with Django 5.2 on the Python floor (3.11) and with the newest stable Django
+on the newest Python.
 
 **Pending decision** (#281): which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded?

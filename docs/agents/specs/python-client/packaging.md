@@ -122,8 +122,8 @@ These are handed to the owning markers, not decided here:
 - **Release tag:** the npm library is released by `pidgey-client-vX.Y.Z` tags, so the Python
   package must not reuse that pattern although its distribution name is the same
   ([Releases](#releases), #282).
-- **Django backend module path:** under `pidgey_client` (e.g. `pidgey_client.django`)
-  ([django.md](django.md#backend), #277).
+- **Django backend module path** (decided by #277): `pidgey_client.django`, class
+  `EmailBackend` ([django.md](django.md#packaging-and-versions)).
 - **Checks:** `clients/scripts/checks.sh` loops over the Node packages; how `python` joins the
   checks is decided in [development.md](development.md#development-environment) (#278) and
   [testing.md](testing.md#ci) (#281).
@@ -244,9 +244,10 @@ refuse new majors the client may already support.
 ### Extras
 
 **Decision:** exactly **one** extra, for Django support. Installing it pulls in Django; a plain
-install pulls in nothing. Its name, the backend module path and the Django floor are #277's
-([django.md](django.md#backend)), following the [range rule](#version-ranges); the floor must
-include Django 5.2 LTS.
+install pulls in nothing. Decided by #277: the extra is named `django`
+(`pip install "pidgey-client[django]"`) and declares `django>=5.2`, a floor only with no cap,
+following the [range rule](#version-ranges); the backend is `pidgey_client.django.EmailBackend`
+([django.md](django.md#packaging-and-versions)).
 
 **Rejected:**
 
@@ -330,8 +331,8 @@ These are handed to the owning markers, not decided here:
   built on the phases above ([errors-and-retry.md](errors-and-retry.md#failure-classification))
   and the retry policy
   ([errors-and-retry.md](errors-and-retry.md#retry-policy-and-idempotency-key)).
-- **Django extra** (#277): its name, the backend module path and the supported Django range,
-  with a floor that includes 5.2 LTS and no cap ([django.md](django.md#backend)).
+- **Django extra** (decided by #277, [Extras](#extras)): `django`, declaring `django>=5.2`
+  with no cap; module `pidgey_client.django` ([django.md](django.md#packaging-and-versions)).
 - **Development image** (#278): it must provide a pinned Poetry 2. The current
   `darthjee/python:0.2.0` ships `pipenv`, not Poetry, so #278 installs Poetry on top of it or
   picks another image ([development.md](development.md#development-environment)).
@@ -346,7 +347,10 @@ These are handed to the owning markers, not decided here:
   - the per-attempt deadline holds against a server that drips its response.
 - **Build smoke check** (#279): it installs the built wheel and sdist into a clean environment
   with no other package and imports `pidgey_client`, which also proves the zero-dependency rule;
-  the expected-file-list check, the counterpart of the Node pack check, covers what ships.
+  the expected-file-list check, the counterpart of the Node pack check, covers what ships. It
+  also runs the Django backend's "without Django" checks: the wheel installed without the extra,
+  `django` not imported, and the `ImportError` install hint for `pidgey_client.django`
+  ([django.md](django.md#testing)).
 - **Locked development tools** (#280): which linter, formatter and type checker join the
   dependency group ([development.md](development.md#lint-and-types)).
 - **Releases** (#282, [Releases](#releases)): adding a runtime dependency to the core, raising an
