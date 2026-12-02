@@ -18,15 +18,16 @@ point for consumers of Pidgey.
    [Documentation](#documentation) or the `specs.md` hub, then read its hub and the
    detail files that apply.
 2. **Docs describe the system as built.** When a change alters behaviour or a decision,
-   update the affected docs in `docs/agents/` in the same change set as the code, and, when
-   it alters the public `/v1` surface or the token-acquisition path, the affected files of
-   `docs/guides/pidgey-api/` too.
+   update the affected docs in `docs/agents/` in the same change set as the code, and the
+   affected files of `docs/guides/` too: the API guide when it alters the public `/v1` surface
+   or the token-acquisition path, a client guide when it alters that client's options or
+   behaviour.
 3. **Respect pending decisions.** Items marked "Pending decision" must not be
    implemented by guessing; raise them or record the decision in the doc first.
 
 ## Documentation
 
-Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-facing guide lives under [`docs/guides/`](docs/guides/):
+Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-facing guides live under [`docs/guides/`](docs/guides/):
 
 | File | Contents |
 |------|----------|
@@ -48,6 +49,7 @@ Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-f
 | [Plans](docs/agents/plans/) | Implementation plans for ongoing or upcoming features. |
 | [Issues](docs/agents/issues/) | Detailed issue files. |
 | [Pidgey API guide](docs/guides/pidgey-api/README.md) | Consumer-facing guide for third-party client authors: tokens, sending, idempotency, errors, retries, limits. |
+| [Pidgey Node.js client guide](docs/guides/pidgey-nodejs/README.md) | Consumer-facing guide for users of the `pidgey-client` library: installation, authentication, sending, idempotency, errors, retries, compatibility. |
 
 ### Issues (`docs/agents/issues/`)
 

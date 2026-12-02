@@ -33,7 +33,7 @@ For local development only, a Pidgey on your own machine may be addressed as `ht
 | [`pidgey-client`](https://www.npmjs.com/package/pidgey-client) | Sending from Node.js code (library). |
 | [`pidgey-cli`](https://www.npmjs.com/package/pidgey-cli) | Sending from a shell or a script (command line). |
 
-This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The options of the packages are documented on their npm pages.
+This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The library has its own [usage guide](../pidgey-nodejs/README.md).
 
 | Scenario | Option |
 | --- | --- |
