@@ -55,6 +55,7 @@ While the library is on `0.x`, a range such as `^0.1.0` stays within the `0.1` l
 | --- | --- |
 | Sending | Any Pidgey that serves `POST /v1/messages`. |
 | Retries that cannot duplicate a message | A Pidgey that honours `Idempotency-Key`. The library always sends the header; an older Pidgey ignores it, so sending still works but a retried attempt may deliver twice. |
+| An old Pidgey with the default options | Only failures that delivered nothing are retried by default, see [Retries](./errors.md#retries). |
 
 The library never calls `GET /v1/openapi.json` at runtime, so a Pidgey without that route works.
 

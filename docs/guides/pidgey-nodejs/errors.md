@@ -220,9 +220,11 @@ When a call made several attempts, `possiblySent` is `true` if **any** of them m
 | Ambiguous | A temporary failure that may have delivered the message: a timeout or a lost connection after the request left, or an SMTP timeout. | Only with `retryAmbiguous: true`, up to `maxRetries` times. |
 | Everything else | A refusal that will not fix itself, an answer that cannot be trusted, a configuration mistake or your abort. | Never, whatever the options. |
 
+Not every failure with `possiblySent: true` is in the ambiguous category: some, such as an SMTP protocol error, an unreadable success answer or an abort, are never retried.
+
 The code-by-code statement of this policy is in [building a client](../pidgey-api/building-a-client.md#decide-by-error-code): that table is the normative one, and the library ships it.
 
-With `retryAmbiguous: true` you accept the risk of a duplicate email. It is off by default, so the default client never causes one on its own retries against a Pidgey that honours `Idempotency-Key`. Turn it on only when an occasional duplicate is better than a lost message.
+With `retryAmbiguous: true` you accept the risk of a duplicate email. It is off by default, so the default client never causes a duplicate. Turn it on only when an occasional duplicate is better than a lost message.
 
 | Option | Effect on retries |
 | --- | --- |
