@@ -177,7 +177,7 @@ Never follow a 3xx on `POST /v1/messages`: following it would replay the request
 | Rule | Detail |
 | --- | --- |
 | Source | A secret store or an environment variable (`$PIDGEY_TOKEN`). Prefer a file or the environment over command-line arguments, which other local users can read. |
-| Transport | HTTPS. Refuse an `http://` base URL unless the host is `localhost` or a loopback address, or the user opted in explicitly. |
+| Transport | HTTPS. Refuse a plain-HTTP base URL unless the host is `localhost` or a loopback address, or the user opted in explicitly. |
 | Placement | Only in the `Authorization` header, never in a URL. |
 | Logging | Never log it. Redact it from any response or request dump you keep. |
 

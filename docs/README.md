@@ -1,7 +1,7 @@
 # Pidgey Documentation
 
 This is the index of the consumer-facing guides of Pidgey, for anyone using a Pidgey through its API.
-Documentation for working on the Pidgey codebase itself lives in `docs/agents/` and is not listed here.
+Documentation for working on the Pidgey codebase itself is kept apart and is not listed here.
 
 ## Guides
 

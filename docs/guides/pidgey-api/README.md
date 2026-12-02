@@ -21,7 +21,7 @@ It covers getting a token, sending a message, retrying safely and reading every 
 | --- | --- |
 | A reachable Pidgey | Served over HTTPS. This guide uses `https://pidgey.example.com`; replace it with your own host. |
 | An account | In an organization with at least one approved user. You can register or log in through the admin UI of your Pidgey; a new account may have to wait for an administrator's approval. |
-| An active SMTP connection | Configured and activated for your organization in the admin UI. It decides the `From:` address of every message. |
+| An active SMTP connection | Configured and activated for your organization in the admin UI (**Organization**, then **SMTP connections**). It decides the `From:` address of every message. |
 | `curl` | For the examples. Any HTTP client works. |
 
 For local development only, a Pidgey on your own machine may be addressed as `http://localhost:8080` or `http://127.0.0.1:8080`. Everywhere else, HTTPS is required: the password, the session cookie and the token travel in the request.
