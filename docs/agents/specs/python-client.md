@@ -93,20 +93,28 @@ decision will land; each enhancement sub-issue finds and replaces its own marker
 that touches several topics has **one** owning marker, in the owning issue's file; the other
 files link to it instead of repeating it.
 
-| Issue | Topic | File |
+| Issue | Question | File |
 | --- | --- | --- |
-| #273 | Package name and location (in-repo `clients/python/` or its own repository; PyPI and import names; name reservation). | [packaging.md](python-client/packaging.md) |
-| #274 | Python version support (floor, upper bound, tested versions, raising policy). | [packaging.md](python-client/packaging.md) |
-| #275 | Dependencies (HTTP layer, extras, build backend, dependency and lock tool). | [packaging.md](python-client/packaging.md) |
-| #276 | Parity with the Node client (public surface, errors, retries, idempotency, cleartext, redirects, OpenAPI use). | [library.md](python-client/library.md), [errors-and-retry.md](python-client/errors-and-retry.md) |
-| #277 | Django adapter (packaging, settings, message mapping, `fail_silently`, Django versions). | [django.md](python-client/django.md) |
-| #278 | Development docker image (image, compose service, `Makefile` targets). | [development.md](python-client/development.md) |
-| #279 | Tests (framework, real server or mocks, coverage, build smoke check, integration). | [testing.md](python-client/testing.md) |
-| #280 | Lint (linter, formatter, type checker, `py.typed`). | [development.md](python-client/development.md) |
-| #281 | CI (jobs, version matrix, coverage upload). | [testing.md](python-client/testing.md) |
-| #282 | Release flow (publish mechanism, trigger, TestPyPI, scripts, versioning, changelog). | [packaging.md](python-client/packaging.md) |
-| #283 | Performance and security (token handling, connection reuse, body caps, thread-safety). | [library.md](python-client/library.md), [django.md](python-client/django.md) |
-| #284 | Specialist agent. | [Ownership](#ownership) |
+| #273 | Does the package live in this repository (`clients/python/`) or in its own repository, what are its PyPI distribution name and import name, and is the PyPI name reserved before the first release? | [packaging.md > Location and names](python-client/packaging.md#location-and-names) |
+| #274 | What is the `requires-python` floor, is there an upper bound, which Python versions are tested, and when is the floor raised? | [packaging.md > Python versions](python-client/packaging.md#python-versions) |
+| #275 | Which HTTP layer does the library use (standard library or a dependency), which extras does it declare, which build backend builds it, and which tool manages and locks its development dependencies? | [packaging.md > Dependencies](python-client/packaging.md#dependencies) |
+| #276 | Which exception class or classes does the client raise, with which attributes, and which client-local codes cover configuration, network and invalid-response failures? | [errors-and-retry.md > Error class and codes](python-client/errors-and-retry.md#error-class-and-codes) |
+| #276 | How does the client classify failures as ambiguous or not (a `possiblySent` flag or an equivalent), and which transport failures prove that nothing was sent? | [errors-and-retry.md > Failure classification](python-client/errors-and-retry.md#failure-classification) |
+| #276 | Does the client retry by default, which codes does it retry, with what backoff, is an ambiguous failure retried only on opt-in, and is one `Idempotency-Key` sent per `send` across its attempts? | [errors-and-retry.md > Retry policy and Idempotency-Key](python-client/errors-and-retry.md#retry-policy-and-idempotency-key) |
+| #276 | What are the constructor options (names, defaults, validation) and the `send` signature and result, and does the client validate the message locally or leave validation to the API? | [library.md > Surface](python-client/library.md#surface) |
+| #276 | Which request headers does the client send (an `Idempotency-Key` on every call, a caller key option, a `User-Agent`)? | [library.md > Request headers](python-client/library.md#request-headers) |
+| #276 | What are the timeouts (connect, read, per attempt, whole call) and their defaults, and how is a redirect handled? | [library.md > Timeouts and redirects](python-client/library.md#timeouts-and-redirects) |
+| #276 | Does the client refuse cleartext `http:` on a non-loopback host without an explicit opt-in, and which hosts count as loopback? | [library.md > Cleartext rule](python-client/library.md#cleartext-rule) |
+| #276 | How does the client use the OpenAPI document for its types (generated, hand-written, or none), and does it ever read it at runtime? | [library.md > OpenAPI document](python-client/library.md#openapi-document) |
+| #277 | What are the extra's name and the backend's module path, which settings does it read and with which defaults, how does it map Django messages the v1 API cannot carry (several recipients, `cc`/`bcc`, a custom `from_email`, `reply_to`, extra headers, attachments), what do `send_messages`, `fail_silently` and a partial failure return or raise, which Django versions are supported, and how is it tested? | [django.md > Backend](python-client/django.md#backend) |
+| #278 | Which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add? | [development.md > Development environment](python-client/development.md#development-environment) |
+| #279 | Which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey? | [testing.md > Tests](python-client/testing.md#tests) |
+| #280 | Which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker? | [development.md > Lint and types](python-client/development.md#lint-and-types) |
+| #281 | Which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded? | [testing.md > CI](python-client/testing.md#ci) |
+| #282 | How is the package published (Trusted Publishing from CircleCI or GitHub Actions, or a scoped token), what triggers a release, which release scripts exist and how are they tested, what are the versioning and breaking-change rules and the changelog, and how is the first release made? | [packaging.md > Releases](python-client/packaging.md#releases) |
+| #283 | Where does the backend read the token from (setting name, environment), how is it kept out of Django's debug and error reports, and does the backend reuse one client across `send_messages` calls? | [django.md > Security and performance](python-client/django.md#security-and-performance) |
+| #283 | How does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads? | [library.md > Performance and security](python-client/library.md#performance-and-security) |
+| #284 | Which agent owns the Python client, and with what scope? | [Ownership](#ownership) |
 
 ## Conventions
 
