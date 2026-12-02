@@ -1,6 +1,6 @@
 # Pidgey Documentation
 
-This is the index of the consumer-facing guides of Pidgey, for anyone using a Pidgey through its API.
+This is the index of the consumer-facing guides of Pidgey, for anyone using a Pidgey through its API or through the official Node.js library.
 Documentation for working on the Pidgey codebase itself is kept apart and is not listed here.
 
 ## Guides
@@ -14,3 +14,9 @@ Documentation for working on the Pidgey codebase itself is kept apart and is not
 | [Errors](./guides/pidgey-api/errors.md) | The error envelope, every status and code, and what to do about each. |
 | [Building a client](./guides/pidgey-api/building-a-client.md) | The recommended retry policy, keys, timeouts and secret handling. |
 | [Limits and compatibility](./guides/pidgey-api/limits-and-compatibility.md) | Limits to design around, rate limits, CORS and what may change in `/v1`. |
+| [Using The Pidgey Node.js Client](./guides/pidgey-nodejs/README.md) | Hub of the Node.js library guide: installation, a first send, the exports and TypeScript. |
+| [Node.js client: Authentication](./guides/pidgey-nodejs/authentication.md) | The token option, how it is protected and the cleartext transport rule. |
+| [Node.js client: Sending a message](./guides/pidgey-nodejs/sending.md) | The `send` call, every option, the result, timeouts, aborts and connections. |
+| [Node.js client: Idempotency](./guides/pidgey-nodejs/idempotency.md) | The key the library sends, the `idempotencyKey` option and replayed answers. |
+| [Node.js client: Errors](./guides/pidgey-nodejs/errors.md) | The `PidgeyError` fields, the client-local codes, `possiblySent` and retries. |
+| [Node.js client: Limits and compatibility](./guides/pidgey-nodejs/limits-and-compatibility.md) | Versioning, supported servers and Node.js releases, and forward compatibility. |
