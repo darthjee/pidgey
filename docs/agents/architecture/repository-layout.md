@@ -12,6 +12,7 @@ Define the top-level folders of the repository and their responsibilities.
 | `dev/` | Development helpers (sample configuration, seed data, local scripts not used in production). |
 | `scripts/` | Host-side / CI-only operational scripts (DB scripts live in `source/bin/`, since only `source/` ships in a release). Holds `check_openapi_breaking.sh`, the `/v1` OpenAPI breaking-change check run by `backend_checks` and `make openapi-diff`. |
 | `docs/agents/` | Agent documentation, starting at `AGENTS.md`. |
+| `docs/README.md`, `docs/guides/` | Consumer-facing guides for users of the `/v1` API, kept apart from the agent documentation. |
 | `docker-compose.yml`, `Makefile` | Local orchestration. See [docker](../docker.md). |
 | `.circleci/` | CI configuration (owned by infra), including `.circleci/backend-exclude.txt`, the list of paths the backend upload leaves out of a release (see [deployment/pipeline.md](../deployment/pipeline.md#exclude-list)). See [deployment](../deployment.md). |
 | `.codacy.yml` | Codacy static-analysis exclusions (`exclude_paths`). See [pipeline](../deployment/pipeline.md#codacy). |
