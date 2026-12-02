@@ -26,7 +26,9 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 Features not built yet. Each spec is temporary: it is removed, with its row, once the as-built
 docs of its area cover it.
 
-No spec in progress.
+| Spec | Purpose |
+| --- | --- |
+| [python-client](specs/python-client.md) | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Not built yet; open decisions are owned by #273–#284. |
 
 ## Conventions
 

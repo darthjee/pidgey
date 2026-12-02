@@ -1,0 +1,24 @@
+# Python Client: Development (spec)
+
+Part of the [Python client spec](../python-client.md). The development environment and the
+static checks of the Python client. Its tests and CI jobs are in [testing.md](testing.md).
+
+The model is the Node.js clients: the `clients` compose service, `make clients-checks` (run by
+`make tests`) and the single entry point `clients/scripts/checks.sh`, with lint and type checks
+([clients.md](../../clients.md#checks), [clients.md](../../clients.md#stack)).
+
+## Decided
+
+- The checks of the Python client run through `make tests`, so a green `make tests` stays the
+  single local gate ([testing.md](testing.md#decided)).
+
+## Development environment
+
+The Python version of the image follows the version support owned by
+[packaging.md](packaging.md#python-versions) (#274); it is not decided here.
+
+**Pending decision** (#278): which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add?
+
+## Lint and types
+
+**Pending decision** (#280): which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker?
