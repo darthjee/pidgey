@@ -14,11 +14,14 @@ The model is the Node.js clients: the `clients` compose service, `make clients-c
 
 ## Development environment
 
-The Python version of the image follows the version support owned by
-[packaging.md](packaging.md#python-versions) (#274); it is not decided here.
+The image runs the house Python version, 3.12, and the floor is 3.11
+([packaging.md](packaging.md#python-versions)).
 
 **Pending decision** (#278): which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add?
 
 ## Lint and types
+
+The linter and type checker target the floor, Python 3.11
+([packaging.md](packaging.md#python-versions)).
 
 **Pending decision** (#280): which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker?

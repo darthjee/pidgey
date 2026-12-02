@@ -95,7 +95,6 @@ files link to it instead of repeating it.
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #274 | What is the `requires-python` floor, is there an upper bound, which Python versions are tested, and when is the floor raised? | [packaging.md > Python versions](python-client/packaging.md#python-versions) |
 | #275 | Which HTTP layer does the library use (standard library or a dependency), which extras does it declare, which build backend builds it, and which tool manages and locks its development dependencies? | [packaging.md > Dependencies](python-client/packaging.md#dependencies) |
 | #276 | Which exception class or classes does the client raise, with which attributes, and which client-local codes cover configuration, network and invalid-response failures? | [errors-and-retry.md > Error class and codes](python-client/errors-and-retry.md#error-class-and-codes) |
 | #276 | How does the client classify failures as ambiguous or not (a `possiblySent` flag or an equivalent), and which transport failures prove that nothing was sent? | [errors-and-retry.md > Failure classification](python-client/errors-and-retry.md#failure-classification) |
