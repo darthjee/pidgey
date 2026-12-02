@@ -48,8 +48,8 @@ Out of scope (non-goals of the epic):
 - **A Python command-line client.** `pidgey-cli` (npm, [clients/cli.md](../clients/cli.md))
   already covers the command line.
 - **An async API.** The first version is synchronous: Django's `send_mail` and gunicorn sync
-  workers are synchronous. The choice of HTTP layer must only avoid blocking an async API later
-  ([packaging.md](python-client/packaging.md)).
+  workers are synchronous. The chosen HTTP layer, the standard library's `http.client`, does not
+  block adding an async API later ([packaging.md](python-client/packaging.md#http-layer)).
 - **Admin API.** No organization, user, API-token or SMTP-connection management: those routes
   are cookie-session only, as for the Node client.
 - **Future message fields.** Several recipients, `cc`/`bcc`, `reply_to`, custom headers, `from`
@@ -72,7 +72,7 @@ Out of scope (non-goals of the epic):
 | [library.md](python-client/library.md) | The client: construction options, `send`, the v1 field whitelist, request headers, the success result, timeouts, redirects, the cleartext rule, the use of the OpenAPI document. |
 | [errors-and-retry.md](python-client/errors-and-retry.md) | The error class(es) and codes, the failure classification, the retry policy and `Idempotency-Key`. |
 | [django.md](python-client/django.md) | The optional Django email backend: packaging as an extra, settings, message mapping, `fail_silently`, supported Django versions. |
-| [packaging.md](python-client/packaging.md) | Location, distribution and import names, name reservation, Python version support, runtime dependencies and extras, build backend, versioning, the PyPI and TestPyPI release. |
+| [packaging.md](python-client/packaging.md) | Location, distribution and import names, name reservation, Python version support, runtime dependencies and extras, build backend, development tooling lock, versioning, the PyPI and TestPyPI release. |
 | [development.md](python-client/development.md) | Docker image, docker-compose service, `Makefile` targets, linter, formatter, type checking, `py.typed`. |
 | [testing.md](python-client/testing.md) | Test approach, coverage, build smoke check, integration tests, CI jobs. |
 
@@ -95,7 +95,6 @@ files link to it instead of repeating it.
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #275 | Which HTTP layer does the library use (standard library or a dependency), which extras does it declare, which build backend builds it, and which tool manages and locks its development dependencies? | [packaging.md > Dependencies](python-client/packaging.md#dependencies) |
 | #276 | Which exception class or classes does the client raise, with which attributes, and which client-local codes cover configuration, network and invalid-response failures? | [errors-and-retry.md > Error class and codes](python-client/errors-and-retry.md#error-class-and-codes) |
 | #276 | How does the client classify failures as ambiguous or not (a `possiblySent` flag or an equivalent), and which transport failures prove that nothing was sent? | [errors-and-retry.md > Failure classification](python-client/errors-and-retry.md#failure-classification) |
 | #276 | Does the client retry by default, which codes does it retry, with what backoff, is an ambiguous failure retried only on opt-in, and is one `Idempotency-Key` sent per `send` across its attempts? | [errors-and-retry.md > Retry policy and Idempotency-Key](python-client/errors-and-retry.md#retry-policy-and-idempotency-key) |
