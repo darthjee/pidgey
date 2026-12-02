@@ -53,6 +53,10 @@ timeout or reset after the request was written, `SMTP_TIMEOUT`, any `SMTP_*` on 
 `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, a broken 2xx body), and `false` when the cause
 proves nothing was sent.
 
+With the chosen HTTP layer, `http.client`, connecting and writing or reading the request are
+separate phases, which gives the boundary between not sent and possibly sent
+([packaging.md](packaging.md#http-layer)).
+
 **Pending decision** (#276): how does the client classify failures as ambiguous or not (a `possiblySent` flag or an equivalent), and which transport failures prove that nothing was sent?
 
 ## Retry policy and Idempotency-Key
