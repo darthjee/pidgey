@@ -26,8 +26,8 @@ The model is the Node.js clients, described as built in [clients.md](../../clien
 - **Development dependencies managed by Poetry 2**, with a committed `poetry.lock`
   ([Development dependencies and lock](#development-dependencies-and-lock)).
 - **Independent of the backend.** The client consumes the existing API; it needs no backend
-  change, and it never calls `GET /v1/openapi.json` at runtime unless
-  [library.md](library.md#openapi-document) decides otherwise.
+  change, and it never calls `GET /v1/openapi.json` at runtime
+  ([library.md](library.md#openapi-document)).
 
 ## Location and names
 
@@ -205,9 +205,9 @@ Checked against the behaviour the client needs:
 
 | Need | How `http.client` covers it |
 | --- | --- |
-| No redirect following | `http.client` never follows redirects: a 3xx is an ordinary response, which #276 turns into an error. The `POST` is never replayed and the token goes to no other host. |
-| Timeouts | `timeout` on the connection bounds the connect and every socket operation. A per-attempt deadline is enforced by resetting the socket timeout to the time remaining before each phase (send, response headers, body read; the body is small and capped by #283). Values and defaults are #276's. |
-| Sent vs. not sent | The phases are separate calls: `connect()` (DNS, TCP, TLS handshake), `request()` (writes the request), `getresponse()` / `read()`. A failure in `connect()` (`socket.gaierror`, `ConnectionRefusedError`, a connect timeout, `ssl.SSLCertVerificationError`, other `ssl.SSLError` during the handshake) proves nothing was sent. A failure from `request()` on is ambiguous. This is more precise than the Node client's cause-code heuristic; the full rule is #276's. |
+| No redirect following | `http.client` never follows redirects: a 3xx is an ordinary response, which the client turns into an error ([library.md](library.md#timeouts-and-redirects)). The `POST` is never replayed and the token goes to no other host. |
+| Timeouts | `timeout` on the connection bounds the connect and every socket operation. A per-attempt deadline is enforced by resetting the socket timeout to the time remaining before each phase (send, response headers, body read; the body is small and capped by #283). Values and defaults are in [library.md](library.md#timeouts-and-redirects). |
+| Sent vs. not sent | The phases are separate calls: `connect()` (DNS, TCP, TLS handshake), `request()` (writes the request), `getresponse()` / `read()`. A failure in `connect()` (`socket.gaierror`, `ConnectionRefusedError`, a connect timeout, `ssl.SSLCertVerificationError`, other `ssl.SSLError` during the handshake) proves nothing was sent. A failure from `request()` on is ambiguous. This is more precise than the Node client's cause-code heuristic; the full rule is in [errors-and-retry.md](errors-and-retry.md#failure-classification). |
 | TLS | `ssl.create_default_context()`: certificate and hostname verification on, the system trust store. |
 | Connection reuse | Keep-alive on a kept `HTTPSConnection`; one is not thread-safe, so how it is shared (per thread, or a lock) is #283's. |
 | Async later | Not blocked: the transport is one internal module behind the request building and response classification, so an async transport (e.g. `httpx.AsyncClient` behind a future extra) can be added without changing the sync API. |
@@ -305,25 +305,31 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
   README.
 - **Trust store:** the system CA store is used (no `certifi`). On the slim Debian images it comes
   from `ca-certificates`; on a python.org macOS build the consumer must have run its
-  "Install Certificates" step. Whether the client accepts a caller `ssl.SSLContext` is #276's
-  surface ([library.md](library.md#surface)).
+  "Install Certificates" step. The client accepts no caller `ssl.SSLContext` in the first version;
+  a private CA is covered by `SSL_CERT_FILE` / `SSL_CERT_DIR` ([library.md](library.md#surface)).
 - **Stale keep-alive connection:** a reused connection closed by the server fails on `request()`
-  or `getresponse()`, which the phase rule classifies as ambiguous. How the client avoids turning
-  an idle close into an ambiguous error (e.g. reconnecting only when no byte of the request was
-  written, or not reusing an idle connection) is handed to #276 and #283.
+  or `getresponse()`, which the phase rule classifies as ambiguous. To avoid turning an idle close
+  into an ambiguous error, the client probes the socket's readability before reusing it and
+  reconnects if it is readable; the remaining race stays ambiguous
+  ([library.md](library.md#timeouts-and-redirects)). How a connection is kept is #283's
+  ([library.md](library.md#performance-and-security)).
 - **IPv6 / several addresses:** `socket.create_connection` tries each resolved address in turn;
-  the connect timeout applies per address. #276 states this when it sets the defaults.
+  the connect timeout applies per address. Accepted and stated in the README: a black-holed first
+  address can use up the whole attempt ([library.md](library.md#timeouts-and-redirects)).
 
 ### Constraints handed on
 
 These are handed to the owning markers, not decided here:
 
-- **Timeouts, redirects, failures and retries** (#276): the timeout values and defaults
-  ([library.md](library.md#timeouts-and-redirects)), a 3xx as an error, the error classes, the
-  `possiblySent` rule built on the phases above and the retry policy
-  ([errors-and-retry.md](errors-and-retry.md#failure-classification)); whether verification can
-  be turned off (it is never off by default) or a caller `ssl.SSLContext` is accepted; the stale
-  keep-alive and several-addresses [edge cases](#edge-cases).
+- **Timeouts, redirects, failures and retries** (decided by #276): the timeout values and
+  defaults, a 3xx as an error and the stale keep-alive and several-addresses
+  [edge cases](#edge-cases) ([library.md](library.md#timeouts-and-redirects)); verification is
+  always on, with no way to turn it off and no caller `ssl.SSLContext`
+  ([library.md](library.md#surface)); the error class
+  ([errors-and-retry.md](errors-and-retry.md#error-class-and-codes)), the `possibly_sent` rule
+  built on the phases above ([errors-and-retry.md](errors-and-retry.md#failure-classification))
+  and the retry policy
+  ([errors-and-retry.md](errors-and-retry.md#retry-policy-and-idempotency-key)).
 - **Django extra** (#277): its name, the backend module path and the supported Django range,
   with a floor that includes 5.2 LTS and no cap ([django.md](django.md#backend)).
 - **Development image** (#278): it must provide a pinned Poetry 2. The current

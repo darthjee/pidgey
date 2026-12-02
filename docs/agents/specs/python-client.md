@@ -69,8 +69,8 @@ Out of scope (non-goals of the epic):
 
 | File | Content |
 | --- | --- |
-| [library.md](python-client/library.md) | The client: construction options, `send`, the v1 field whitelist, request headers, the success result, timeouts, redirects, the cleartext rule, the use of the OpenAPI document. |
-| [errors-and-retry.md](python-client/errors-and-retry.md) | The error class(es) and codes, the failure classification, the retry policy and `Idempotency-Key`. |
+| [library.md](python-client/library.md) | The client: construction options, `send`, the v1 field whitelist, request headers, the success result, timeouts (including `total_timeout`), redirects, the cleartext rule, TLS, the use of the OpenAPI document, the deviations from the Node client. |
+| [errors-and-retry.md](python-client/errors-and-retry.md) | The `PidgeyError` class and its codes, the failure classification, the retry policy and `Idempotency-Key`. |
 | [django.md](python-client/django.md) | The optional Django email backend: packaging as an extra, settings, message mapping, `fail_silently`, supported Django versions. |
 | [packaging.md](python-client/packaging.md) | Location, distribution and import names, name reservation, Python version support, runtime dependencies and extras, build backend, development tooling lock, versioning, the PyPI and TestPyPI release. |
 | [development.md](python-client/development.md) | Docker image, docker-compose service, `Makefile` targets, linter, formatter, type checking, `py.typed`. |
@@ -93,16 +93,17 @@ decision will land; each enhancement sub-issue finds and replaces its own marker
 that touches several topics has **one** owning marker, in the owning issue's file; the other
 files link to it instead of repeating it.
 
+Parity with the Node client is decided (#276;
+[deviations](python-client/library.md#deviations-from-the-node-client)). It hands these
+constraints to open sub-issues, each recorded next to the owning marker: connection sharing across
+`fork()`, the response body cap and `repr()` safety
+([#283](python-client/library.md#performance-and-security)); the required test cases
+([#279](python-client/testing.md#tests)); the type generator and `jsonschema` as development
+dependencies ([#280](python-client/development.md#lint-and-types)); `total_timeout` as a possible
+Django setting ([#277](python-client/django.md#backend)).
+
 | Issue | Question | File |
 | --- | --- | --- |
-| #276 | Which exception class or classes does the client raise, with which attributes, and which client-local codes cover configuration, network and invalid-response failures? | [errors-and-retry.md > Error class and codes](python-client/errors-and-retry.md#error-class-and-codes) |
-| #276 | How does the client classify failures as ambiguous or not (a `possiblySent` flag or an equivalent), and which transport failures prove that nothing was sent? | [errors-and-retry.md > Failure classification](python-client/errors-and-retry.md#failure-classification) |
-| #276 | Does the client retry by default, which codes does it retry, with what backoff, is an ambiguous failure retried only on opt-in, and is one `Idempotency-Key` sent per `send` across its attempts? | [errors-and-retry.md > Retry policy and Idempotency-Key](python-client/errors-and-retry.md#retry-policy-and-idempotency-key) |
-| #276 | What are the constructor options (names, defaults, validation) and the `send` signature and result, and does the client validate the message locally or leave validation to the API? | [library.md > Surface](python-client/library.md#surface) |
-| #276 | Which request headers does the client send (an `Idempotency-Key` on every call, a caller key option, a `User-Agent`)? | [library.md > Request headers](python-client/library.md#request-headers) |
-| #276 | What are the timeouts (connect, read, per attempt, whole call) and their defaults, and how is a redirect handled? | [library.md > Timeouts and redirects](python-client/library.md#timeouts-and-redirects) |
-| #276 | Does the client refuse cleartext `http:` on a non-loopback host without an explicit opt-in, and which hosts count as loopback? | [library.md > Cleartext rule](python-client/library.md#cleartext-rule) |
-| #276 | How does the client use the OpenAPI document for its types (generated, hand-written, or none), and does it ever read it at runtime? | [library.md > OpenAPI document](python-client/library.md#openapi-document) |
 | #277 | What are the extra's name and the backend's module path, which settings does it read and with which defaults, how does it map Django messages the v1 API cannot carry (several recipients, `cc`/`bcc`, a custom `from_email`, `reply_to`, extra headers, attachments), what do `send_messages`, `fail_silently` and a partial failure return or raise, which Django versions are supported, and how is it tested? | [django.md > Backend](python-client/django.md#backend) |
 | #278 | Which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add? | [development.md > Development environment](python-client/development.md#development-environment) |
 | #279 | Which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey? | [testing.md > Tests](python-client/testing.md#tests) |
