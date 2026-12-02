@@ -195,7 +195,7 @@ through per-phase socket timeouts ([packaging.md](packaging.md#http-layer)).
   - This deviates from Node, which has no such option and rejected a `deadlineMs` because it
     duplicated `AbortSignal.timeout()`. Why: sync Python has no `AbortSignal`, so the option is
     the only way to bound a call.
-  - The Django backend ([django.md](django.md#backend), #277) may expose it as a setting.
+  - The Django backend exposes it as `PIDGEY_TOTAL_TIMEOUT` ([django.md](django.md#backend)).
 - **Redirects:** `http.client` never follows one. Any 3xx is `INVALID_RESPONSE`, keeping
   `status_code`, with `possibly_sent=False` (parity), so the `POST` is never replayed and the
   token goes to no other host.
