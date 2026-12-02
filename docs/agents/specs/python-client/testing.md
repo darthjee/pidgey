@@ -1,0 +1,33 @@
+# Python Client: Testing and CI (spec)
+
+Part of the [Python client spec](../python-client.md). How the Python client is tested and which
+CI jobs run its checks. Its development image and static checks are in
+[development.md](development.md); the Django backend's own tests are pending in
+[django.md](django.md#backend).
+
+The model is the Node.js clients: real HTTP against an in-process server, 100 % coverage, a pack
+smoke test, integration specs against a real Pidgey, and the `clients_checks` and
+`clients_integration` CI jobs ([clients.md](../../clients.md#testing-approach),
+[clients.md](../../clients.md#integration)).
+
+## Decided
+
+- **No real external service.** The tests never call a real external service (no real SMTP
+  server, no public Pidgey, no package index).
+- **Through `make tests`.** The checks run through `make tests`, like `make clients-checks` for
+  the Node clients ([clients.md](../../clients.md#checks)).
+
+## Tests
+
+The Node clients' contract spec checks their fixtures against the committed OpenAPI document
+([clients/nodejs.md](../../clients/nodejs.md#contract-spec)); how the Python client uses the
+document is owned by [library.md](library.md#openapi-document).
+
+**Pending decision** (#279): which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey?
+
+## CI
+
+The Python versions of the matrix follow the version support owned by
+[packaging.md](packaging.md#python-versions) (#274).
+
+**Pending decision** (#281): which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded?

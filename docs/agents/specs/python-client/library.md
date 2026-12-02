@@ -85,7 +85,7 @@ the committed file `source/openapi/v1.json`
 client keeps working as the API grows. The Node client generates its types from the committed
 file, never fetches the document at runtime, and checks its fixtures against it in a contract
 spec ([clients/nodejs.md](../../clients/nodejs.md#types)). The contract test of the Python
-client is in [testing.md](testing.md#pending-decisions).
+client is in [testing.md](testing.md#tests).
 
 **Pending decision** (#276): how does the client use the OpenAPI document for its types (generated, hand-written, or none), and does it ever read it at runtime?
 
