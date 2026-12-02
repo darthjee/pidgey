@@ -17,6 +17,10 @@ The model is the Node.js clients: the `clients` compose service, `make clients-c
 The image runs the house Python version, 3.12, and the floor is 3.11
 ([packaging.md](packaging.md#python-versions)).
 
+The image must provide a pinned Poetry 2, which manages the development dependencies;
+`darthjee/python:0.2.0` ships `pipenv`, not Poetry
+([packaging.md](packaging.md#development-dependencies-and-lock)).
+
 **Pending decision** (#278): which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add?
 
 ## Lint and types

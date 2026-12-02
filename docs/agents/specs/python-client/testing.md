@@ -23,6 +23,10 @@ The Node clients' contract spec checks their fixtures against the committed Open
 ([clients/nodejs.md](../../clients/nodejs.md#contract-spec)); how the Python client uses the
 document is owned by [library.md](library.md#openapi-document).
 
+The choice of HTTP layer requires transport cases against a real local server, and a build smoke
+check that also proves the zero-dependency rule and checks which files ship
+([packaging.md](packaging.md#constraints-handed-on)).
+
 **Pending decision** (#279): which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey?
 
 ## CI

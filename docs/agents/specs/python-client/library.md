@@ -36,7 +36,8 @@ decision: a Python idiom may differ where #276 says so.
   ([api/endpoints/sending.md](../../api/endpoints/sending.md#size-limits)).
 - **Synchronous API.** The first version is synchronous: Django's `send_mail` and gunicorn sync
   workers are synchronous. An async API is a non-goal, but the HTTP layer chosen in
-  [packaging.md](packaging.md#dependencies) must not block adding one later.
+  [packaging.md](packaging.md#dependencies) must not block adding one later. That layer is the
+  standard library's `http.client` ([packaging.md](packaging.md#http-layer)).
 - **Usable without Django.** The library is a plain Python package: importing and using it needs
   no Django install and no Django settings. Django support is the optional extra of
   [django.md](django.md).
@@ -67,6 +68,9 @@ The Node client bounds each attempt with `timeoutMs` (default 30 s) and never fo
 redirect: any 3xx is an error, so the `POST` is not replayed as a `GET` and the token goes to no
 other host ([clients/nodejs.md](../../clients/nodejs.md#sendmessage--signal-idempotencykey-)).
 
+The chosen HTTP layer, `http.client`, never follows redirects and supports a per-attempt deadline
+through per-phase socket timeouts ([packaging.md](packaging.md#http-layer)).
+
 **Pending decision** (#276): what are the timeouts (connect, read, per attempt, whole call) and their defaults, and how is a redirect handled?
 
 ## Cleartext rule
@@ -96,5 +100,8 @@ redacts it from response bodies, reads at most 64 KiB of a response, reuses conn
 the default keep-alive, and keeps no per-call state, so concurrent sends on one client are
 independent ([clients/nodejs.md](../../clients/nodejs.md#modules),
 [`PidgeyError`](../../clients/nodejs.md#pidgeyerror)).
+
+With the chosen HTTP layer, an `HTTPSConnection` kept for reuse is not thread-safe
+([packaging.md](packaging.md#http-layer)).
 
 **Pending decision** (#283): how does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads?
