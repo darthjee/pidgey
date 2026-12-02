@@ -36,8 +36,9 @@ In scope (decided by #271):
   address), `subject`, `text`, `html`. The `From:` header is set by the server (the active SMTP
   connection's `fromAddress`).
 - An **optional Django email backend** (a `BaseEmailBackend` subclass) shipped with the library
-  as an optional extra, so a Django project switches to Pidgey with settings only. Its details
-  are pending ([django.md](python-client/django.md)).
+  as an optional extra, so a Django project switches to Pidgey with settings only: the
+  `[django]` extra, `pidgey_client.django.EmailBackend`, Django 5.2 and later
+  ([django.md](python-client/django.md#backend)).
 - **Publishing to PyPI**, with a TestPyPI dry run. The mechanism is pending
   ([packaging.md](python-client/packaging.md)).
 - The library's docs, its specialist agent, its checks in `make tests` and CI, and its release
@@ -55,8 +56,9 @@ Out of scope (non-goals of the epic):
 - **Future message fields.** Several recipients, `cc`/`bcc`, `reply_to`, custom headers, `from`
   override, attachments and templates (the pending items of
   [email/message-scope.md](../email/message-scope.md#pending-decisions-future-scope)). Supporting
-  a new API field is a client release. How the Django backend handles Django messages that carry
-  them is pending ([django.md](python-client/django.md)).
+  a new API field is a client release. The Django backend fans several recipients out into one
+  request per recipient, ignores `from_email`, and refuses `reply_to`, extra headers and
+  attachments ([django.md](python-client/django.md#message-mapping)).
 - **Backend changes.** The client consumes the existing API and the existing
   `GET /v1/openapi.json`; no endpoint, payload, response, error code or header changes.
 - **Changes in consumer projects.** Wiring the client into Majora (dependency, `EMAIL_BACKEND`,
@@ -71,7 +73,7 @@ Out of scope (non-goals of the epic):
 | --- | --- |
 | [library.md](python-client/library.md) | The client: construction options, `send`, the v1 field whitelist, request headers, the success result, timeouts (including `total_timeout`), redirects, the cleartext rule, TLS, the use of the OpenAPI document, the deviations from the Node client. |
 | [errors-and-retry.md](python-client/errors-and-retry.md) | The `PidgeyError` class and its codes, the failure classification, the retry policy and `Idempotency-Key`. |
-| [django.md](python-client/django.md) | The optional Django email backend: packaging as an extra, settings, message mapping, `fail_silently`, supported Django versions. |
+| [django.md](python-client/django.md) | The optional Django email backend: packaging as an extra, supported Django versions, settings, message mapping, `send_messages` and `fail_silently` semantics, required test cases, logging. |
 | [packaging.md](python-client/packaging.md) | Location, distribution and import names, name reservation, Python version support, runtime dependencies and extras, build backend, development tooling lock, versioning, the PyPI and TestPyPI release. |
 | [development.md](python-client/development.md) | Docker image, docker-compose service, `Makefile` targets, linter, formatter, type checking, `py.typed`. |
 | [testing.md](python-client/testing.md) | Test approach, coverage, build smoke check, integration tests, CI jobs. |
@@ -99,12 +101,11 @@ constraints to open sub-issues, each recorded next to the owning marker: connect
 `fork()`, the response body cap and `repr()` safety
 ([#283](python-client/library.md#performance-and-security)); the required test cases
 ([#279](python-client/testing.md#tests)); the type generator and `jsonschema` as development
-dependencies ([#280](python-client/development.md#lint-and-types)); `total_timeout` as a possible
-Django setting ([#277](python-client/django.md#backend)).
+dependencies ([#280](python-client/development.md#lint-and-types)). Its `total_timeout` is the
+Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md#settings)).
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #277 | What are the extra's name and the backend's module path, which settings does it read and with which defaults, how does it map Django messages the v1 API cannot carry (several recipients, `cc`/`bcc`, a custom `from_email`, `reply_to`, extra headers, attachments), what do `send_messages`, `fail_silently` and a partial failure return or raise, which Django versions are supported, and how is it tested? | [django.md > Backend](python-client/django.md#backend) |
 | #278 | Which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add? | [development.md > Development environment](python-client/development.md#development-environment) |
 | #279 | Which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey? | [testing.md > Tests](python-client/testing.md#tests) |
 | #280 | Which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker? | [development.md > Lint and types](python-client/development.md#lint-and-types) |
@@ -123,7 +124,7 @@ Django setting ([#277](python-client/django.md#backend)).
   detail files) and removed by #286, with their row in [specs.md](../specs.md).
 - **Conflicts.** On a conflict between #271 and the as-built docs, the as-built docs win for
   current behaviour. Known conflict, resolved here: #271's research notes sample `from`, several
-  `to`, `cc` and `bcc`; this spec keeps the v1 fields only, and how the Django backend maps the
-  rest is pending ([django.md](python-client/django.md)).
+  `to`, `cc` and `bcc`; this spec keeps the v1 fields only, and the Django backend maps the rest
+  as decided in [django.md > Message mapping](python-client/django.md#message-mapping).
 - **Examples** use placeholder tokens (`pdg_example…`) and `example.com` hosts only; no real
   token, host or Majora production value.
