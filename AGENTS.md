@@ -7,8 +7,10 @@ administrative UI to manage organizations, users, SMTP connections, and API toke
 
 ## Documentation entry point (mandatory)
 
-All project documentation lives under `docs/agents/`; see [Documentation](#documentation).
-The area docs are indexed in [`docs/agents/specs.md`](docs/agents/specs.md).
+The area docs under `docs/agents/` are the entry point for work on the codebase; see
+[Documentation](#documentation). They are indexed in [`docs/agents/specs.md`](docs/agents/specs.md).
+The guides under `docs/guides/`, indexed by [`docs/README.md`](docs/README.md), are the entry
+point for consumers of Pidgey.
 
 ## Rules for agents
 
@@ -16,13 +18,15 @@ The area docs are indexed in [`docs/agents/specs.md`](docs/agents/specs.md).
    [Documentation](#documentation) or the `specs.md` hub, then read its hub and the
    detail files that apply.
 2. **Docs describe the system as built.** When a change alters behaviour or a decision,
-   update the affected docs in `docs/agents/` in the same change set as the code.
+   update the affected docs in `docs/agents/` in the same change set as the code, and, when
+   it alters the public `/v1` surface or the token-acquisition path, the affected files of
+   `docs/guides/pidgey-api/` too.
 3. **Respect pending decisions.** Items marked "Pending decision" must not be
    implemented by guessing; raise them or record the decision in the doc first.
 
 ## Documentation
 
-All project documentation lives under [`docs/agents/`](docs/agents/):
+Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-facing guide lives under [`docs/guides/`](docs/guides/):
 
 | File | Contents |
 |------|----------|
@@ -43,6 +47,7 @@ All project documentation lives under [`docs/agents/`](docs/agents/):
 | [Contributing](docs/agents/contributing.md) | Commit guidelines, PR standards, code organization, and refactoring rules. |
 | [Plans](docs/agents/plans/) | Implementation plans for ongoing or upcoming features. |
 | [Issues](docs/agents/issues/) | Detailed issue files. |
+| [Pidgey API guide](docs/guides/pidgey-api/README.md) | Consumer-facing guide for third-party client authors: tokens, sending, idempotency, errors, retries, limits. |
 
 ### Issues (`docs/agents/issues/`)
 
