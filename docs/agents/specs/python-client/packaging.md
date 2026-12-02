@@ -195,4 +195,6 @@ The Node packages are released by tag from CircleCI with npm trusted publishing,
 credential, a pack check, a changelog gate and `0.x` semver rules
 ([clients.md](../../clients.md#releases)).
 
+A floor raise is a breaking change ([Python versions](#python-versions)).
+
 **Pending decision** (#282): how is the package published (Trusted Publishing from CircleCI or GitHub Actions, or a scoped token), what triggers a release, which release scripts exist and how are they tested, what are the versioning and breaking-change rules and the changelog, and how is the first release made?

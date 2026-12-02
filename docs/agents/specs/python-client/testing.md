@@ -27,7 +27,7 @@ document is owned by [library.md](library.md#openapi-document).
 
 ## CI
 
-The Python versions of the matrix follow the version support owned by
-[packaging.md](packaging.md#python-versions) (#274).
+The matrix is the floor (3.11), the house version (3.12) and the newest stable minor, with
+integration and coverage on the house version ([packaging.md](packaging.md#python-versions)).
 
 **Pending decision** (#281): which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded?

@@ -30,6 +30,9 @@ without changing its code. First consumer: Majora's Django backend, which sends 
 Django's contract for a backend: `send_messages(email_messages)` returns the number of messages
 sent, and with `fail_silently=True` it must not raise on a send failure.
 
+The supported Django range must include Django 5.2 LTS, the only line that runs on the 3.11 floor
+([packaging.md](packaging.md#python-versions)).
+
 **Pending decision** (#277): what are the extra's name and the backend's module path, which settings does it read and with which defaults, how does it map Django messages the v1 API cannot carry (several recipients, `cc`/`bcc`, a custom `from_email`, `reply_to`, extra headers, attachments), what do `send_messages`, `fail_silently` and a partial failure return or raise, which Django versions are supported, and how is it tested?
 
 ## Security and performance
