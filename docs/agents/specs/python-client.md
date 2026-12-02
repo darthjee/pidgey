@@ -95,7 +95,6 @@ files link to it instead of repeating it.
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #273 | Does the package live in this repository (`clients/python/`) or in its own repository, what are its PyPI distribution name and import name, and is the PyPI name reserved before the first release? | [packaging.md > Location and names](python-client/packaging.md#location-and-names) |
 | #274 | What is the `requires-python` floor, is there an upper bound, which Python versions are tested, and when is the floor raised? | [packaging.md > Python versions](python-client/packaging.md#python-versions) |
 | #275 | Which HTTP layer does the library use (standard library or a dependency), which extras does it declare, which build backend builds it, and which tool manages and locks its development dependencies? | [packaging.md > Dependencies](python-client/packaging.md#dependencies) |
 | #276 | Which exception class or classes does the client raise, with which attributes, and which client-local codes cover configuration, network and invalid-response failures? | [errors-and-retry.md > Error class and codes](python-client/errors-and-retry.md#error-class-and-codes) |
