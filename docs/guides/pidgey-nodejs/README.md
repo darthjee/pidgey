@@ -93,7 +93,7 @@ Expected output, once compiled and run:
 ## Limitations
 
 - Node.js 22.12 or later is required: it is the first 22.x release where `require(esm)` works without a flag.
-- The package is ESM only, and so are the examples. A CommonJS module loads it with `require('pidgey-client')`.
+- The package is ESM only, and so are the examples. A CommonJS module loads it with `require('pidgey-client')`, for which Node.js 22.12 prints an `ExperimentalWarning`.
 - It sends email through `/v1` and does nothing else; see [Limits and compatibility](./limits-and-compatibility.md).
 
 | Scenario | Option |

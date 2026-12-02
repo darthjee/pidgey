@@ -228,7 +228,7 @@ With `retryAmbiguous: true` you accept the risk of a duplicate email. It is off 
 
 | Option | Effect on retries |
 | --- | --- |
-| `maxRetries` | The most retries of one call; `0` turns retrying off. |
+| `maxRetries` | Limits how many times a call retries. |
 | `retryAmbiguous` | Adds the ambiguous category. |
 | `retryDelayMs` | The wait before the first retry. It doubles before each further one, and every wait is capped at 8000 ms, the first included: `min(retryDelayMs * 2^(n-1), 8000)` before retry `n`. |
 
@@ -250,7 +250,7 @@ Their defaults and accepted values are in [Options](./sending.md#options). Every
 ## Limitations
 
 - The library has no hook or log of its retries: you see the outcome of the call only.
-- A custom retry decision cannot be plugged in; you can turn retrying off with `maxRetries: 0` and decide yourself.
+- A custom retry decision cannot be plugged in; you can turn retrying off with [`maxRetries`](./sending.md#options) and decide yourself.
 - A serializer that lists every own property of an object, enumerable or not, includes `body`.
 
 [← Back to the index](./README.md)
