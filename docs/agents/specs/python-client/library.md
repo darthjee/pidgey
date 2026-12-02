@@ -287,6 +287,11 @@ independent ([clients/nodejs.md](../../clients/nodejs.md#modules),
 With the chosen HTTP layer, an `HTTPSConnection` kept for reuse is not thread-safe
 ([packaging.md](packaging.md#http-layer)).
 
+Constraints handed on by the decisions above: a client created before a `fork()` (gunicorn
+`--preload`) must not share a kept socket between processes; the response body cap is the one the
+[failure classification](errors-and-retry.md#failure-classification) refers to; `repr()` of a
+`PidgeyError` never shows `body` ([errors-and-retry.md](errors-and-retry.md#error-class-and-codes)).
+
 **Pending decision** (#283): how does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads?
 
 ## Deviations from the Node client

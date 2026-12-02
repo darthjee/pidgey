@@ -28,4 +28,9 @@ The image must provide a pinned Poetry 2, which manages the development dependen
 The linter and type checker target the floor, Python 3.11
 ([packaging.md](packaging.md#python-versions)).
 
+The [OpenAPI types and contract test](library.md#openapi-document) add two development
+dependencies, `datamodel-code-generator` (pinned to an exact version) and `jsonschema` (pinned),
+to the Poetry group. The generated module `_types_v1.py` is compared byte for byte by the
+up-to-date check, so whatever formats or lints it must keep it byte-stable.
+
 **Pending decision** (#280): which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker?

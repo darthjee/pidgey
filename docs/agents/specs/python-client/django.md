@@ -35,6 +35,10 @@ The supported Django range must include Django 5.2 LTS, the only line that runs 
 ([packaging.md](packaging.md#python-versions)). The extra is the distribution's only one and
 declares Django with a floor and no upper cap ([packaging.md](packaging.md#extras)).
 
+The client's options are in [library.md](library.md#surface). Among those the backend may expose
+as settings is `total_timeout`, which bounds a whole `send`, for example under a web worker's
+timeout ([library.md](library.md#timeouts-and-redirects)).
+
 **Pending decision** (#277): what are the extra's name and the backend's module path, which settings does it read and with which defaults, how does it map Django messages the v1 API cannot carry (several recipients, `cc`/`bcc`, a custom `from_email`, `reply_to`, extra headers, attachments), what do `send_messages`, `fail_silently` and a partial failure return or raise, which Django versions are supported, and how is it tested?
 
 ## Security and performance

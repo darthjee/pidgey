@@ -27,6 +27,25 @@ The choice of HTTP layer requires transport cases against a real local server, a
 check that also proves the zero-dependency rule and checks which files ship
 ([packaging.md](packaging.md#constraints-handed-on)).
 
+The surface, errors and retry policy add these required cases, beyond those of packaging.md:
+
+- each row of the [failure classification](errors-and-retry.md#failure-classification) table;
+- the [retry decision order](errors-and-retry.md#retry-policy-and-idempotency-key), including an
+  unknown `SMTP_*` on `502`, `503` and `504`;
+- `total_timeout` stopping before a backoff or an attempt that cannot fit, and cutting an
+  attempt's deadline;
+- the backoff cap, tested with a tiny `retry_delay` and a spy on the sleep, as Node;
+- the [cleartext](library.md#cleartext-rule) exempt and non-exempt host set;
+- the `base_url` userinfo and query refusals;
+- the option type checks (`True` refused as an `int`);
+- the stale-connection probe: the server closes an idle keep-alive connection, then the next
+  `send` succeeds on a fresh one;
+- a `PidgeyError` pickle round trip;
+- a non-ASCII body sent as UTF-8;
+- `__version__` equal to `pyproject.toml`;
+- the generated types up to date, and the contract test
+  ([library.md](library.md#openapi-document)).
+
 **Pending decision** (#279): which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey?
 
 ## CI
