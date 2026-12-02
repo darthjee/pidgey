@@ -17,6 +17,7 @@ The model is the Node.js clients, described as built in [clients.md](../../clien
 - **Dry run on TestPyPI** before the release on PyPI.
 - **One distribution** holds the library and the optional Django backend; Django support is an
   optional extra ([django.md](django.md#decided)).
+- **Python 3.11 or later**, no upper bound ([Python versions](#python-versions)).
 - **Independent of the backend.** The client consumes the existing API; it needs no backend
   change, and it never calls `GET /v1/openapi.json` at runtime unless
   [library.md](library.md#openapi-document) decides otherwise.
@@ -130,11 +131,55 @@ These are handed to the owning markers, not decided here:
 
 The Node clients declare a floor with no upper bound, test the floor and the current version in
 CI, and raise the floor when the runtime's major reaches end of life
-([clients.md](../../clients.md#nodejs-version)). This marker also owns the Python version of the
+([clients.md](../../clients.md#nodejs-version)). This section also owns the Python version of the
 development image ([development.md](development.md#development-environment)) and of the CI
 matrix ([testing.md](testing.md#ci)).
 
-**Pending decision** (#274): what is the `requires-python` floor, is there an upper bound, which Python versions are tested, and when is the floor raised?
+**Decision:** the package declares `requires-python = ">=3.11"`, and its README says "Python 3.11
+or later".
+
+- **No upper bound** (no `<4`, no cap): with Poetry, an upper cap on a library propagates to every
+  consumer. The trove classifiers list only the tested versions.
+- **Why 3.11:** Majora declares `python = "^3.11"`; a `>=3.12` library would make Poetry refuse the
+  dependency until Majora changes its constraint. Python 3.10 is end-of-life (October 2026) and
+  unsupported.
+- Every language feature and standard library API the client may rely on exists on the floor:
+
+  | Feature | Since |
+  | --- | --- |
+  | `X \| Y` union types, `match` | 3.10 |
+  | `dataclass(slots=True, kw_only=True)` | 3.10 |
+  | `typing.Self`, `ExceptionGroup`, `BaseException.add_note` | 3.11 |
+
+  Not usable while the floor is 3.11: the `type` statement and PEP 695 generic syntax,
+  `typing.override`, PEP 701 f-strings and `itertools.batched` (all 3.12). The linter and type
+  checker target the floor ([development.md](development.md#lint-and-types), #280).
+- **Images (house version).** The house version is 3.12, from `darthjee/python:0.2.0`
+  (development) and `darthjee/circleci_python:0.2.0` (CI), both running 3.12.16; Majora's
+  `darthjee/django` images run 3.12 too. The house version follows those images when they move,
+  and is never below the floor. The image and compose service choices stay with
+  [development.md](development.md#development-environment) (#278) and
+  [testing.md](testing.md#ci) (#281).
+- **CI matrix.** The floor (`cimg/python:3.11`), the house version (3.12) and the newest stable
+  minor (`cimg/python:3.15`, the newest as of 2026-12-02); versions that coincide collapse into
+  one job. Each job runs the full Python checks; integration tests and the coverage upload run on
+  the house version only.
+- **Why it differs from Node** (floor and current only): Python minors remove deprecated APIs
+  every year, and the floor and newest jobs also exercise both Django lines (5.2 LTS on 3.11, 6.x
+  on 3.15).
+- **Raising the floor:** at the latest when the floor reaches end-of-life (3.11: October 2027), it
+  moves to the next minor, provided the house images run that minor or a newer one. A floor raise
+  is breaking (versioning rules in [Releases](#releases), #282). Moving the house version or the
+  newest tested minor is not breaking.
+
+**Rejected:**
+
+- `>=3.12`: it matches every house image, but Poetry refuses to resolve it against Majora's
+  `^3.11`.
+- `>=3.10`: end-of-life.
+- `<4`, or a cap at the newest tested minor: the cap propagates to every consumer.
+- One CI job per supported minor: more cost for little extra signal.
+- Floor and current only in CI: the newer minors, which most consumers run, would be untested.
 
 ## Dependencies
 
