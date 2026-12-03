@@ -357,8 +357,9 @@ These are handed to the owning markers, not decided here:
   Node pack check, cover what ships. It also runs the Django backend's "without Django" checks: the wheel installed without the extra,
   `django` not imported, and the `ImportError` install hint for `pidgey_client.django`
   ([django.md](django.md#testing)).
-- **Locked development tools** (#280): which linter, formatter and type checker join the
-  dependency group ([development.md](development.md#lint-and-types)).
+- **Locked development tools** (decided by #280): `ruff`, `mypy` and `django-stubs`, pinned
+  exactly in the development group
+  ([development.md > Lint and types](development.md#lint-and-types)).
 - **Releases** (#282, [Releases](#releases)): adding a runtime dependency to the core, raising an
   extra's floor or renaming or removing an extra is a breaking change; adding an extra is not
   (no released Python package exists yet, so nothing breaks now). The expected-file-list check

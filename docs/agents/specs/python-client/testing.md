@@ -69,7 +69,8 @@ The Django backend adds its own required cases ([django.md > Testing](django.md#
   hint for `import pidgey_client.django`.
 
 The decisions below (#279) cover how those cases are run. The linter, formatter and type checker
-stay with #280, and the CI jobs with #281 (see [CI](#ci)).
+are decided by #280 in [development.md > Lint and types](development.md#lint-and-types), and the
+CI jobs stay with #281 (see [CI](#ci)).
 
 ### Framework and tools
 
@@ -237,7 +238,9 @@ index:
    the `pidgey_client-<version>` prefix stripped, so a version bump needs no list change) with
    the committed `clients/python/wheel-files.txt` and `clients/python/sdist-files.txt`. These are
    the counterpart of Node's `pack-files.txt`, regenerated with a documented one-liner. They also
-   guard the release (#282).
+   guard the release (#282). Both lists include the `py.typed` marker (`pidgey_client/py.typed`
+   in the wheel, `src/pidgey_client/py.typed` in the sdist), so a missing marker fails the check
+   ([development.md](development.md#pytyped)).
 3. **Wheel, clean environment:** `python -m venv` (no system site packages), then
    `pip install --no-index <wheel>` **without** `--no-deps`. Any runtime dependency would make
    this offline install fail, which proves the zero-dependency rule. Then, in that interpreter:
