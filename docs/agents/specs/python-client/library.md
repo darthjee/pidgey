@@ -251,7 +251,11 @@ client is in [testing.md](testing.md#tests).
 - **Generated types**, parity: `src/pidgey_client/_types_v1.py` is generated from
   `source/openapi/v1.json` as `typing.TypedDict` classes (`SendMessageRequest`,
   `SendMessageResponse`, `SmtpReply`, the error envelope) by `datamodel-code-generator`
-  (`--output-model-type typing.TypedDict`, OpenAPI 3.1 input), and **committed**.
+  (`--output-model-type typing.TypedDict --formatters ruff-check ruff-format --disable-timestamp`,
+  OpenAPI 3.1 input), and **committed**.
+  - `--formatters ruff-check ruff-format` formats the module with the project's ruff
+    configuration, and `--disable-timestamp` keeps the up-to-date check byte-stable
+    ([development.md > Lint and types](development.md#lint-and-types)).
   - The generator is pinned to an exact version in the Poetry development group: the up-to-date
     check compares the output byte for byte.
   - The module is never edited by hand; a `/v1` document change regenerates it in the same change
@@ -273,8 +277,8 @@ client is in [testing.md](testing.md#tests).
   typically `httpx` and `attrs`, and a generic shape, while the retry and classification are
   hand-designed.
 - pydantic models: a runtime dependency.
-- No types at all: the package ships `py.typed` if #280 says so
-  ([development.md](development.md#lint-and-types)), and untyped results would make it useless.
+- No types at all: the package ships `py.typed` (decided by #280,
+  [development.md](development.md#lint-and-types)), and untyped results would make it useless.
 
 ## Performance and security
 

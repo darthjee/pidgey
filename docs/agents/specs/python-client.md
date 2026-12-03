@@ -100,13 +100,13 @@ Parity with the Node client is decided (#276;
 constraints to open sub-issues, each recorded next to the owning marker: connection sharing across
 `fork()`, the response body cap and `repr()` safety
 ([#283](python-client/library.md#performance-and-security)); the required test cases
-(decided by #279, [testing.md](python-client/testing.md#tests)); the type generator and `jsonschema` as development
-dependencies ([#280](python-client/development.md#lint-and-types)). Its `total_timeout` is the
+(decided by #279, [testing.md](python-client/testing.md#tests)); the type generator, `jsonschema`,
+ruff, mypy and `django-stubs` as development dependencies (decided by #280,
+[development.md](python-client/development.md#lint-and-types)). Its `total_timeout` is the
 Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md#settings)).
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #280 | Which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker? | [development.md > Lint and types](python-client/development.md#lint-and-types) |
 | #281 | Which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded? | [testing.md > CI](python-client/testing.md#ci) |
 | #282 | How is the package published (Trusted Publishing from CircleCI or GitHub Actions, or a scoped token), what triggers a release, which release scripts exist and how are they tested, what are the versioning and breaking-change rules and the changelog, and how is the first release made? | [packaging.md > Releases](python-client/packaging.md#releases) |
 | #283 | Where does the backend read the token from (setting name, environment), how is it kept out of Django's debug and error reports, and does the backend reuse one client across `send_messages` calls? | [django.md > Security and performance](python-client/django.md#security-and-performance) |
