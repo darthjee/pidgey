@@ -54,9 +54,9 @@ versions, the backend's required test cases, and logging. Not owned here:
 - the token setting's name and its environment fallback, keeping it out of debug and error
   reports, and whether one `PidgeyClient` is reused across `send_messages` calls (and so what
   `open()` / `close()` keep) are #283's ([Security and performance](#security-and-performance));
-- the test framework is decided ([testing.md](testing.md#django-test-setup)); the CI jobs are
-  #281's ([testing.md](testing.md#ci)); this section only lists the backend's required cases and
-  the Django matrix constraint ([Testing](#testing)).
+- the test framework is decided ([testing.md](testing.md#django-test-setup)), and so are the CI
+  jobs (#281, [testing.md](testing.md#ci)); this section only lists the backend's required cases
+  and the Django matrix constraint ([Testing](#testing)).
 
 ### Packaging and versions
 
@@ -224,7 +224,7 @@ versions, the backend's required test cases, and logging. Not owned here:
 ### Testing
 
 **Decision:** the required cases, run as decided in [testing.md](testing.md) (framework, server
-style, Django setup; the CI jobs stay #281's):
+style, Django setup; the CI jobs are decided by #281 in [testing.md](testing.md#ci)):
 
 - **With Django:**
   - Django is a development dependency. The tests use `settings.configure()` (no Django project)
@@ -245,7 +245,9 @@ style, Django setup; the CI jobs stay #281's):
   asserts `"django" not in sys.modules`, and asserts that `import pidgey_client.django` raises
   the `ImportError` with the install hint.
 - **Django matrix** (constraint for #281): the backend tests run with Django 5.2 on the Python
-  floor (3.11) and with the newest stable Django on the newest Python.
+  floor (3.11) and with the newest stable Django on the newest Python. It is met by splitting
+  Django by Python version in the development group
+  ([testing.md](testing.md#django-per-python-version)).
 
 ### Compatibility
 

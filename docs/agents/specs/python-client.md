@@ -103,11 +103,12 @@ constraints to open sub-issues, each recorded next to the owning marker: connect
 (decided by #279, [testing.md](python-client/testing.md#tests)); the type generator, `jsonschema`,
 ruff, mypy and `django-stubs` as development dependencies (decided by #280,
 [development.md](python-client/development.md#lint-and-types)). Its `total_timeout` is the
-Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md#settings)).
+Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md#settings)). The
+CI is decided (#281, [testing.md > CI](python-client/testing.md#ci)); it adds a Python-version
+split of Django in the development group and `coverage lcov` in `python_checks.sh`.
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #281 | Which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded? | [testing.md > CI](python-client/testing.md#ci) |
 | #282 | How is the package published (Trusted Publishing from CircleCI or GitHub Actions, or a scoped token), what triggers a release, which release scripts exist and how are they tested, what are the versioning and breaking-change rules and the changelog, and how is the first release made? | [packaging.md > Releases](python-client/packaging.md#releases) |
 | #283 | Where does the backend read the token from (setting name, environment), how is it kept out of Django's debug and error reports, and does the backend reuse one client across `send_messages` calls? | [django.md > Security and performance](python-client/django.md#security-and-performance) |
 | #283 | How does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads? | [library.md > Performance and security](python-client/library.md#performance-and-security) |
