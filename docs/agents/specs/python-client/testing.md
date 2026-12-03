@@ -8,8 +8,8 @@ CI jobs run its checks. Its development image and static checks are in
 The model is the Node.js clients: real HTTP against an in-process server, 100 % coverage, a pack
 smoke test, integration specs against a real Pidgey, and the `clients_checks` and
 `clients_integration` CI jobs ([clients.md](../../clients.md#testing-approach),
-[clients.md](../../clients.md#integration)). For Python, the tests, the build smoke check and the
-integration tests are decided here; the CI jobs are still pending ([CI](#ci)).
+[clients.md](../../clients.md#integration)). For Python, the tests, the build smoke check, the
+integration tests and the CI jobs ([CI](#ci)) are decided here.
 
 ## Decided
 
@@ -26,6 +26,9 @@ integration tests are decided here; the CI jobs are still pending ([CI](#ci)).
   ([Build smoke check](#build-smoke-check)).
 - **Integration tests against a real Pidgey**, never counted for coverage
   ([Integration tests](#integration-tests)).
+- **CI:** a `clients_python_checks` job run on a matrix of three images (Python 3.11, 3.12 and
+  3.15), with the integration tests and the coverage upload on the house version only
+  ([CI](#ci)).
 
 ## Tests
 
@@ -70,7 +73,7 @@ The Django backend adds its own required cases ([django.md > Testing](django.md#
 
 The decisions below (#279) cover how those cases are run. The linter, formatter and type checker
 are decided by #280 in [development.md > Lint and types](development.md#lint-and-types), and the
-CI jobs stay with #281 (see [CI](#ci)).
+CI jobs are decided by #281 in [CI](#ci).
 
 ### Framework and tools
 
@@ -224,8 +227,8 @@ client's module with `monkeypatch`.
 - The core unit tests never depend on Django being configured. The "without Django" cases stay
   in the build smoke check, already decided by #277.
 - The Django version used locally is the one in `poetry.lock`. Running the backend tests with
-  Django 5.2 on the floor and with the newest Django on the newest Python is #281's CI matrix
-  (see [CI](#ci)).
+  Django 5.2 on the floor and with the newest Django on the newest Python is done by the CI
+  matrix ([Django per Python version](#django-per-python-version)).
 
 ### Build smoke check
 
@@ -319,7 +322,7 @@ A failure prints one line naming the failed step and the offending file or value
 - **Unscripted requests:** answered `500` and reported at teardown, so an unexpected retry fails
   loudly.
 - **Python minor differences** (3.11 to newest): the tests use no API newer than 3.11. The
-  version matrix is #281's.
+  version matrix is in [CI](#ci).
 - **Runtime:** the unit suite stays quick enough for every `make tests` run. No test sleeps for
   real except the sub-second deadline cases, and the backoff is spied.
 - **No secrets in tests:** placeholder tokens (`pdg_example…`), certificates generated in memory
@@ -336,4 +339,182 @@ integration and coverage on the house version ([packaging.md](packaging.md#pytho
 backend's tests run with Django 5.2 on the Python floor (3.11) and with the newest stable Django
 on the newest Python.
 
-**Pending decision** (#281): which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded?
+The jobs below are not built yet: the `.circleci/config.yml`, `python_checks.sh` and
+`pyproject.toml` changes belong to the implementation work of the epic. The PyPI release and
+publish jobs, their images and contexts are #282's
+([packaging.md > Releases](packaging.md#releases)), and the owning agent is #284's
+([Ownership](../python-client.md#ownership)).
+
+### Job
+
+**Decision:** a new job, `clients_python_checks`, with a `python_image` parameter run as a
+matrix, the counterpart of `clients_checks`. Its steps:
+
+1. `checkout`;
+2. `clients/scripts/python_checks.sh`, run directly in the CI image, as `clients_checks` runs
+   `checks.sh`. It is the script behind `make clients-python-checks`
+   ([development.md](development.md#makefile-targets-and-scripts)). On the house version, `make
+   tests` and CI run it on the same Python and Poetry, so green locally means green in CI;
+3. "Working tree unchanged" (`git status --porcelain` is empty), as `clients_checks`;
+4. on the house image only (`when: equal [<house image>, << parameters.python_image >>]`), the
+   coverage upload ([Coverage upload](#coverage-upload)).
+
+**Rejected:**
+
+- Folding the Python checks into `clients_checks`: the Node images carry no Poetry or Python
+  matrix, and `checks.sh` stays Node-only
+  ([development.md](development.md#makefile-targets-and-scripts)).
+- Running `make clients-python-checks` (docker compose) on a machine executor: slower to boot,
+  and the matrix needs one interpreter per job anyway.
+- tox or nox to run the matrix inside one job: a second runner next to `python_checks.sh`,
+  against the "same script locally and in CI" rule. The images already provide the interpreters.
+
+### Images
+
+**Decision:**
+
+| Python | Image | Why |
+| --- | --- | --- |
+| 3.11 (floor) | `cimg/python:3.11.18` | Stock image, as the Node floor uses stock `cimg/node:22.12.0`. |
+| 3.12 (house) | `darthjee/circleci_django:0.2.0` | The CI counterpart of the development image `darthjee/django:0.2.0` (same Python 3.12.16, same Poetry 2.5.1), as `darthjee/circleci_node:0.2.1` is for Node. |
+| 3.15 (newest) | `cimg/python:3.15.2` | Stock image. No house image runs 3.15. |
+
+All three ship Poetry 2.5.1 and git, and run as the `circleci` user. The house image has no
+Django installed (checked on 2026-12-03).
+
+- Images are pinned by **exact tag** (patch version), like `cimg/node:22.12.0` and the house
+  images. No digest: the digest pin is kept for the release executor, where byte-identical
+  packing matters.
+- **Poetry** is pinned through the image tags: all three ship 2.5.1, which matches the
+  development image. A tag bump that changes the Poetry major is reviewed with the bump.
+- **Moving tags:** the house tag moves with the development image
+  ([development.md](development.md#image)). The floor and newest tags
+  are bumped by hand. The newest tag moves to the next minor once `cimg/python` publishes it,
+  together with the trove classifiers ([packaging.md](packaging.md#python-versions)).
+
+**Rejected:**
+
+- `darthjee/circleci_python:0.2.0` for the house version: it ships `pipenv`, like
+  `darthjee/python`, so it does not match the Poetry-based development image.
+- `cimg/python:3.12.x` for the house version: it works, but it drifts from the development
+  image, which is the reason house CI images exist.
+- Floating tags (`cimg/python:3.11`): a new patch could change the interpreter or Poetry under an
+  unchanged config.
+
+### Django per Python version
+
+`poetry.lock` resolves one version per dependency over the whole `requires-python` range. With
+`django = ">=5.2"` it would pick 5.2.x everywhere, because Django 6 requires Python 3.12 or
+later.
+
+**Decision:** the development group declares Django with **multiple constraints** split on the
+Python version, and does the same for `django-stubs`:
+
+```toml
+django = [
+  { version = ">=5.2,<6", python = "<3.12" },
+  { version = ">=6",      python = ">=3.12" },
+]
+```
+
+- The floor job (3.11) installs Django 5.2.x, which is Majora's line. The house (3.12) and newest
+  (3.15) jobs install the newest Django locked. `make tests` (3.12) runs the newest Django too.
+- Everything still comes from `poetry.lock` through `poetry sync`. CI does no extra install, so
+  local and CI stay identical per Python version.
+- "Newest stable Django" means the newest one in `poetry.lock`: a lock refresh moves it, as for
+  every development tool.
+- The published extra stays `django>=5.2`
+  ([django.md > Packaging and versions](django.md#packaging-and-versions)). The split only affects
+  the development group.
+
+**Rejected:**
+
+- A CI-only `pip install "django==5.2.*"` override in the floor job: it mutates the locked
+  virtualenv, needs a branch in `python_checks.sh` or the config, and breaks "same script, same
+  result".
+- A second lock file or a Poetry group per Django line: more files to keep in sync for one
+  constraint that the markers express directly.
+
+### Integration in CI
+
+**Decision:** no new job. The existing `clients_integration` job already runs
+`make clients-integration`, which runs `python_integration.sh` after the Node script
+([development.md](development.md#makefile-targets-and-scripts)). In that job:
+
+- `docker_volumes/clients_python_venv` and `docker_volumes/clients_python_poetry_cache` are
+  added to the "Prepare bind-mounted volumes" step (`mkdir -p` and `chmod -R a+rwX`);
+- it declares `requires: [clients_checks, clients_python_checks]`.
+
+The Python [integration tests](#integration-tests) run in the `clients_python` compose service
+(`darthjee/django:0.2.0`, Python 3.12), which is the house version required by
+[packaging.md](packaging.md#python-versions).
+
+**Rejected:** a separate `clients_python_integration` job: it would boot and prepare the
+integration stack a second time. The separate Makefile target is already rejected for the same
+reason.
+
+### Coverage upload
+
+**Decision:**
+
+- `python_checks.sh` writes an LCOV report after `coverage report`, with
+  `coverage lcov -o coverage/lcov.info` run from `clients/python`. This runs locally too, so the
+  script behaves the same everywhere. `clients/python/coverage/` is already ignored
+  (`clients/*/coverage/` in `.gitignore`).
+- The house-image job uploads it with the existing `upload_codacy_coverage` command
+  (`report: clients/python/coverage/lcov.info`, `prefix: clients/python`), as the Node clients
+  do. The `SF:` paths are relative (`src/pidgey_client/...`), so the existing rewrite prefixes
+  them.
+- `coverage_final` adds `clients_python_checks` to its `requires`.
+- Every matrix job still enforces `fail_under = 100` ([Coverage](#coverage)). Only the house job
+  uploads.
+
+**Rejected:**
+
+- `coverage xml` (Cobertura): Codacy accepts it, but the existing path rewrite targets LCOV `SF:`
+  lines, so it would need a new rewrite.
+- Uploading from every matrix job: three partial reports for the same files.
+
+### Workflow placement
+
+**Decision:**
+
+- `clients_python_checks`: `filters: *all_tags`, no `requires` (it runs in parallel with the
+  other check jobs), and `matrix.parameters.python_image` with the three [images](#images).
+- `clients_integration` and `coverage_final` require it.
+- **`release_checks` includes `clients_python_checks`.** The anchor is documented as "every check
+  job". It gates the npm releases now and the PyPI release (#282) later, and a red Python job
+  means a red `main` anyway. An npm release therefore also waits for the Python checks.
+- It is not in the `requires` of `build_backend` or `build_frontend`: those deploy jobs do not
+  depend on `clients_checks` either.
+
+The Node jobs stay unchanged. Only `clients_integration` (volumes, `requires`), `coverage_final`
+(`requires`) and `release_checks` change, and only additively.
+
+### CI edge cases, cost and security
+
+- **Only the newest job fails** on a new Python minor or a new Django: this is the purpose of
+  that job, and it blocks the merge like a Node floor failure. The fix is in the client, or the
+  tag stays on the previous version while the fix is made.
+- **Version-specific branches:** each job enforces 100 % coverage on its own run, so code that
+  only runs on one Python must take `# pragma: no cover` with a reason
+  ([Coverage](#coverage)), or be avoided.
+- **Mypy per Python:** mypy targets the floor through its config
+  ([development.md](development.md#type-checker)), so its result does not change with the job's
+  interpreter, but each job still runs it.
+- **Matrix `requires`:** requiring `clients_python_checks` waits for all three matrix instances,
+  as for `clients_checks`.
+- **No CircleCI cache** for the virtualenv, like the Node check jobs (they run `yarn install`
+  each time). `poetry sync` of a small development group takes seconds.
+- **No context and no secret** in `clients_python_checks`. The Codacy token is a project
+  variable, as for the existing uploads. Integration tokens stay in the test process
+  ([Integration tests](#integration-tests)).
+- **Network:** only `poetry sync` reaches PyPI (as `yarn install` reaches the npm registry). The
+  tests and the smoke check stay offline.
+- **How the CI changes are proven:** `circleci config validate` before pushing, then the
+  implementation PR's own pipeline: the three `clients_python_checks` jobs,
+  `clients_integration` running both scripts, and the Codacy report listing files under
+  `clients/python/`.
+
+**Rejected:** `restore_cache` keyed on `poetry.lock` and the Python version: more config for a
+small gain. It can be added later if the job gets slow.

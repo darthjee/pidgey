@@ -46,8 +46,8 @@ clients, which have no image of their own and run the stock `darthjee/node:0.2.1
   requirement above.
 - The tag follows the house version ([packaging.md](packaging.md#python-versions)): when the house
   images move, the tag moves with them.
-- The CI images are left to #281 ([testing.md > CI](testing.md#ci)), for which
-  `darthjee/circleci_django` is the natural counterpart of this image for the house-version job.
+- The CI counterpart of this image, used by the house-version CI job, is
+  `darthjee/circleci_django:0.2.0` (decided by #281, [testing.md > Images](testing.md#images)).
 
 **Rejected:**
 
@@ -115,8 +115,9 @@ image combining the two runtimes.
 **Decision:**
 
 - **`clients/scripts/python_checks.sh`** is the single entry point of the Python checks, called
-  with no argument, from any working directory, by the `Makefile` and by CI (#281), like
-  `clients/scripts/checks.sh`. It runs, in order:
+  with no argument, from any working directory, by the `Makefile` and by the CI job
+  `clients_python_checks` ([testing.md](testing.md#ci)), like `clients/scripts/checks.sh`. It
+  runs, in order:
   1. `poetry check --lock`;
   2. `poetry sync`;
   3. the format, lint and type checks ([Lint and types](#lint-and-types)), run from
@@ -128,7 +129,8 @@ image combining the two runtimes.
      Nothing is rewritten, and the script stops at the first failure (`set -euo pipefail`, like
      `checks.sh`). They run before the tests: they are fast and catch most mistakes.
   4. the tests and coverage (`coverage run -m pytest`, then `coverage report`,
-     [testing.md](testing.md#coverage)), then the build smoke check
+     [testing.md](testing.md#coverage), then `coverage lcov -o coverage/lcov.info` for the Codacy
+     upload, [testing.md](testing.md#coverage-upload)), then the build smoke check
      `clients/scripts/python_smoke_test.sh` ([testing.md](testing.md#build-smoke-check)).
 - It is a separate script because it runs in another image; `checks.sh` stays Node-only.
 - **`make clients-python-checks`** runs

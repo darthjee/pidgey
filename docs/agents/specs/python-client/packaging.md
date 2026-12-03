@@ -126,8 +126,8 @@ These are handed to the owning markers, not decided here:
   `EmailBackend` ([django.md](django.md#packaging-and-versions)).
 - **Checks:** `clients/scripts/checks.sh` loops over the Node packages and stays Node-only; the
   Python checks have their own entry script, run by `make tests` (decided by #278,
-  [development.md](development.md#makefile-targets-and-scripts)). Their CI jobs are in
-  [testing.md](testing.md#ci) (#281).
+  [development.md](development.md#makefile-targets-and-scripts)). Their CI jobs are decided by
+  #281 in [testing.md](testing.md#ci).
 
 ### Security
 
@@ -167,11 +167,12 @@ or later".
   (development) and `darthjee/circleci_python:0.2.0` (CI), both running 3.12.16; Majora's
   `darthjee/django` images run 3.12 too, and the client's development image is one of them,
   `darthjee/django:0.2.0` ([development.md](development.md#image)). The house version follows
-  those images when they move, and is never below the floor. The CI image choices stay with
-  [testing.md](testing.md#ci) (#281).
-- **CI matrix.** The floor (`cimg/python:3.11`), the house version (3.12) and the newest stable
-  minor (`cimg/python:3.15`, the newest as of 2026-12-02); versions that coincide collapse into
-  one job. Each job runs the full Python checks; integration tests and the coverage upload run on
+  those images when they move, and is never below the floor. The client's CI images are decided
+  by #281 in [testing.md](testing.md#images); its house-version job runs
+  `darthjee/circleci_django:0.2.0`, the CI counterpart of its development image.
+- **CI matrix.** The floor (3.11), the house version (3.12) and the newest stable minor (3.15,
+  the newest as of 2026-12-02), on the exact image tags of [testing.md](testing.md#images);
+  versions that coincide collapse into one job. Each job runs the full Python checks; integration tests and the coverage upload run on
   the house version only.
 - **Why it differs from Node** (floor and current only): Python minors remove deprecated APIs
   every year, and the floor and newest jobs also exercise both Django lines (5.2 LTS on 3.11, 6.x
@@ -292,7 +293,9 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
 - The lock pins the development tools only; consumers resolve the published metadata, never the
   lock.
 - **Test tools** in the group: `pytest`, `coverage`, `pytest-timeout`, `trustme`, `django` and
-  `poetry-core` ([testing.md](testing.md#framework-and-tools)).
+  `poetry-core` ([testing.md](testing.md#framework-and-tools)). `django` (and `django-stubs`,
+  [development.md](development.md#development-dependencies)) are declared with a Python-version
+  split ([testing.md](testing.md#django-per-python-version)).
 
 **Rejected:**
 
