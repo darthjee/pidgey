@@ -124,8 +124,9 @@ These are handed to the owning markers, not decided here:
   ([Releases](#releases), #282).
 - **Django backend module path** (decided by #277): `pidgey_client.django`, class
   `EmailBackend` ([django.md](django.md#packaging-and-versions)).
-- **Checks:** `clients/scripts/checks.sh` loops over the Node packages; how `python` joins the
-  checks is decided in [development.md](development.md#development-environment) (#278) and
+- **Checks:** `clients/scripts/checks.sh` loops over the Node packages and stays Node-only; the
+  Python checks have their own entry script, run by `make tests` (decided by #278,
+  [development.md](development.md#makefile-targets-and-scripts)). Their CI jobs are in
   [testing.md](testing.md#ci) (#281).
 
 ### Security
@@ -164,9 +165,9 @@ or later".
   checker target the floor ([development.md](development.md#lint-and-types), #280).
 - **Images (house version).** The house version is 3.12, from `darthjee/python:0.2.0`
   (development) and `darthjee/circleci_python:0.2.0` (CI), both running 3.12.16; Majora's
-  `darthjee/django` images run 3.12 too. The house version follows those images when they move,
-  and is never below the floor. The image and compose service choices stay with
-  [development.md](development.md#development-environment) (#278) and
+  `darthjee/django` images run 3.12 too, and the client's development image is one of them,
+  `darthjee/django:0.2.0` ([development.md](development.md#image)). The house version follows
+  those images when they move, and is never below the floor. The CI image choices stay with
   [testing.md](testing.md#ci) (#281).
 - **CI matrix.** The floor (`cimg/python:3.11`), the house version (3.12) and the newest stable
   minor (`cimg/python:3.15`, the newest as of 2026-12-02); versions that coincide collapse into
@@ -286,8 +287,8 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
   `darthjee/circleci_django` images are Poetry-based, and the `cimg/python` images of the CI
   matrix (3.11, 3.15) already ship Poetry.
 - **Frozen installs**, the counterpart of the Node `--frozen-lockfile`: the checks install from
-  the lock (`poetry install`), and `poetry check --lock` fails the checks when `poetry.lock` is
-  stale against `pyproject.toml`.
+  the lock (`poetry sync`, [development.md](development.md#dependencies-and-cache)), and
+  `poetry check --lock` fails the checks when `poetry.lock` is stale against `pyproject.toml`.
 - The lock pins the development tools only; consumers resolve the published metadata, never the
   lock.
 
@@ -333,9 +334,9 @@ These are handed to the owning markers, not decided here:
   ([errors-and-retry.md](errors-and-retry.md#retry-policy-and-idempotency-key)).
 - **Django extra** (decided by #277, [Extras](#extras)): `django`, declaring `django>=5.2`
   with no cap; module `pidgey_client.django` ([django.md](django.md#packaging-and-versions)).
-- **Development image** (#278): it must provide a pinned Poetry 2. The current
-  `darthjee/python:0.2.0` ships `pipenv`, not Poetry, so #278 installs Poetry on top of it or
-  picks another image ([development.md](development.md#development-environment)).
+- **Development image** (decided by #278): it must provide a pinned Poetry 2, which
+  `darthjee/python:0.2.0` (`pipenv`) does not. The stock `darthjee/django:0.2.0` ships Poetry
+  2.5.1 and is used as is ([development.md](development.md#image)).
 - **Tests** (#279, which owns the framework and tooling, [testing.md](testing.md#tests)): the
   HTTP layer adds these required cases, run against a real local HTTP server (standard library
   `http.server` in a thread), not mocked HTTP:
