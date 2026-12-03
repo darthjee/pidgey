@@ -117,13 +117,16 @@ image combining the two runtimes.
   1. `poetry check --lock`;
   2. `poetry sync`;
   3. the lint, format and type checks (pending, #280: [Lint and types](#lint-and-types));
-  4. the tests and coverage (pending, #279: [testing.md](testing.md#tests)).
+  4. the tests and coverage (`coverage run -m pytest`, then `coverage report`,
+     [testing.md](testing.md#coverage)), then the build smoke check
+     `clients/scripts/python_smoke_test.sh` ([testing.md](testing.md#build-smoke-check)).
 - It is a separate script because it runs in another image; `checks.sh` stays Node-only.
 - **`make clients-python-checks`** runs
   `docker compose run --rm clients_python clients/scripts/python_checks.sh`.
 - **`make tests`** calls `$(MAKE) clients-python-checks` right after `$(MAKE) clients-checks`.
-- **Integration**, only if #279 ([testing.md](testing.md#tests)) decides on integration tests
-  against a real Pidgey: `clients/scripts/python_integration.sh` runs **inside the existing
+- **Integration** (decided by #279, [testing.md](testing.md#integration-tests)):
+  `clients/scripts/python_integration.sh` runs the tests of `clients/python/tests/integration/`
+  against a real Pidgey, **inside the existing
   `clients-integration` target**, after the Node script and against the same `integration_app`
   stack. The stack starts and is prepared once, and `integration_app` is stopped whatever the
   outcome.

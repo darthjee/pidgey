@@ -54,9 +54,9 @@ versions, the backend's required test cases, and logging. Not owned here:
 - the token setting's name and its environment fallback, keeping it out of debug and error
   reports, and whether one `PidgeyClient` is reused across `send_messages` calls (and so what
   `open()` / `close()` keep) are #283's ([Security and performance](#security-and-performance));
-- the test framework and the CI jobs are #279's and #281's ([testing.md](testing.md)); this
-  section only hands them the backend's required cases and the Django matrix constraint
-  ([Testing](#testing)).
+- the test framework is decided ([testing.md](testing.md#django-test-setup)); the CI jobs are
+  #281's ([testing.md](testing.md#ci)); this section only lists the backend's required cases and
+  the Django matrix constraint ([Testing](#testing)).
 
 ### Packaging and versions
 
@@ -223,8 +223,8 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 ### Testing
 
-**Decision:** the required cases handed to #279 (framework, server style) and #281 (CI jobs),
-see [testing.md](testing.md):
+**Decision:** the required cases, run as decided in [testing.md](testing.md) (framework, server
+style, Django setup; the CI jobs stay #281's):
 
 - **With Django:**
   - Django is a development dependency. The tests use `settings.configure()` (no Django project)
@@ -239,7 +239,8 @@ see [testing.md](testing.md):
     - `fail_silently` both ways, including that the failed request is logged without an address;
     - `ImproperlyConfigured` for a missing or invalid setting, also with `fail_silently=True`;
     - each setting and its keyword override.
-- **Without Django:** the build smoke check ([packaging.md](packaging.md#constraints-handed-on))
+- **Without Django:** the build smoke check ([testing.md](testing.md#build-smoke-check),
+  [packaging.md](packaging.md#constraints-handed-on))
   installs the wheel **without** the extra in a clean environment, imports `pidgey_client`,
   asserts `"django" not in sys.modules`, and asserts that `import pidgey_client.django` raises
   the `ImportError` with the install hint.

@@ -261,7 +261,7 @@ client is in [testing.md](testing.md#tests).
 - The public `SendResult` is `SendMessageResponse` plus `replayed: bool`; `PidgeyError.smtp` is
   typed `SmtpReply`.
 - **Never read at runtime**, as Node.
-- **Contract test** (the framework is #279's, [testing.md](testing.md#tests)): the request bodies
+- **Contract test** (a pytest suite, [testing.md](testing.md#framework-and-tools)): the request bodies
   `send` puts on the wire and every shared response fixture validate against the document with
   `jsonschema` (draft 2020-12, a pinned development dependency); regenerating the types in memory
   equals the committed module.
