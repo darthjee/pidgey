@@ -7,6 +7,11 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+### Changed
+
+- `PidgeyError.message` is now enumerable, so `JSON.stringify(error)`, `{ ...error }` and
+  enumerating loggers include it (as documented).
+
 ## 0.1.0
 
 ### Added
