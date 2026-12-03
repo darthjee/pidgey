@@ -291,6 +291,8 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
   `poetry check --lock` fails the checks when `poetry.lock` is stale against `pyproject.toml`.
 - The lock pins the development tools only; consumers resolve the published metadata, never the
   lock.
+- **Test tools** in the group: `pytest`, `coverage`, `pytest-timeout`, `trustme`, `django` and
+  `poetry-core` ([testing.md](testing.md#framework-and-tools)).
 
 **Rejected:**
 
@@ -337,19 +339,22 @@ These are handed to the owning markers, not decided here:
 - **Development image** (decided by #278): it must provide a pinned Poetry 2, which
   `darthjee/python:0.2.0` (`pipenv`) does not. The stock `darthjee/django:0.2.0` ships Poetry
   2.5.1 and is used as is ([development.md](development.md#image)).
-- **Tests** (#279, which owns the framework and tooling, [testing.md](testing.md#tests)): the
-  HTTP layer adds these required cases, run against a real local HTTP server (standard library
-  `http.server` in a thread), not mocked HTTP:
+- **Tests** (decided by #279: pytest and a local server built on `http.server` in a thread,
+  [testing.md](testing.md#framework-and-tools),
+  [testing.md](testing.md#local-test-server)): the HTTP layer adds these required cases, run
+  against a real local HTTP server, not mocked HTTP:
   - a 3xx is not followed;
   - a connect failure (refused port) is classified as not sent;
   - a TLS verification failure is classified as not sent;
   - a server that reads the request and drops the connection, or stalls past the timeout, is
     classified as ambiguous;
   - the per-attempt deadline holds against a server that drips its response.
-- **Build smoke check** (#279): it installs the built wheel and sdist into a clean environment
-  with no other package and imports `pidgey_client`, which also proves the zero-dependency rule;
-  the expected-file-list check, the counterpart of the Node pack check, covers what ships. It
-  also runs the Django backend's "without Django" checks: the wheel installed without the extra,
+- **Build smoke check** (decided by #279, [testing.md](testing.md#build-smoke-check)):
+  `clients/scripts/python_smoke_test.sh` installs the built wheel offline (`--no-index`) into a
+  clean environment with no other package and imports `pidgey_client`, which also proves the
+  zero-dependency rule; it rebuilds the sdist offline and compares it with the wheel; the two
+  committed expected-file lists (`wheel-files.txt`, `sdist-files.txt`), the counterpart of the
+  Node pack check, cover what ships. It also runs the Django backend's "without Django" checks: the wheel installed without the extra,
   `django` not imported, and the `ImportError` install hint for `pidgey_client.django`
   ([django.md](django.md#testing)).
 - **Locked development tools** (#280): which linter, formatter and type checker join the
