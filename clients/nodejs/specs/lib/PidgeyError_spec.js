@@ -32,6 +32,35 @@ describe('PidgeyError', () => {
     expect(new PidgeyError('boom', { possiblySent: true }).possiblySent).toBe(true);
   });
 
+  describe('message', () => {
+    const error = new PidgeyError('boom');
+
+    it('is an enumerable, writable and configurable own property', () => {
+      expect(Object.getOwnPropertyDescriptor(error, 'message')).toEqual({
+        value: 'boom', enumerable: true, writable: true, configurable: true,
+      });
+    });
+
+    it('is kept by JSON.stringify and object spread', () => {
+      expect(JSON.stringify(error)).toContain('"message":"boom"');
+      expect(Object.keys({ ...error })).toContain('message');
+    });
+
+    it('is not repeated by util.inspect', () => {
+      const output = inspect(error);
+
+      expect(output.split('boom').length - 1).toBe(1);
+      expect(output).not.toContain('message:');
+    });
+
+    it('is absent when not given', () => {
+      const bare = new PidgeyError();
+
+      expect(Object.hasOwn(bare, 'message')).toBe(false);
+      expect(Object.keys(JSON.parse(JSON.stringify(bare)))).not.toContain('message');
+    });
+  });
+
   describe('optional fields', () => {
     it('are absent when not given', () => {
       const error = new PidgeyError('boom', { code: 'ABORTED' });
@@ -48,7 +77,7 @@ describe('PidgeyError', () => {
       expect(error.statusCode).toBe(502);
       expect(error.details).toEqual(['a']);
       expect(error.smtp).toBe(smtp);
-      expect(Object.keys(error)).toEqual(['name', 'code', 'possiblySent', 'statusCode', 'details', 'smtp']);
+      expect(Object.keys(error)).toEqual(['message', 'name', 'code', 'possiblySent', 'statusCode', 'details', 'smtp']);
     });
   });
 

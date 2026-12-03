@@ -8,7 +8,8 @@
  *
  * `code`, `message`, `statusCode`, `details`, `smtp` and `possiblySent` are enumerable. `body`
  * and `bodyTruncated` are not, so they stay out of `JSON.stringify`, `util.inspect` and logger
- * serializers; they are still readable on purpose (`error.body`).
+ * serializers; they are still readable on purpose (`error.body`). `message` is made enumerable on
+ * purpose (unlike on a plain `Error`), so serializers keep it.
  */
 export class PidgeyError extends Error {
   /**
@@ -31,6 +32,11 @@ export class PidgeyError extends Error {
     code, statusCode, details, smtp, possiblySent = false, body, bodyTruncated,
   } = {}) {
     super(message);
+    if (Object.hasOwn(this, 'message')) {
+      Object.defineProperty(this, 'message', {
+        value: this.message, enumerable: true, writable: true, configurable: true,
+      });
+    }
     this.name = 'PidgeyError';
     this.code = code;
     this.possiblySent = possiblySent;
