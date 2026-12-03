@@ -11,6 +11,13 @@ The model is the Node.js clients: the `clients` compose service, `make clients-c
 
 - The checks of the Python client run through `make tests`, so a green `make tests` stays the
   single local gate ([testing.md](testing.md#decided)).
+- **Stock image `darthjee/django:0.2.0`**, used as is: no folder under `dockerfiles/`
+  ([Image](#image)).
+- **One-off docker-compose service `clients_python`**, with the virtualenv and the Poetry cache in
+  bind-mounted volumes ([Dependencies and cache](#dependencies-and-cache),
+  [Compose service](#compose-service)).
+- **`make clients-python-checks`**, run by `make tests`
+  ([Makefile targets and scripts](#makefile-targets-and-scripts)).
 
 ## Development environment
 
@@ -21,7 +28,132 @@ The image must provide a pinned Poetry 2, which manages the development dependen
 `darthjee/python:0.2.0` ships `pipenv`, not Poetry
 ([packaging.md](packaging.md#development-dependencies-and-lock)).
 
-**Pending decision** (#278): which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add?
+### Image
+
+**Decision:** the stock **`darthjee/django:0.2.0`**, used as is: no Dockerfile under
+`dockerfiles/`, no image build or push target, no image version variable. This follows the Node
+clients, which have no image of their own and run the stock `darthjee/node:0.2.1`.
+
+- Facts checked on 2026-12-02: Python 3.12.16, **Poetry 2.5.1** (`poetry-core` 2.5.0), Debian 12,
+  user `app` (uid 1000, home `/home/app`), published for `amd64` and `arm64`.
+- Despite its name, it is a generic Poetry-based Python image: **Django is not installed**. The
+  [`django` extra](packaging.md#extras) is installed by Poetry like any other dependency. Majora
+  uses the same image line.
+- Poetry is **pinned through the image tag** (2.5.1 in `0.2.0`), which meets the pinned Poetry 2
+  requirement above.
+- The tag follows the house version ([packaging.md](packaging.md#python-versions)): when the house
+  images move, the tag moves with them.
+- The CI images are left to #281 ([testing.md > CI](testing.md#ci)), for which
+  `darthjee/circleci_django` is the natural counterpart of this image for the house-version job.
+
+**Rejected:**
+
+- A project image, `dockerfiles/python_pidgey-base/` (`FROM darthjee/python:0.2.0` plus a pinned
+  `pip install poetry==...`), and so any folder for the client under `dockerfiles/`: one more image
+  to build, push and version for what `darthjee/django` already ships. Reconsidered if the house
+  Poetry image stops tracking the house Python version.
+- Baking the dependencies into an image with the `poetry_builder.sh` of `darthjee/scripts` (the
+  pattern of `vite_pidgey`): every `poetry.lock` change would need an image rebuild, and the Node
+  clients do not do this either.
+- `darthjee/python:0.2.0` as is: same Python and user, but it ships no Poetry.
+- The official `python:3.12-slim` plus Poetry: not a house image, runs as root, and Poetry is
+  unpinned unless pinned by hand.
+
+### Dependencies and cache
+
+**Decision:** Poetry's virtualenv lives in the project (`POETRY_VIRTUALENVS_IN_PROJECT=true`, so
+`clients/python/.venv`) and is kept in a bind-mounted volume, as `node_modules` is for the Node
+clients.
+
+| Host folder | Container path | Holds |
+| --- | --- | --- |
+| `docker_volumes/clients_python_venv` | `/home/app/app/clients/python/.venv` | The virtualenv. |
+| `docker_volumes/clients_python_poetry_cache` | `/home/app/.cache/pypoetry` | Poetry's download cache, so a recreated virtualenv does not download everything again. |
+
+- Both host folders hold a committed `.gitkeep`, as the existing `docker_volumes/` folders do;
+  their content is git-ignored. `clients/python/.venv` is git-ignored too.
+- The checks start with **`poetry check --lock`**, then **`poetry sync`**.
+- **Why:** the install is frozen (a stale lock fails the checks,
+  [packaging.md](packaging.md#development-dependencies-and-lock)), and `poetry sync` installs
+  exactly the lock and removes anything not in it, so the virtualenv volume cannot drift from the
+  lock. On a warm run it is close to a no-op.
+- Everything is pinned: Python and Poetry by the image tag, the development tools by `poetry.lock`.
+
+### Compose service
+
+**Decision:** a new one-off service, **`clients_python`**, next to `clients`:
+
+```yaml
+  # One-off service for the Python client under clients/python/ (see
+  # docs/agents/specs/python-client/development.md). Run it with `make clients-python-checks`.
+  clients_python:
+    image: darthjee/django:0.2.0
+    working_dir: /home/app/app
+    environment:
+      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+    volumes:
+      - ./clients:/home/app/app/clients
+      - ./source/openapi:/home/app/app/source/openapi:ro
+      - ./docker_volumes/clients_python_venv:/home/app/app/clients/python/.venv
+      - ./docker_volumes/clients_python_poetry_cache:/home/app/.cache/pypoetry
+```
+
+- `source/openapi` is mounted read-only, as in `clients`, for the OpenAPI types generation and the
+  contract test ([library.md](library.md#openapi-document)).
+- No published port, no secrets and no `depends_on`. On the default compose network it reaches the
+  integration stack as `http://integration_app` and `http://mailpit-plain:9025`; the `Makefile`
+  target that needs the stack starts it, as `clients-integration` does.
+
+**Rejected:** extending `clients`: one container cannot run both Node and Poetry without a custom
+image combining the two runtimes.
+
+### Makefile targets and scripts
+
+**Decision:**
+
+- **`clients/scripts/python_checks.sh`** is the single entry point of the Python checks, called
+  with no argument, from any working directory, by the `Makefile` and by CI (#281), like
+  `clients/scripts/checks.sh`. It runs, in order:
+  1. `poetry check --lock`;
+  2. `poetry sync`;
+  3. the lint, format and type checks (pending, #280: [Lint and types](#lint-and-types));
+  4. the tests and coverage (pending, #279: [testing.md](testing.md#tests)).
+- It is a separate script because it runs in another image; `checks.sh` stays Node-only.
+- **`make clients-python-checks`** runs
+  `docker compose run --rm clients_python clients/scripts/python_checks.sh`.
+- **`make tests`** calls `$(MAKE) clients-python-checks` right after `$(MAKE) clients-checks`.
+- **Integration**, only if #279 ([testing.md](testing.md#tests)) decides on integration tests
+  against a real Pidgey: `clients/scripts/python_integration.sh` runs **inside the existing
+  `clients-integration` target**, after the Node script and against the same `integration_app`
+  stack. The stack starts and is prepared once, and `integration_app` is stopped whatever the
+  outcome.
+- No image build or push target (stock image).
+- **Regenerating the lock**, with no tooling on the host:
+
+  ```bash
+  docker compose run --rm clients_python sh -c "cd clients/python && poetry lock"
+  ```
+
+- Nothing existing changes: `clients`, `clients-checks` and the Node part of `clients-integration`
+  stay as they are.
+
+**Rejected:**
+
+- Folding the Python checks into `clients-checks` or `checks.sh`: they run in another image.
+- A separate `clients-python-integration` target: `make tests` would start and prepare the
+  integration stack a second time.
+
+### Edge cases
+
+- **Stale lock:** `poetry check --lock` fails the checks.
+- **Virtualenv drift** (a dependency removed from the lock): `poetry sync` removes it.
+- **Image tag moving to a new Python minor:** the virtualenv in the volume was built for the old
+  interpreter. When the image tag changes, empty `docker_volumes/clients_python_venv` (keep its
+  `.gitkeep`).
+- **File ownership:** the container runs as uid 1000, as the Node `clients` service does; the same
+  behaviour is accepted on Linux hosts with another uid.
+- **Empty host folder:** the volume mount creates `clients/python/.venv` on the host as an empty
+  directory; it is git-ignored.
 
 ## Lint and types
 

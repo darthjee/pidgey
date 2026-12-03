@@ -106,7 +106,6 @@ Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md
 
 | Issue | Question | File |
 | --- | --- | --- |
-| #278 | Which docker image does the Python client develop and test in, which docker-compose service runs it, and which `Makefile` targets (run by `make tests`) does it add? | [development.md > Development environment](python-client/development.md#development-environment) |
 | #279 | Which test framework is used, does it exercise HTTP against a real local server or mocked HTTP, which coverage tool and threshold apply, does a build smoke check install the sdist and wheel and import them, and do integration tests run against a real Pidgey? | [testing.md > Tests](python-client/testing.md#tests) |
 | #280 | Which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker? | [development.md > Lint and types](python-client/development.md#lint-and-types) |
 | #281 | Which CircleCI jobs run the Python client's checks, on which Python versions, and is its coverage uploaded? | [testing.md > CI](python-client/testing.md#ci) |
