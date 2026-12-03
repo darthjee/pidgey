@@ -157,12 +157,14 @@ has no effect.
 **Worst-case duration.** `timeoutMs` bounds each attempt, not the whole call: with the defaults
 a call can take about 91.5 s (3 attempts of 30 s, plus 0.5 s and 1 s of backoff), reached only
 by retried, unambiguous failures that each run to the timeout. There is no overall-deadline
-option: the README shows `send(msg, { signal: AbortSignal.timeout(ms) })` to bound the whole
-call. **Rejected:** a `deadlineMs` option (it duplicates `AbortSignal`); lower default timeouts
-(they would cut legitimate slow SMTP sends into ambiguous errors).
+option: the usage guide ([sending.md](../../guides/pidgey-nodejs/sending.md#timeouts)) shows
+`send(msg, { signal: AbortSignal.timeout(ms) })` to bound the whole call. **Rejected:** a
+`deadlineMs` option (it duplicates `AbortSignal`); lower default timeouts (they would cut
+legitimate slow SMTP sends into ambiguous errors).
 
 **Connections.** The library uses Node's global `fetch` dispatcher as is, with its default
-keep-alive, so connections are reused across sends; the README says so, and that undici's
+keep-alive, so connections are reused across sends; the usage guide
+([sending.md](../../guides/pidgey-nodejs/sending.md#connections)) says so, and that undici's
 `setGlobalDispatcher` tunes this process-wide. There is no custom `Agent` (it would need the
 `undici` package, breaking the zero-runtime-dependency rule) and no custom `fetch` option
 (rejected: API surface nobody needs yet).

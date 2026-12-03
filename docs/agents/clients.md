@@ -77,8 +77,8 @@ only.
 
 ### Node.js version
 
-Both packages declare `"engines": { "node": ">=22.12.0" }`, and their READMEs say "Node.js 22.12
-or later". The version follows the frontend images under `dockerfiles/vite_pidgey-base/`, so
+Both packages declare `"engines": { "node": ">=22.12.0" }`, and their READMEs state the Node.js
+22.12 minimum. The version follows the frontend images under `dockerfiles/vite_pidgey-base/`, so
 every JavaScript area of the repository runs one Node.js major.
 
 - No upper bound: newer majors are expected to work but are not tested. `engine-strict` is not
