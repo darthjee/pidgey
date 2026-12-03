@@ -18,6 +18,9 @@ The model is the Node.js clients: the `clients` compose service, `make clients-c
   [Compose service](#compose-service)).
 - **`make clients-python-checks`**, run by `make tests`
   ([Makefile targets and scripts](#makefile-targets-and-scripts)).
+- **ruff** lints and formats, **mypy `--strict`** with `django-stubs` type-checks, and the package
+  ships **`py.typed`**, all configured in `clients/python/pyproject.toml`
+  ([Lint and types](#lint-and-types)).
 
 ## Development environment
 
@@ -116,7 +119,14 @@ image combining the two runtimes.
   `clients/scripts/checks.sh`. It runs, in order:
   1. `poetry check --lock`;
   2. `poetry sync`;
-  3. the lint, format and type checks (pending, #280: [Lint and types](#lint-and-types));
+  3. the format, lint and type checks ([Lint and types](#lint-and-types)), run from
+     `clients/python`, in this order:
+     1. `poetry run ruff format --check`;
+     2. `poetry run ruff check`;
+     3. `poetry run mypy`.
+
+     Nothing is rewritten, and the script stops at the first failure (`set -euo pipefail`, like
+     `checks.sh`). They run before the tests: they are fast and catch most mistakes.
   4. the tests and coverage (`coverage run -m pytest`, then `coverage report`,
      [testing.md](testing.md#coverage)), then the build smoke check
      `clients/scripts/python_smoke_test.sh` ([testing.md](testing.md#build-smoke-check)).
@@ -137,6 +147,12 @@ image combining the two runtimes.
   docker compose run --rm clients_python sh -c "cd clients/python && poetry lock"
   ```
 
+- **Fixing format and lint findings**, in the same way:
+
+  ```bash
+  docker compose run --rm clients_python sh -c "cd clients/python && poetry run ruff format && poetry run ruff check --fix"
+  ```
+
 - Nothing existing changes: `clients`, `clients-checks` and the Node part of `clients-integration`
   stay as they are.
 
@@ -145,6 +161,7 @@ image combining the two runtimes.
 - Folding the Python checks into `clients-checks` or `checks.sh`: they run in another image.
 - A separate `clients-python-integration` target: `make tests` would start and prepare the
   integration stack a second time.
+- A `Makefile` target for the fix command: the Node clients have none.
 
 ### Edge cases
 
@@ -157,6 +174,14 @@ image combining the two runtimes.
   behaviour is accepted on Linux hosts with another uid.
 - **Empty host folder:** the volume mount creates `clients/python/.venv` on the host as an empty
   directory; it is git-ignored.
+- **Cache folders:** ruff and mypy write `.ruff_cache/` and `.mypy_cache/` under
+  `clients/python/`. They persist between runs through the `clients` bind mount, which speeds up
+  warm runs, and are git-ignored, next to `.venv`.
+- **Image moving to a newer Python:** the checks still target 3.11 through ruff's
+  `target-version` and mypy's `python_version`, so a newer interpreter does not let newer syntax
+  or APIs in. When the floor moves (#282), both settings and the classifiers move together.
+- **Tool upgrade bringing new findings:** the tools are pinned exactly, so new findings come only
+  with a `poetry.lock` change, and that change fixes them.
 
 ## Lint and types
 
@@ -168,4 +193,158 @@ dependencies, `datamodel-code-generator` (pinned to an exact version) and `jsons
 to the Poetry group. The generated module `_types_v1.py` is compared byte for byte by the
 up-to-date check, so whatever formats or lints it must keep it byte-stable.
 
-**Pending decision** (#280): which linter, formatter and type checker does the Python client use, and does the package ship a `py.typed` marker?
+The checks are step 3 of `python_checks.sh`
+([Makefile targets and scripts](#makefile-targets-and-scripts)). The ruff and mypy behaviour
+stated below was checked on 2026-12-03 on the types generated from `source/openapi/v1.json`.
+
+### Linter and formatter
+
+**Decision:** **ruff** for both: `ruff check` is the linter and `ruff format` the formatter. Ruff
+also sorts imports (rule `I`), so the client has no isort.
+
+- One pinned tool covers lint, format and import order.
+- It is the house tool: Majora's backend runs `ruff check` with the same base configuration.
+- The OpenAPI type generator can run it as its formatter ([Generated module](#generated-module)).
+
+**Rejected:**
+
+- black + flake8 + isort: three tools and three configurations for what ruff does alone. Majora
+  does not use them either.
+- pylint: slow, noisy, and its checks overlap ruff's and mypy's.
+- Lint without a format check, as Majora does: formatting would drift and be argued over in
+  review. The Node clients get the same consistency from their ESLint rules.
+
+### Configuration
+
+**Decision:** all configuration lives in `clients/python/pyproject.toml`, under `[tool.ruff]` and
+`[tool.mypy]` ([Type checker](#type-checker)), in line with the pytest and coverage configuration
+([testing.md](testing.md#framework-and-tools)). There is no `ruff.toml`, `mypy.ini` or
+`setup.cfg`.
+
+```toml
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "RUF", "S", "PT"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]  # assert, placeholder tokens
+
+[tool.ruff.lint.isort]
+known-first-party = ["pidgey_client"]
+```
+
+- **Base from Majora:** `E`, `F`, `W` and `I`, `line-length = 100` and `target-version = "py311"`,
+  the floor ([packaging.md](packaging.md#python-versions)).
+- **Added for a published library:**
+  - `B` (bugbear) and `S` (bandit, for security: token handling, `ssl`, sockets);
+  - `UP` (pyupgrade), which, tied to `py311`, keeps the syntax at the floor;
+  - `SIM`, `C4`, `PIE`, `RET` and `RUF` for simplifications and small correctness checks;
+  - `PT` for pytest style.
+- The test-only ignores allow `assert` and the `pdg_example…` placeholder tokens.
+- Ruff's `target-version` keeps 3.12-only syntax, such as PEP 695 generics and the `type`
+  statement, out of the client. Ruff does not flag 3.12-only standard library calls such as
+  `itertools.batched`; mypy does, through `python_version`.
+
+**Rejected** (rule sets not selected):
+
+- `ANN`: mypy `--strict` already requires annotations.
+- `D` (pydocstyle): the public API docs are carried by the README and the specs, as for the Node
+  client.
+- `ALL`: it drags in rules that contradict each other and changes with every ruff release.
+
+### Type checker
+
+**Decision:** **mypy** in `strict` mode, targeting the floor, with **`django-stubs`** and without
+its mypy plugin.
+
+```toml
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src", "tests"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+```
+
+- `django-stubs` types `pidgey_client.django` against `BaseEmailBackend`, `EmailMessage` and
+  `settings`. The stubs track Django's minor versions; `poetry.lock` resolves them together with
+  the development `django`. `django` and `django-stubs` are always in the development group, so
+  mypy always resolves `pidgey_client.django`.
+- The plugin is not used because it needs a settings module
+  ([testing.md](testing.md#framework-and-tools) rejects `pytest-django` for the same reason).
+- **The tests are type-checked too**, as the Node clients' `tsc --checkJs` covers their specs.
+  They are checked loosely: unannotated test functions are allowed. Their bodies are still checked
+  (`check_untyped_defs` stays on under `strict`), so a test that misuses the public API types
+  fails. This is the counterpart of the Node client's `consumer.ts` type check.
+
+**Rejected:**
+
+- pyright: the PyPI package downloads a Node.js runtime on its first run, so it needs the network
+  inside the `clients_python` container and works around the lock.
+- mypy without `strict`: a library that ships `py.typed` must type its whole public surface.
+- Strict typing for the tests as well: annotating every test and fixture adds noise and catches
+  nothing more.
+- The `django-stubs` mypy plugin: it needs a `DJANGO_SETTINGS_MODULE`.
+
+### Generated module
+
+**Decision:** `datamodel-code-generator` formats `_types_v1.py` with ruff
+(`--formatters ruff-check ruff-format`, reading the same `pyproject.toml`) and runs with
+**`--disable-timestamp`**; the full invocation is in
+[library.md > OpenAPI document](library.md#openapi-document). By default the generator writes the
+generation time into the module's header, which would break the byte-for-byte up-to-date check.
+
+- Generated this way, the module passes `ruff check` with the rule set above,
+  `ruff format --check` and `mypy --strict` unchanged, so it is **not** excluded from any check.
+- **Byte stability:** ruff and the generator are both pinned exactly by `poetry.lock`. A ruff
+  upgrade that changes the formatting fails the up-to-date check; the module is then regenerated
+  in the same change, as for a `/v1` document change.
+
+**Rejected:**
+
+- The generator's default formatters, black and isort: they format differently from ruff, so the
+  module would fail `ruff format --check` unless excluded. (The generator still installs black and
+  isort as its own dependencies. They are never run, and this is accepted.)
+- Excluding the module from ruff and mypy: unneeded, and it would let generated types that break
+  strict mode slip through.
+
+### `py.typed`
+
+**Decision:** the package **ships `py.typed`** (PEP 561), an empty file at
+`src/pidgey_client/py.typed`.
+
+- poetry-core includes it in the wheel and the sdist because it is inside the package folder. It
+  is listed in the committed `clients/python/wheel-files.txt` and `sdist-files.txt`, so the
+  [build smoke check](testing.md#build-smoke-check) fails if it goes missing.
+- Consumers such as Majora get the `TypedDict` results and the `PidgeyError` types in their type
+  checkers. This is the counterpart of the `.d.ts` declarations shipped by `pidgey-client`.
+
+**Rejected:**
+
+- No marker: consumers would see the package as untyped.
+- A separate `pidgey-client-stubs` package: the source is already typed inline.
+
+### Scope of the checks
+
+**Decision:** ruff covers everything under `clients/python/` (`src/`, `tests/` and any helper
+module), with `.venv` excluded by default. mypy covers `src/` and `tests/`.
+
+- The shell scripts under `clients/scripts/` are out of scope, as they are for the Node clients.
+- Every CI version job runs the same `python_checks.sh`, so it gets these checks on its own Python
+  version with no extra step. The type checker still targets 3.11 through `python_version`.
+- **Security:** the bandit rules (`S`) run on the client's own code. Every tool is pinned and runs
+  offline from the virtualenv.
+- **Performance:** ruff takes milliseconds; on a warm cache, mypy over a small package takes
+  seconds. `make tests` gets no noticeably slower.
+
+### Development dependencies
+
+**Decision:** `ruff`, `mypy` and `django-stubs` join the Poetry development group, each pinned
+exactly by `poetry.lock`. `datamodel-code-generator` and `jsonschema` are decided with the
+[OpenAPI document](library.md#openapi-document).
