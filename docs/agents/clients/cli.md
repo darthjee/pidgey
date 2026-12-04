@@ -312,8 +312,7 @@ refresh it when `clients/nodejs/` changes. `checks.sh` therefore removes
 
 The one-script command needs the dependencies installed; `checks.sh` installs them. The
 `clients` service and its `node_modules` volume per package are described in
-[docker/compose.md](../docker/compose.md). Running `make clients-checks` removes the
-`.gitkeep` files of `docker_volumes/clients_*_node_modules`; do not commit those deletions.
+[docker/compose.md](../docker/compose.md).
 
 ## CI
 

@@ -18,7 +18,7 @@
 | `build-fe-base` | Build the `vite_pidgey-base` image from the repository-root context, tagged `$(FE_BASE_IMAGE):$(FE_BASE_VERSION)$(BASE_SUFFIX)`. |
 | `push-fe-base` | Push `vite_pidgey-base` to the registry (manual; there is no automated image build). |
 | `build-fe` | Build the `vite_pidgey` image on top of `vite_pidgey-base`. |
-| `fe-install` | Install frontend dependencies into `docker_volumes/node_modules`: `docker compose run --rm --no-deps frontend_dev yarn install`. |
+| `fe-install` | Install frontend dependencies into `docker_volumes/node_modules`: `docker compose run --rm --no-deps frontend_dev sh -c "yarn install && touch node_modules/.gitkeep"` (the `touch` re-creates the placeholder that Yarn deletes). |
 | `build-fe-release` | Run `yarn build` in `frontend_dev` (`docker compose run --rm --no-deps frontend_dev yarn build`), then replace `$(FE_RELEASE_DIR)` with the contents of `frontend/dist/` (see [frontend/build.md](../frontend/build.md)). |
 
 One-off frontend commands (`tests` frontend half, `fe-install`, `build-fe-release`) run
