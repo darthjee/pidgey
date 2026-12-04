@@ -63,6 +63,10 @@ run_package() {
   fi
 
   yarn install --frozen-lockfile --check-files
+  # Yarn removes files it does not own from node_modules on a full install (the
+  # cli package does one on every run, because of the rm -rf above), so put the
+  # tracked placeholder back.
+  touch node_modules/.gitkeep
   yarn test:integration
 }
 

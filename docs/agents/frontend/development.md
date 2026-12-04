@@ -64,7 +64,8 @@ the release).
 Dependencies live in `docker_volumes/node_modules`, bind-mounted into `frontend_dev`. The bind
 mount hides whatever the image installed, so on a fresh clone `frontend_dev` does not start until
 `make fe-install` has run. `docker_volumes/node_modules/.gitkeep` keeps the folder in the
-repository so it is owned by the host user instead of being created by Docker as root.
+repository so it is owned by the host user instead of being created by Docker as root. A full
+`yarn install` deletes that file, so `make fe-install` re-creates it right after installing.
 
 ## Two UIs in development
 

@@ -22,3 +22,8 @@ There is no volume for the built frontend: `make build-fe-release` writes it to
 
 `docker_volumes/` is git-ignored except for placeholder files keeping the folders.
 Exact container paths are fixed when the Dockerfiles are written.
+
+Yarn removes the `.gitkeep` of a `node_modules` volume on a full install. So every install
+command (`make fe-install`, `clients/scripts/checks.sh`, `clients/scripts/integration.sh`) runs
+`touch node_modules/.gitkeep` right after `yarn install`, and the placeholders stay tracked. A
+yarn command typed by hand may still delete one; restore it with `touch` before committing.
