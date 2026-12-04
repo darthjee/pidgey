@@ -2,7 +2,7 @@
 
 The Node.js client for the `/v1` email-delivery API of [Pidgey](https://github.com/darthjee/pidgey).
 
-Requires Node.js `>=22.12.0`.
+Requires Node.js 22.12 or later.
 
 ```bash
 npm install pidgey-client
