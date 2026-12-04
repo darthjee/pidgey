@@ -268,6 +268,12 @@ jobs:
       - run:
           name: Clients integration
           command: make clients-integration
+      - run:
+          name: docker_volumes unchanged
+          # Yarn must not delete the tracked .gitkeep placeholders of the
+          # bind-mounted node_modules volumes.
+          command: |
+            test -z "$(git status --porcelain -- docker_volumes)" || { git status --porcelain -- docker_volumes; exit 1; }
 
   coverage_final:
     docker:

@@ -43,7 +43,7 @@ build-fe:
 	docker build -f dockerfiles/vite_$(PROJECT)/Dockerfile --build-arg BASE_VERSION=$(FE_BASE_VERSION) --build-arg BASE_SUFFIX=$(BASE_SUFFIX) -t $(FE_IMAGE) .
 
 fe-install:
-	docker compose run --rm --no-deps frontend_dev yarn install
+	docker compose run --rm --no-deps frontend_dev sh -c "yarn install && touch node_modules/.gitkeep"
 
 build-fe-release:
 	$(if $(strip $(FE_RELEASE_DIR)),,$(error FE_RELEASE_DIR is empty))
