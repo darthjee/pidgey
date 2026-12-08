@@ -146,6 +146,16 @@ Explicitly out of scope:
 
 No implementation slice that depends on the selector may start before #313 is closed.
 
+Smaller open items are marked **Pending decision** where they will be decided:
+
+| Question | File |
+| --- | --- |
+| Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
+| Does the per-organization `Idempotency-Key` scope still fit tokens with different links? | [sending.md > Idempotency-Key](integrations/sending.md#idempotency-key) |
+| The exact messages of the new validation rules (`slug`, `integrationIds`) | [admin-api.md > Field rules](integrations/admin-api.md#field-rules), [admin-api.md > `POST /api-tokens.json`](integrations/admin-api.md#post-api-tokensjson) |
+| Is `"slug": null` on integration `PATCH` rejected? | [admin-api.md > `PATCH`](integrations/admin-api.md#patch-integrationsidjson) |
+| Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
+
 ## Fold-in map
 
 Each slice updates the as-built docs in its own change set (see
