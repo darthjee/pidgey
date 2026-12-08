@@ -123,7 +123,7 @@ identity. The data-model conventions record it when the table is folded in.
 ## Deletes
 
 Every foreign key above is `ON DELETE RESTRICT`
-([conventions.md](../../organizations/data-model/conventions.md#keys)): nothing cascades.
+([conventions.md](../../organizations/data-model/conventions.md#keys)): no row is removed implicitly.
 
 - An integration can be deleted only when **no non-revoked token** is linked to it
   ([admin-api.md](admin-api.md#delete-integrationsidjson)).

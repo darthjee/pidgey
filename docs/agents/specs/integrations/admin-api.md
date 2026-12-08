@@ -18,7 +18,7 @@ The example responses below are the source of the frontend fixtures, which copy 
 byte (see [frontend/testing.md](../../frontend/testing.md#api-response-fixtures)). They
 describe one organization: integrations `1`, `3` and `7`.
 
-| Method & path | Success | Status |
+| Method & path | Success | Change |
 | --- | --- | --- |
 | `GET /integrations.json` | `200` | new |
 | `POST /integrations.json` | `201` | new |
@@ -588,7 +588,6 @@ other actions are unchanged.
   `400 VALIDATION_FAILED` as for an unknown id, creating no token.
 - **Revoked tokens only:** deleting the integration removes their links and its connections;
   each revoked token shows one integration fewer.
-- **Slug reuse after deletion:** allowed; no old token gains the new integration.
 - **Activating a connection of a disabled integration:** allowed; the integration stays
   disabled and is still not a candidate.
 - **Test email on a connection of a disabled integration:** allowed.
@@ -597,7 +596,6 @@ other actions are unchanged.
 - **Concurrent activations in two integrations:** independent; both end active.
 - **Concurrent enable and disable:** each is a single-row update; the last write wins.
 - **Integration with no connection:** listed with `activeSmtpConnectionId: null`.
-- **Integration created after a token:** it cannot be added to that token.
 
 ## Testable rules
 

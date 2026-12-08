@@ -181,7 +181,8 @@ slice: among them [overview/terminology.md](../overview/terminology.md),
 [organizations/scope.md](../organizations/scope.md),
 [organizations/entities.md](../organizations/entities.md),
 [frontend/api-compatibility.md](../frontend/api-compatibility.md) and
-[frontend/layout.md](../frontend/layout.md).
+[frontend/layout.md](../frontend/layout.md). A slice's docs are complete when every affected doc
+names the new rule instead of the retired one.
 
 This spec and its row in [specs.md](../specs.md) are **deleted** once every part is folded in
 and all slices are merged.

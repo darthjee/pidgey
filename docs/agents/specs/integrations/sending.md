@@ -191,7 +191,6 @@ defines the system organization.
 - **Every linked integration unusable:** the no-candidate failure; the token is not revoked.
 - **Organization has other usable integrations the token is not linked to:** irrelevant; the
   answer is still the no-candidate failure.
-- **Integration created after the token:** never a candidate for it.
 - **`Idempotency-Key` replay after the state changed:** the stored answer, without resolving.
 
 ## Testable rules
