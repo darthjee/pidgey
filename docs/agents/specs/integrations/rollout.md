@@ -1,0 +1,153 @@
+# Integrations: Rollout (spec)
+
+Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). This part
+is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
+The implementation sub-issues point at it.
+
+## Backward compatibility
+
+- **`/v1`:** route, payload, status codes, error codes and success body are unchanged. The only
+  visible change is the `NO_SMTP_CONNECTION` message text, which clients never branch on
+  ([sending.md](sending.md#no-candidate-failure)). The selector (#313) is optional and
+  additive. Every existing token keeps sending through the same connection as before, through
+  its organization's `default` integration.
+- **Admin API:** reshaped without compatibility shims (`GET` and `POST /smtp-connections.json`
+  removed, new fields, `integrationIds` required). It is consumed only by the bundled frontend,
+  which ships in the same release (backend and frontend are uploaded and swapped together). A
+  browser tab still running the old frontend may get a `404` until reloaded, which is
+  acceptable.
+- **Clients:** `pidgey-client` and `pidgey-cli` need no release for S1–S4; only the specs and
+  fixtures asserting the old message text change. S5 brings an optional selector option in a
+  minor release.
+
+## Deploy-order constraint
+
+The release runs `bin/migrate` in staging **before** the swap, while the previous release is
+still serving ([deployment/pipeline.md](../../deployment/pipeline.md)). So **every migration
+must be compatible with the code of the release before it**:
+
+- expand first, contract later;
+- migrations are forward-only and hold **one statement per file**
+  ([architecture/database.md](../../architecture/database.md#one-statement-per-file)), so each
+  change below is several files;
+- a merged migration is never edited and does not run twice: running the backfill again means
+  new migration files;
+- the previous release keeps writing rows between the migration and the swap, so a data
+  migration cannot assume it saw every row.
+
+## Slices
+
+The order is forced. Each slice ships on its own without breaking sending, and updates
+`docs/agents/` in its own change set.
+
+| # | Content | Ordering constraint | Agents |
+| --- | --- | --- | --- |
+| S1 | Schema expand and backfill | First. Behaviour unchanged: sending still resolves per organization | backend |
+| S2 | Token links on creation | After S1; before S3, so tokens created once S3 is live always have links | backend, frontend |
+| S3 | Token-scoped send resolution | After S2. With only `default` integrations the result equals today's | backend, nodejs, cli |
+| S4 | Integration management | After S3: once an organization can have several active connections, an organization-wide lookup breaks | backend, frontend |
+| S5 | Request selector on `/v1` | After #313 and S3 | backend, nodejs, cli, infra |
+| S6 | Contract migrations | In a release after S4 is live, because migrations run while the previous code is still serving | backend |
+
+The implementation sub-issues are created with `/arcanum-split-issue 311` once #313 is closed:
+the selector decision may reshape S5 and possibly S3.
+
+### S1 — Expand and backfill
+
+- New tables `integrations` and `api_token_integrations`.
+- `smtp_connections.integration_id`, **nullable**, with its foreign key and index.
+- `smtp_connections.active_integration_id` (generated) and its unique index.
+- The [backfill](data-model.md#backfill): a `default` integration per organization, its
+  connections moved into it, its tokens linked to it.
+- `organization_id`, `active_organization_id` and the organization-level unique index
+  **stay**.
+- The code places every new SMTP connection in the organization's `default` integration and
+  links every new API token to it, so rows created before S2 are covered.
+
+**Pending decision:** when an organization registered after S1's backfill gets its `default`
+integration (at registration, or when it first needs one). It must have it before its first
+connection or token is stored: until S4 there is no way to create an integration, and from S2
+a token needs one.
+
+### S2 — Token links on creation
+
+- `integrationIds` on [`POST /api-tokens.json`](admin-api.md#post-api-tokensjson) and
+  `integrations` on the token item.
+- A **read-only** [`GET /integrations.json`](admin-api.md#get-integrationsjson).
+- The mandatory multi-select on token creation and the read-only links on the token list
+  ([frontend.md](frontend.md#api-token-create)).
+- The release **re-runs the idempotent backfill once**, to catch any row the previous code
+  wrote during S1's migrate-to-swap window. It runs before any token with hand-picked links
+  exists, so it widens no token.
+
+### S3 — Token-scoped send resolution
+
+- [Resolution](sending.md#resolution) in the send handler, first candidate by integration id.
+- The new `NO_SMTP_CONNECTION` message, with the docs, public guides, OpenAPI document and the
+  specs and fixtures of both clients
+  ([where the text changes](sending.md#where-the-message-text-changes)).
+
+### S4 — Integration management
+
+May be split into backend and frontend.
+
+- Integration create, read, rename, delete, enable and disable; the nested SMTP connection
+  routes; activation scoped to the integration; the integration screens.
+- The code stops reading `smtp_connections.organization_id` and `active_organization_id`.
+- Its migration **drops the organization-level unique index**, the one contract step that ships
+  here: S4 is the first code that needs several active connections per organization. It is
+  safe for the live S3 code, which still deactivates siblings per organization and so keeps at
+  most one active connection per organization on its own.
+
+**Pending decision:** how S4 creates connections while `smtp_connections.organization_id` still
+exists, `NOT NULL` and without a default, until S6. Either S4 keeps writing it (then S6 cannot
+drop it while that code is live, and one more release is needed), or an S4 migration, compatible
+with the S3 code, makes it nullable so S4 can stop writing it.
+
+### S5 — Request selector
+
+The [request selector](sending.md#request-selector) as decided by #313: OpenAPI document,
+regenerated types and client options, all additive.
+
+### S6 — Contract migrations
+
+- `smtp_connections.integration_id` becomes `NOT NULL`.
+- `smtp_connections.active_organization_id` and `smtp_connections.organization_id` are
+  dropped (the generated column first, since it depends on the other).
+
+## Migration sequence
+
+| Slice | Schema change | Compatible with the live code because |
+| --- | --- | --- |
+| S1 | Add the two tables, the nullable `integration_id`, `active_integration_id` and its unique index; backfill | Only additions; the old columns and index are intact |
+| S2 | Backfill again (data only) | Idempotent; no schema change |
+| S3 | None | |
+| S4 | Drop the unique index on `active_organization_id` | S3 keeps one active connection per organization by itself |
+| S5 | None expected; depends on #313 | |
+| S6 | `integration_id` `NOT NULL`; drop `active_organization_id` and `organization_id` | The code live since S4 no longer reads them (see the S4 pending decision for writes) |
+
+## Rollback
+
+Migrations are forward-only. Up to S5 the schema changes keep the previous release working, so
+redeploying it is possible. **S6 is the point of no return.**
+
+S4 needs care: it drops an index, and once it has been used an organization can hold several
+integrations and several active connections, which the S3 admin screens and per-organization
+activation do not know about. Sending by S3 stays token-scoped.
+
+**Pending decision:** what a rollback from S4 to S3 must preserve once integrations were
+created with S4.
+
+## Rollout tests
+
+- After S1's migrations, the previous release's queries still work (old columns and index
+  intact).
+- Running the backfill again catches rows inserted after the first run, without duplicating any
+  integration or link.
+
+## Removing the spec
+
+Each slice folds its part into the as-built docs (see the
+[fold-in map](../integrations.md#fold-in-map)). Once all slices are merged, delete
+`docs/agents/specs/integrations.md`, `docs/agents/specs/integrations/` and the row in
+[specs.md](../../specs.md).
