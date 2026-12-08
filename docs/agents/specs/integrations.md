@@ -155,6 +155,8 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | The exact messages of the new validation rules (`slug`, `integrationIds`) | [admin-api.md > Field rules](integrations/admin-api.md#field-rules), [admin-api.md > `POST /api-tokens.json`](integrations/admin-api.md#post-api-tokensjson) |
 | Is `"slug": null` on integration `PATCH` rejected? | [admin-api.md > `PATCH`](integrations/admin-api.md#patch-integrationsidjson) |
 | Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
+| The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
+| Is anything preselected in the token form's integration multi-select? | [frontend.md > API token create](integrations/frontend.md#api-token-create) |
 
 ## Fold-in map
 
