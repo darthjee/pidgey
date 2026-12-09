@@ -5,8 +5,9 @@ describes only what changes on `POST /v1/messages`; everything else is as in
 [api/endpoints/sending.md](../../api/endpoints/sending.md) and
 [email/send-flow.md](../../email/send-flow.md).
 
-The route, request payload, success status and body, status codes and error codes are
-**unchanged**, so the change is additive on `/v1`
+The route, success status and body, and existing status and error codes are **unchanged**; the
+request payload gains one optional field (`integration`) and the error codes gain
+`UNKNOWN_INTEGRATION`, so the change is additive on `/v1`
 ([openapi.md](../../api/endpoints/openapi.md#v1-is-additive-only)). The question the endpoint
 answers changes from "which connection is the organization's active one?" to "which integration
 does this token send through?".
@@ -128,7 +129,8 @@ The SMTP connection test email is a separate, unchanged route by connection id
 
 ## Idempotency-Key
 
-The [`Idempotency-Key` rules](../../api/endpoints/sending.md#idempotency-key) are unchanged.
+The [`Idempotency-Key` rules](../../api/endpoints/sending.md#idempotency-key) are unchanged,
+except for the selector in the fingerprint (below).
 
 - A **replay never re-resolves**: the stored answer belongs to the request that produced it and
   is returned as is, even if links, `enabled` flags or active connections changed since.

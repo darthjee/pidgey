@@ -9,7 +9,8 @@ The implementation sub-issues point at it.
 - **`/v1`:** route, payload, status codes, error codes and success body are unchanged. The only
   visible change is the `NO_SMTP_CONNECTION` message text, which clients never branch on
   ([sending.md](sending.md#no-candidate-failure)). The selector is the optional `integration`
-  body field ([decided in #313](sending.md#request-selector)) and is additive. Every existing token keeps sending through the same connection as before, through
+  body field ([decided in #313](sending.md#request-selector)) and is additive. Every existing
+  token keeps sending through the same connection as before, through
   its organization's `default` integration.
 - **Admin API:** reshaped without compatibility shims (`GET` and `POST /smtp-connections.json`
   removed, new fields, `integrationIds` required). It is consumed only by the bundled frontend,
