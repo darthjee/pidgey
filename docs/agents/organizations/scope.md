@@ -6,6 +6,8 @@ Organization-scoped resources:
   in [api/endpoints/pidgey-admin/smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md))
 - API tokens (see [api/authentication.md](../api/authentication.md); endpoints in
   [api/endpoints/pidgey-admin/api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md))
+- Integrations (see [data-model/integrations.md](data-model/integrations.md); no endpoints yet).
+  A token is only linked to integrations of its own organization.
 
 The organization itself is read and renamed through
 [api/endpoints/pidgey-admin/organization.md](../api/endpoints/pidgey-admin/organization.md).

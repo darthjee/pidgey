@@ -6,6 +6,10 @@ File format, runner rules and validation are in
 
 ## Rules
 
+These rules govern table-creating files. Later changes to existing tables are one statement per
+file too (an `ALTER TABLE` with several clauses is one statement), and data migrations are
+set-based and idempotent.
+
 - **One table per file**: each file is a single `CREATE TABLE` statement, with its primary
   key, foreign keys, indexes and unique constraints declared inside it
   ([data-model/conventions.md](../organizations/data-model/conventions.md#keys)).
@@ -40,6 +44,22 @@ File format, runner rules and validation are in
 The numbers are assigned in this order. If the tables are implemented in a different order,
 the numbers follow the merge order instead (only ordering matters to the runner), as long as
 every referenced table comes first.
+
+## Integrations files
+
+Expand and backfill, compatible with the previous release's queries (only additions).
+
+| File | Change |
+| --- | --- |
+| `0013_create_integrations.sql` | Creates `integrations`. |
+| `0014_create_api_token_integrations.sql` | Creates `api_token_integrations`. |
+| `0015_add_smtp_connections_integration_id.sql` | Adds `smtp_connections.integration_id`. |
+| `0016_add_smtp_connections_active_integration_unique.sql` | Adds `active_integration_id` and its unique index. |
+| `0017_backfill_default_integrations.sql` | Data: a `default` integration per organization. |
+| `0018_backfill_smtp_connections_integration_id.sql` | Data: connections into it. |
+| `0019_backfill_api_token_integrations.sql` | Data: tokens linked to it. |
+
+Table definitions are in [organizations/data-model.md](../organizations/data-model.md).
 
 ## Example
 

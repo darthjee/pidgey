@@ -3,7 +3,8 @@
 ## Shape
 
 - One repository per table, named `<Entity>Repository` (`UserRepository`,
-  `SmtpConnectionRepository`, …).
+  `SmtpConnectionRepository`, …). The join table `api_token_integrations` has no repository of
+  its own: `ApiTokenRepository::linkIntegration()` writes it.
 - `final class`, constructed with the request's PDO only:
   `public function __construct(private readonly PDO $pdo)`.
 - Exposed through the container as typed, memoized getters, e.g.
@@ -54,7 +55,8 @@
 
 ## Organization scoping
 
-- Every method on an organization-scoped table (`users`, `api_tokens`, `smtp_connections`)
+- Every method on an organization-scoped table (`users`, `api_tokens`, `smtp_connections`,
+  `integrations`)
   takes `int $organizationId` and puts it in the `WHERE` clause
   ([organizations/scope.md](../organizations/scope.md)).
 - The only unscoped methods are those the docs require to cross organizations, and their
@@ -63,6 +65,20 @@
     identifying the organization;
   - lookups by `username` / `email` / `id` on `users` for login, recovery and sessions;
   - the global admin's user management ([api/endpoints/admin-users.md](../api/endpoints/admin-users.md)).
+
+- A rule a foreign key cannot express, that both ends of a link share the organization, is part
+  of the insert itself: `linkIntegration()` writes nothing, and throws, otherwise.
+
+## Integrations
+
+`IntegrationRepository` owns the values of the
+[`default` integration](../organizations/data-model/integrations.md#the-default-integration):
+
+- `createDefault()`: inserts it for a new organization (registration);
+- `findDefault()`: returns it, or `null`;
+- `findOrCreateDefault()`: returns it, creating it if missing. A temporary fallback for SMTP
+  connection and API token creation, removed in slice S2. It is the exception to "`create()`
+  only inserts": it is safe under concurrency and never changes an existing row.
 
 ## Locking
 

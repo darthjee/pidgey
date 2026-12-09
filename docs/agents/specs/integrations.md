@@ -1,7 +1,8 @@
 # Integrations (spec)
 
-Spec of a feature **not built yet**. Parent epic: #311 ("Group SMTP connections into
-integrations linked to API tokens").
+Spec of a feature **partly built**: slice S1 (schema expand and backfill, #317) is built and
+described in the as-built docs; the other slices are not. Parent epic: #311 ("Group SMTP
+connections into integrations linked to API tokens").
 
 The current behaviour is described as built in
 [email/smtp-connections.md](../email/smtp-connections.md),
@@ -154,7 +155,6 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
 | The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
 | Is anything preselected in the token form's integration multi-select? | [frontend.md > API token create](integrations/frontend.md#api-token-create) |
-| When does an organization registered after the backfill get its `default` integration? | [rollout.md > S1](integrations/rollout.md#s1--expand-and-backfill) |
 | How does S4 create connections while the old `organization_id` column still exists? | [rollout.md > S4](integrations/rollout.md#s4--integration-management) |
 | What must a rollback from S4 to S3 preserve? | [rollout.md > Rollback](integrations/rollout.md#rollback) |
 

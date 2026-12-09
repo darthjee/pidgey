@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). This part
+Part of the [integrations spec](../integrations.md) (epic #311; only S1 is built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -70,10 +70,13 @@ document and both clients.
 - The code places every new SMTP connection in the organization's `default` integration and
   links every new API token to it, so rows created before S2 are covered.
 
-**Pending decision:** when an organization registered after S1's backfill gets its `default`
-integration (at registration, or when it first needs one). It must have it before its first
-connection or token is stored: until S4 there is no way to create an integration, and from S2
-a token needs one.
+**Decided** (#317): an organization registered after the backfill gets its `default`
+integration **at registration**, in the transaction that creates it. A **get-or-create
+fallback** when an SMTP connection or API token is stored covers organizations registered by the
+previous release between the migration and the swap; **S2 removes it**. Creating it only when
+first needed was rejected (in S2 a fresh organization would see an empty integration list), and
+so was registration alone (it leaves the migrate-to-swap gap uncovered). As built:
+[integrations.md](../../organizations/data-model/integrations.md#the-default-integration).
 
 ### S2 — Token links on creation
 
@@ -85,6 +88,8 @@ a token needs one.
 - The release **re-runs the idempotent backfill once**, to catch any row the previous code
   wrote during S1's migrate-to-swap window. It runs before any token with hand-picked links
   exists, so it widens no token.
+- It **removes S1's get-or-create fallback**, since the re-run has given every organization of
+  the deploy window its `default` integration.
 
 ### S3 — Token-scoped send resolution
 

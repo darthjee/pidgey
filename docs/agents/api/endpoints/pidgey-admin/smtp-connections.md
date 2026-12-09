@@ -198,6 +198,10 @@ Request:
 - `active` is **not accepted** (dropped like any unknown field): a new connection always
   starts **inactive**, even when it is the organization's first. It becomes active only
   through [activate](#post-smtp-connectionsidactivatejson).
+- The connection is placed in the organization's
+  [`default` integration](../../../organizations/data-model/integrations.md#the-default-integration)
+  (created if missing, in the create's transaction). The integration is neither accepted in the
+  request nor returned.
 - **Ordering**, in the create's transaction: `INSERT` the row with `password = NULL`, read
   the new id (`lastInsertId`), encrypt the password with the associated data built from the
   organization id and that id, then `UPDATE smtp_connections SET password = ? WHERE id = ?`

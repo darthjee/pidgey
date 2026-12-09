@@ -76,9 +76,15 @@ Steps:
 1. generate the plain token as in
    [authentication/api-tokens.md](../../authentication/api-tokens.md#format) (CSPRNG, `pdg_`
    prefix);
-2. store its SHA-256 hex in `token_hash`, the display prefix in `token_prefix`, the
-   organization from the session, `name` and the deduplicated `scopes`;
+2. in **one transaction**: get the organization's
+   [`default` integration](../../../organizations/data-model/integrations.md#the-default-integration)
+   (created if missing); store the SHA-256 hex in `token_hash`, the display prefix in
+   `token_prefix`, the organization from the session, `name` and the deduplicated `scopes`; and
+   [link](../../../organizations/data-model/api-token-integrations.md) the token to that
+   integration. Any failure rolls the whole creation back;
 3. answer.
+
+The link is not part of the request or of the item.
 
 Success: **`201`**, the item plus `token`, the **plain token, returned once**:
 
@@ -152,6 +158,7 @@ The implementation must cover at least:
 - `name` and `scopes` rules, including deduplication and unknown scopes;
 - the list includes revoked tokens; revoke sets `revoked_at`, keeps the row and is idempotent;
 - a revoked token is refused on `POST /v1/messages`;
+- the token and its link to the `default` integration are written together or not at all;
 - operator log lines on create and revoke, never containing the plain token or its hash.
 
 ## Pending decisions
