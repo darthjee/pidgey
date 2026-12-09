@@ -29,7 +29,7 @@ docs of its area cover it.
 | Spec | Purpose |
 | --- | --- |
 | [python-client](specs/python-client.md) | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Not built yet; open decisions are owned by #273–#284. |
-| [integrations](specs/integrations.md) | Integrations grouping SMTP connections, linked to API tokens; token-scoped send resolution (epic #311). Not built yet; the request selector is owned by #313. |
+| [integrations](specs/integrations.md) | Integrations grouping SMTP connections, linked to API tokens; token-scoped send resolution (epic #311). Not built yet; the request selector (the optional `integration` body field, #313) is decided and ships in slice S5. |
 
 ## Conventions
 

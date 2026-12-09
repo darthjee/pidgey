@@ -8,8 +8,9 @@ The implementation sub-issues point at it.
 
 - **`/v1`:** route, payload, status codes, error codes and success body are unchanged. The only
   visible change is the `NO_SMTP_CONNECTION` message text, which clients never branch on
-  ([sending.md](sending.md#no-candidate-failure)). The selector (#313) is optional and
-  additive. Every existing token keeps sending through the same connection as before, through
+  ([sending.md](sending.md#no-candidate-failure)). The selector is the optional `integration`
+  body field ([decided in #313](sending.md#request-selector)) and is additive. Every existing
+  token keeps sending through the same connection as before, through
   its organization's `default` integration.
 - **Admin API:** reshaped without compatibility shims (`GET` and `POST /smtp-connections.json`
   removed, new fields, `integrationIds` required). It is consumed only by the bundled frontend,
@@ -17,8 +18,11 @@ The implementation sub-issues point at it.
   browser tab still running the old frontend may get a `404` until reloaded, which is
   acceptable.
 - **Clients:** `pidgey-client` and `pidgey-cli` need no release for S1–S4; only the specs and
-  fixtures asserting the old message text change. S5 brings an optional selector option in a
-  minor release.
+  fixtures asserting the old message text change. S5 brings the selector as a field of the message
+  (`pidgey-client`) and an `--integration` flag (`pidgey-cli`), a minor release of both: the CLI
+  requires the new library version, and both changelogs state the minimum server version. A
+  server or client without selector support silently ignores the field
+  ([sending.md](sending.md#silently-ignored-selector)).
 
 ## Deploy-order constraint
 
@@ -46,11 +50,13 @@ The order is forced. Each slice ships on its own without breaking sending, and u
 | S2 | Token links on creation | After S1; before S3, so tokens created once S3 is live always have links | backend, frontend |
 | S3 | Token-scoped send resolution | After S2. With only `default` integrations the result equals today's | backend, nodejs, cli |
 | S4 | Integration management | After S3: once an organization can have several active connections, an organization-wide lookup breaks | backend, frontend |
-| S5 | Request selector on `/v1` | After #313 and S3 | backend, nodejs, cli, infra |
+| S5 | Request selector on `/v1` | After S3 | backend, nodejs, cli, infra |
 | S6 | Contract migrations | In a release after S4 is live, because migrations run while the previous code is still serving | backend |
 
-The implementation sub-issues are created with `/arcanum-split-issue 311` once #313 is closed:
-the selector decision may reshape S5 and possibly S3.
+The implementation sub-issues are created with `/arcanum-split-issue 311`. The selector decision
+(#313) does not reshape S3, whose resolution already carries the selector filter; S5 owns the
+payload validation, the `422 UNKNOWN_INTEGRATION` code, the fingerprint change, the OpenAPI
+document and both clients.
 
 ### S1 — Expand and backfill
 
@@ -106,8 +112,20 @@ with the S3 code, makes it nullable so S4 can stop writing it.
 
 ### S5 — Request selector
 
-The [request selector](sending.md#request-selector) as decided by #313: OpenAPI document,
-regenerated types and client options, all additive.
+The [request selector](sending.md#request-selector) as decided by #313, all additive:
+
+- **backend:** validation of the optional `integration` field (edge-case table), the
+  `422 UNKNOWN_INTEGRATION` answer, the selector filter fed by the field, and the fingerprint
+  change (appended only when the request carries it);
+- **OpenAPI:** `source/openapi/v1.json` (`integration` property, `UNKNOWN_INTEGRATION` code and
+  `422` response) and the regenerated Node types;
+- **`pidgey-client`:** `integration` as a message field (`MESSAGE_FIELDS`);
+- **`pidgey-cli`:** the `--integration <slug>` flag, no environment variable;
+- **docs:** the as-built docs and guides listed in
+  [sending.md](sending.md#where-the-text-changes);
+- **infra:** the client checks and the additive-only OpenAPI check.
+
+The Python client is not part of S5 (follow-up #315).
 
 ### S6 — Contract migrations
 
@@ -123,13 +141,17 @@ regenerated types and client options, all additive.
 | S2 | Backfill again (data only) | Idempotent; no schema change |
 | S3 | None | |
 | S4 | Drop the unique index on `active_organization_id` | S3 keeps one active connection per organization by itself |
-| S5 | None expected; depends on #313 | |
+| S5 | None | |
 | S6 | `integration_id` `NOT NULL`; drop `active_organization_id` and `organization_id` | The code live since S4 no longer reads them (see the S4 pending decision for writes) |
 
 ## Rollback
 
 Migrations are forward-only. Up to S5 the schema changes keep the previous release working, so
 redeploying it is possible. **S6 is the point of no return.**
+
+After a rollback to a server without the selector, the `integration` field is ignored and a
+retry of a selector request with the same `Idempotency-Key` finds a different hash and answers
+`422 IDEMPOTENCY_KEY_REUSED`; nothing is sent twice.
 
 S4 needs care: it drops an index, and once it has been used an organization can hold several
 integrations and several active connections, which the S3 admin screens and per-organization

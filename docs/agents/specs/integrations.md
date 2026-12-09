@@ -30,7 +30,7 @@ holding an **active** SMTP connection.
 | --- | --- |
 | [data-model.md](integrations/data-model.md) | The `integrations` and `api_token_integrations` tables, the changes to `smtp_connections`, the single-active rule per integration, deletion and the backfill. |
 | [admin-api.md](integrations/admin-api.md) | Integration endpoints, SMTP connections nested under integrations, `integrationIds` on API token creation, errors and operator log. |
-| [sending.md](integrations/sending.md) | Token-scoped send resolution and the no-candidate failure on `POST /v1/messages`. |
+| [sending.md](integrations/sending.md) | Token-scoped send resolution, the no-candidate failure and the request selector (`integration` body field) on `POST /v1/messages`. |
 | [frontend.md](integrations/frontend.md) | Integration screens, SMTP connections inside an integration, integration links on API tokens. |
 | [rollout.md](integrations/rollout.md) | Backward compatibility, deploy-order constraint, migration sequence and the order of the implementation slices S1–S6. |
 
@@ -49,6 +49,7 @@ holding an **active** SMTP connection.
 | No-candidate failure | `409 NO_SMTP_CONNECTION` kept, new token-centric message, one code for every cause, no detail, no fallback | Additive on `/v1`; falling back would send from a sender the token was not granted |
 | Tokens with no candidate | No sending power; never an implicit "all integrations" | No state change may widen a restricted token |
 | Backfill | One `default` integration per organization holding all its connections; every existing token linked to it, once, by migration | Current clients keep working as today |
+| Request selector | Optional body field `integration` holding the slug; unknown, unlinked or foreign slug answers one identical `422 UNKNOWN_INTEGRATION`; enters the `Idempotency-Key` fingerprint only when present; key scope stays per organization | One body field is validated, documented and typed with the rest of the payload; no oracle; selector-less hashes stay valid |
 | Wire compatibility | Additive on `/v1` | `/v1` is additive-only; a breaking change would need `/v2` and a major of both clients |
 | Test email | Untouched: any connection of the organization, by id | Diagnostic path, not the client-facing surface |
 
@@ -61,7 +62,7 @@ In scope:
 - integration links on API token creation;
 - token-scoped send resolution and the reworded `NO_SMTP_CONNECTION` message;
 - the migration and backfill;
-- the request selector (decided by #313);
+- the request selector: the optional `integration` body field (decided in #313);
 - the docs, specs and client fixtures these touch.
 
 It also **resolves two existing Pending decisions**:
@@ -87,7 +88,10 @@ Explicitly out of scope:
 - moving an SMTP connection between integrations;
 - integration-level settings beyond `slug`, `name` and `enabled` (no per-integration
   `fromAddress` override, quotas or rate limits);
-- changes to the test email route, to the send flow, or to any send-time check.
+- changes to the test email route, to the send flow, or to any send-time check;
+- the request selector's follow-ups: a default selector per token or client, a list of fallback
+  integrations, the selector on the SMTP connection test email, and the selector in the Python
+  client (follow-up #315, which does not block its first release).
 
 ## Alternatives considered
 
@@ -116,7 +120,14 @@ Explicitly out of scope:
 - **No oracles.** Token creation answers the same `400` message for empty, unknown and foreign
   integration ids; admin `:id` routes keep the uniform `404` for foreign ids; the no-candidate
   answer carries no detail; the selector's answer for a foreign slug must equal the one for a
-  non-existent slug.
+  non-existent slug. The `422 UNKNOWN_INTEGRATION` answer and the work behind it are identical
+  for unknown, unlinked and foreign slugs (lookups limited to the token's own links), and the
+  message never echoes the submitted slug.
+- **Selector input.** The slug is format-validated (`^[a-z0-9-]{1,64}$`, rejecting a trailing
+  newline, which PCRE `$` alone would allow) before use and bound as a query parameter. A
+  successful send stays at one query; the extra lookup that tells `422` from `409` exists only on
+  the failure path. No new log line or field: the `connectionId` of the existing
+  `smtp-send-attempt` line identifies the integration used.
 - **Order of checks unchanged.** `401` (token) and `403` (scope) are decided before any
   integration lookup, so resolution can never widen access or change an authentication answer.
 - **Smaller blast radius.** A leaked token reaches only its linked integrations, and disabling
@@ -131,27 +142,13 @@ Explicitly out of scope:
 
 ## Pending decisions
 
-- **Pending decision** (#313): the **request selector** — how a client names an integration in
-  `POST /v1/messages` (a body field, a dedicated header or a query parameter), whether it
-  enters the `Idempotency-Key` fingerprint, and how an unknown, unlinked or other-organization
-  slug is answered. Pinned constraints and details:
-  [sending.md](integrations/sending.md#request-selector).
-
-  Already pinned:
-
-  - the selector names an integration by its `slug`;
-  - it narrows the candidates but never bypasses the enabled and active-connection filters;
-  - a slug of another organization answers exactly like a non-existent one;
-  - it is optional and additive on `/v1`.
-
-No implementation slice that depends on the selector may start before #313 is closed.
+The request selector (#313) is decided: see [sending.md](integrations/sending.md#request-selector).
 
 Smaller open items are marked **Pending decision** where they will be decided:
 
 | Question | File |
 | --- | --- |
 | Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
-| Does the per-organization `Idempotency-Key` scope still fit tokens with different links? | [sending.md > Idempotency-Key](integrations/sending.md#idempotency-key) |
 | The exact messages of the new validation rules (`slug`, `integrationIds`) | [admin-api.md > Field rules](integrations/admin-api.md#field-rules), [admin-api.md > `POST /api-tokens.json`](integrations/admin-api.md#post-api-tokensjson) |
 | Is `"slug": null` on integration `PATCH` rejected? | [admin-api.md > `PATCH`](integrations/admin-api.md#patch-integrationsidjson) |
 | Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
@@ -171,7 +168,7 @@ where each part ends up.
 | --- | --- |
 | [data-model.md](integrations/data-model.md) | [organizations/data-model.md](../organizations/data-model.md) and `organizations/data-model/` (new `integrations.md` and `api-token-integrations.md`; updated [smtp-connections.md](../organizations/data-model/smtp-connections.md) and [api-tokens.md](../organizations/data-model/api-tokens.md)), [email/smtp-connections.md](../email/smtp-connections.md) |
 | [admin-api.md](integrations/admin-api.md) | `api/endpoints/pidgey-admin/` (new `integrations.md`; updated [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md) and [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md)), [api/endpoints/pidgey-admin.md](../api/endpoints/pidgey-admin.md) |
-| [sending.md](integrations/sending.md) | [api/endpoints/sending.md](../api/endpoints/sending.md), [email/failures.md](../email/failures.md), [email/send-flow.md](../email/send-flow.md), [api/conventions/errors.md](../api/conventions/errors.md), [api/authentication/api-tokens.md](../api/authentication/api-tokens.md), [clients.md](../clients.md), [clients/nodejs.md](../clients/nodejs.md), the [Python client spec](python-client.md) parts under `specs/python-client/` |
+| [sending.md](integrations/sending.md) | [api/endpoints/sending.md](../api/endpoints/sending.md), [email/failures.md](../email/failures.md), [email/send-flow.md](../email/send-flow.md), [api/conventions/errors.md](../api/conventions/errors.md), [api/endpoints/openapi.md](../api/endpoints/openapi.md), [api/authentication/api-tokens.md](../api/authentication/api-tokens.md), [clients.md](../clients.md), [clients/nodejs.md](../clients/nodejs.md), [clients/cli.md](../clients/cli.md), the public guides under `docs/guides/`, the OpenAPI document `source/openapi/v1.json`, the [Python client spec](python-client.md) parts under `specs/python-client/` |
 | [frontend.md](integrations/frontend.md) | [frontend/screens.md](../frontend/screens.md), [frontend/testing.md](../frontend/testing.md) |
 | [rollout.md](integrations/rollout.md) | Nothing permanent: it is deleted with the spec |
 
