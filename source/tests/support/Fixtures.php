@@ -210,6 +210,26 @@ final class Fixtures
     }
 
     /**
+     * Inserts an organization integration and returns its id, creating an organization when none
+     * is given.
+     *
+     * Defaults: a unique slug and name, enabled.
+     */
+    public function integration(
+        ?int $organizationId = null,
+        ?string $slug = null,
+        ?string $name = null,
+        bool $enabled = true,
+    ): int {
+        return $this->insert('integrations', [
+            'organization_id' => $organizationId ?? $this->organization(),
+            'slug' => $slug ?? $this->unique('integration'),
+            'name' => $name ?? $this->unique('Integration'),
+            'enabled' => (int) $enabled,
+        ]);
+    }
+
+    /**
      * Inserts an organization SMTP connection and returns its id, creating an organization when
      * none is given.
      *

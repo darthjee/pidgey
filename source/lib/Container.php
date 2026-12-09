@@ -40,6 +40,7 @@ use Pidgey\Repository\AccountEditLockoutRepository;
 use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\AuthorizationRequestRepository;
 use Pidgey\Repository\IdempotencyKeyRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\PasswordResetTokenRepository;
 use Pidgey\Repository\RefreshTokenRepository;
@@ -79,6 +80,8 @@ final class Container
     private ?AccountEditLockoutRepository $accountEditLockoutRepository = null;
 
     private ?ApiTokenRepository $apiTokenRepository = null;
+
+    private ?IntegrationRepository $integrationRepository = null;
 
     private ?SmtpConnectionRepository $smtpConnectionRepository = null;
 
@@ -592,6 +595,18 @@ final class Container
     public function apiTokenRepository(): ApiTokenRepository
     {
         return $this->apiTokenRepository ??= new ApiTokenRepository($this->pdo());
+    }
+
+    /**
+     * Returns the `integrations` repository, bound to the request's connection.
+     *
+     * @return IntegrationRepository
+     *
+     * @throws RuntimeException When a required DB_* variable is missing or invalid.
+     */
+    public function integrationRepository(): IntegrationRepository
+    {
+        return $this->integrationRepository ??= new IntegrationRepository($this->pdo());
     }
 
     /**
