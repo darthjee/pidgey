@@ -13,7 +13,7 @@ use PDOException;
 use Pidgey\Model\ApiToken;
 
 /**
- * Reads and writes the `api_tokens` table.
+ * Reads and writes the `api_tokens` table and its `api_token_integrations` links.
  *
  * Stores the SHA-256 hex digest of each token and its non-secret display prefix only, never
  * the plain token: hashing happens in `Pidgey\Auth\ApiTokens`, before the call.
@@ -72,6 +72,41 @@ final class ApiTokenRepository
 
         return $this->findInOrganization($organizationId, $id)
             ?? throw new LogicException("API token {$id} was inserted but cannot be read back.");
+    }
+
+    /**
+     * Links an API token to an integration, only when both belong to the organization (a foreign
+     * key cannot express it). Links are written when the token is created and never changed, so
+     * run it in the token's insert transaction.
+     *
+     * @param integer $organizationId Organization both rows must belong to.
+     * @param integer $apiTokenId     Token to link.
+     * @param integer $integrationId  Integration the token may send through.
+     *
+     * @return void
+     *
+     * @throws PDOException   When the statement fails (e.g. the link already exists).
+     * @throws LogicException When nothing was linked: a row is unknown or of another organization.
+     */
+    public function linkIntegration(int $organizationId, int $apiTokenId, int $integrationId): void
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO api_token_integrations (api_token_id, integration_id) '
+            . 'SELECT t.id, i.id FROM api_tokens t '
+            . 'JOIN integrations i ON i.organization_id = t.organization_id '
+            . 'WHERE t.organization_id = :organization_id AND t.id = :api_token_id AND i.id = :integration_id',
+        );
+        $statement->execute([
+            'organization_id' => $organizationId,
+            'api_token_id' => $apiTokenId,
+            'integration_id' => $integrationId,
+        ]);
+
+        if ($statement->rowCount() !== 1) {
+            throw new LogicException(
+                "API token {$apiTokenId} cannot be linked to integration {$integrationId}.",
+            );
+        }
     }
 
     /**

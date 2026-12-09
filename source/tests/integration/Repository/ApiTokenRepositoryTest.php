@@ -6,8 +6,11 @@ namespace Pidgey\Tests\Integration\Repository;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use LogicException;
+use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\Env;
@@ -286,5 +289,65 @@ final class ApiTokenRepositoryTest extends RepositoryTestCase
             '2026-11-22 13:00:00',
             $this->repository->findInOrganization($organizationId, $id)?->lastUsedAt?->format('Y-m-d H:i:s'),
         );
+    }
+
+    public function testLinkIntegrationLinksATokenToAnIntegrationOfItsOrganization(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $id = $this->fixtures->apiToken(organizationId: $organizationId);
+        $integrationId = $this->fixtures->integration($organizationId);
+
+        $this->repository->linkIntegration($organizationId, $id, $integrationId);
+
+        $this->assertSame([$integrationId], $this->linkedIntegrationIds($id));
+    }
+
+    /**
+     * Which of the three arguments belong to another organization.
+     *
+     * @return array<string, array{bool, bool, bool}>
+     */
+    public static function foreignLinks(): array
+    {
+        return [
+            'foreign integration' => [false, false, true],
+            'foreign token' => [false, true, false],
+            'foreign caller' => [true, false, false],
+            'foreign token and integration' => [false, true, true],
+        ];
+    }
+
+    #[DataProvider('foreignLinks')]
+    public function testLinkIntegrationNeverCrossesOrganizations(
+        bool $foreignCaller,
+        bool $foreignToken,
+        bool $foreignIntegration,
+    ): void {
+        $own = $this->fixtures->organization();
+        $other = $this->fixtures->organization();
+        $id = $this->fixtures->apiToken(organizationId: $foreignToken ? $other : $own);
+        $integrationId = $this->fixtures->integration($foreignIntegration ? $other : $own);
+
+        try {
+            $this->repository->linkIntegration($foreignCaller ? $other : $own, $id, $integrationId);
+            $this->fail('Expected a LogicException.');
+        } catch (LogicException $exception) {
+            $this->assertStringContainsString('cannot be linked', $exception->getMessage());
+        }
+
+        $this->assertSame([], $this->linkedIntegrationIds($id));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function linkedIntegrationIds(int $apiTokenId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT integration_id FROM api_token_integrations WHERE api_token_id = :id ORDER BY integration_id',
+        );
+        $statement->execute(['id' => $apiTokenId]);
+
+        return $statement->fetchAll(PDO::FETCH_COLUMN);
     }
 }

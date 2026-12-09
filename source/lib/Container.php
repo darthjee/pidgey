@@ -440,8 +440,8 @@ final class Container
     }
 
     /**
-     * Returns the API tokens service, built from the `api_tokens` repository on the first call
-     * (which opens the connection).
+     * Returns the API tokens service, built from the `api_tokens` and `integrations` repositories
+     * and the transaction helper on the first call (which opens the connection).
      *
      * @return ApiTokens
      *
@@ -449,7 +449,11 @@ final class Container
      */
     public function apiTokens(): ApiTokens
     {
-        return $this->apiTokens ??= new ApiTokens($this->apiTokenRepository());
+        return $this->apiTokens ??= new ApiTokens(
+            $this->apiTokenRepository(),
+            $this->integrationRepository(),
+            $this->transaction(),
+        );
     }
 
     /**
