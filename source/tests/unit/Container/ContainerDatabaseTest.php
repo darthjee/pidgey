@@ -36,6 +36,7 @@ use Pidgey\Infra\UserApproval;
 use Pidgey\Repository\AccountEditLockoutRepository;
 use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\AuthorizationRequestRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\PasswordResetTokenRepository;
 use Pidgey\Repository\RefreshTokenRepository;
@@ -78,6 +79,7 @@ use RuntimeException;
 #[UsesClass(AuthorizationRequestRepository::class)]
 #[UsesClass(AccountEditLockoutRepository::class)]
 #[UsesClass(ApiTokenRepository::class)]
+#[UsesClass(IntegrationRepository::class)]
 #[UsesClass(SmtpConnectionRepository::class)]
 #[UsesClass(AppPath::class)]
 #[UsesClass(SessionSettings::class)]
@@ -197,6 +199,11 @@ final class ContainerDatabaseTest extends ContainerTestCase
                 ['userRepository', 'pdo'],
             ],
             'apiToken' => ['apiTokenRepository', ApiTokenRepository::class, ['organizationRepository', 'pdo']],
+            'integration' => [
+                'integrationRepository',
+                IntegrationRepository::class,
+                ['organizationRepository', 'pdo'],
+            ],
             'smtpConnection' => [
                 'smtpConnectionRepository',
                 SmtpConnectionRepository::class,

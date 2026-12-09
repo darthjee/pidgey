@@ -1,6 +1,6 @@
 # Integrations: Data Model (spec)
 
-Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). The shared
+Part of the [integrations spec](../integrations.md) (epic #311; only S1 is built). The shared
 conventions (keys, `ON DELETE RESTRICT`, timestamps, charset) are in
 [organizations/data-model/conventions.md](../../organizations/data-model/conventions.md); the
 current tables in
@@ -106,7 +106,7 @@ Indexes: primary key `(api_token_id, integration_id)`; `integration_id`.
 
 The composite primary key is an exception to the "every table has an `id`" convention of
 [conventions.md](../../organizations/data-model/conventions.md#keys): the pair is the row's
-identity. The data-model conventions record it when the table is folded in.
+identity. The data-model conventions record it.
 
 - **By id**, with a real foreign key on both ends.
 - **Same organization on both ends.** A foreign key cannot express it: the repository only

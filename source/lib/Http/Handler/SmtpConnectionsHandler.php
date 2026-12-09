@@ -18,6 +18,7 @@ use Pidgey\Http\SmtpConnectionRules;
 use Pidgey\Http\ValidationFailedException;
 use Pidgey\Infra\Transaction;
 use Pidgey\Model\SmtpConnection;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Throwable;
 
@@ -34,13 +35,15 @@ final class SmtpConnectionsHandler extends RequestHandler
     /**
      * Builds the handler.
      *
-     * @param SmtpConnectionRepository $connections The `smtp_connections` repository.
-     * @param Transaction              $transaction Runs the create atomically.
-     * @param PasswordCipher           $cipher      Encrypts the SMTP password.
-     * @param OperatorLog              $operatorLog Writes the operator log line.
+     * @param SmtpConnectionRepository $connections  The `smtp_connections` repository.
+     * @param IntegrationRepository    $integrations The `integrations` repository.
+     * @param Transaction              $transaction  Runs the create atomically.
+     * @param PasswordCipher           $cipher       Encrypts the SMTP password.
+     * @param OperatorLog              $operatorLog  Writes the operator log line.
      */
     public function __construct(
         private readonly SmtpConnectionRepository $connections,
+        private readonly IntegrationRepository $integrations,
         private readonly Transaction $transaction,
         private readonly PasswordCipher $cipher,
         private readonly OperatorLog $operatorLog,
@@ -58,6 +61,7 @@ final class SmtpConnectionsHandler extends RequestHandler
     {
         return new self(
             $container->smtpConnectionRepository(),
+            $container->integrationRepository(),
             $container->transaction(),
             $container->passwordCipher(),
             $container->operatorLog(),
@@ -106,8 +110,9 @@ final class SmtpConnectionsHandler extends RequestHandler
     /**
      * Validates the body and creates the connection, inactive; answers `201` with the item.
      *
-     * Ordering, in one transaction: insert with no password, encrypt with the new id, store the
-     * ciphertext, reload. Any failure rolls the whole create back.
+     * Ordering, in one transaction: get or create the organization's `default` integration, insert
+     * in it with no password, encrypt with the new id, store the ciphertext, reload. Any failure
+     * rolls the whole create back.
      *
      * @param ProcessingRequest $request The request being dispatched.
      * @param AuthenticatedUser $user    The caller.
@@ -125,6 +130,7 @@ final class SmtpConnectionsHandler extends RequestHandler
         $connection = $this->transaction->run(function () use ($fields, $organizationId): SmtpConnection {
             $created = $this->connections->create(
                 $organizationId,
+                $this->integrations->findOrCreateDefault($organizationId)->id,
                 $fields['name'],
                 $fields['host'],
                 $fields['port'],

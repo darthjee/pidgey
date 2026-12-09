@@ -22,6 +22,11 @@ Indexes: unique `token_hash`, `organization_id`.
 
 Scopes are stored as a `JSON` column, not a join table.
 
+Each new token is linked to its organization's
+[`default` integration](integrations.md#the-default-integration) through
+[`api_token_integrations`](api-token-integrations.md). The link does not affect authentication
+or sending yet.
+
 ## Pending decisions
 
 None.

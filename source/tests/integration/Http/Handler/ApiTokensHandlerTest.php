@@ -11,6 +11,7 @@ use Pidgey\Http\OperatorLog;
 use PHPUnit\Framework\Attributes\CoversClass;
 use Pidgey\Auth\ApiTokens;
 use Pidgey\Repository\ApiTokenRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 
 /**
@@ -21,6 +22,7 @@ use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 #[CoversClass(ApiTokenRules::class)]
 #[CoversClass(ApiTokens::class)]
 #[CoversClass(ApiTokenRepository::class)]
+#[CoversClass(IntegrationRepository::class)]
 final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
 {
     private const PATH = '/api-tokens.json';
@@ -73,6 +75,9 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
         $row = $this->row('api_tokens', 'id', $item['id']);
         $this->assertSame(hash('sha256', $item['token']), $row['token_hash']);
         $this->assertSame($user->organizationId, (int) $row['organization_id']);
+        $integration = $this->row('integrations', 'organization_id', $user->organizationId);
+        $link = $this->row('api_token_integrations', 'api_token_id', $item['id']);
+        $this->assertSame($integration['id'], $link['integration_id']);
 
         $list = $this->send($user, 'GET', self::PATH);
         $this->assertStringNotContainsString($item['token'], $list->body());

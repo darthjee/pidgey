@@ -3,8 +3,9 @@
 ## Registration flow
 
 1. A person submits a username, an email, a password and an organization name.
-2. Pidgey creates a **new** organization and the user (linked to it) in a single
-   transaction. The user's `status` is set at insert time:
+2. Pidgey creates a **new** organization, its
+   [`default` integration](data-model/integrations.md#the-default-integration) and the user
+   (linked to the organization) in a single transaction. The user's `status` is set at insert time:
    - `approved` only when `USER_APPROVAL_REQUIRED` is exactly `false`;
    - `pending` otherwise (the default).
 3. A session is started for the new user (access and refresh tokens; mechanics in

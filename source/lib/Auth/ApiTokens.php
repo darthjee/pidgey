@@ -7,9 +7,12 @@ namespace Pidgey\Auth;
 use JsonException;
 use LogicException;
 use PDOException;
+use Pidgey\Infra\Transaction;
 use Pidgey\Model\ApiToken;
 use Pidgey\Repository\ApiTokenRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Random\RandomException;
+use Throwable;
 
 /**
  * Lists, creates and revokes the API tokens of an organization.
@@ -22,10 +25,15 @@ final class ApiTokens
     /**
      * Builds the service.
      *
-     * @param ApiTokenRepository $repository The `api_tokens` repository.
+     * @param ApiTokenRepository    $repository   The `api_tokens` repository.
+     * @param IntegrationRepository $integrations The `integrations` repository.
+     * @param Transaction           $transaction  Writes a token and its link atomically.
      */
-    public function __construct(private readonly ApiTokenRepository $repository)
-    {
+    public function __construct(
+        private readonly ApiTokenRepository $repository,
+        private readonly IntegrationRepository $integrations,
+        private readonly Transaction $transaction,
+    ) {
     }
 
     /**
@@ -45,7 +53,8 @@ final class ApiTokens
     }
 
     /**
-     * Creates a token from already validated input.
+     * Creates a token from already validated input, linked to the organization's `default`
+     * integration (created when missing), all in one transaction.
      *
      * @param integer  $organizationId Organization the token belongs to.
      * @param string   $name           Label shown in the UI.
@@ -57,19 +66,22 @@ final class ApiTokens
      *
      * @throws RandomException When no source of randomness is available.
      * @throws JsonException   When the scopes cannot be encoded as JSON.
-     * @throws PDOException    When the statement fails.
-     * @throws LogicException  When the inserted row cannot be read back.
+     * @throws PDOException    When a statement fails.
+     * @throws LogicException  When an inserted row cannot be read back or linked, or a
+     *                         transaction is already active.
+     * @throws Throwable       Whatever else a step throws; the create is rolled back.
      */
     public function create(int $organizationId, string $name, array $scopes): CreatedApiToken
     {
         $plain = ApiTokenValue::generate();
-        $token = $this->repository->create(
-            $organizationId,
-            $name,
-            ApiTokenValue::PREFIX,
-            ApiTokenValue::hash($plain),
-            $scopes,
-        );
+        $digest = ApiTokenValue::hash($plain);
+        $token = $this->transaction->run(function () use ($organizationId, $name, $digest, $scopes): ApiToken {
+            $integration = $this->integrations->findOrCreateDefault($organizationId);
+            $token = $this->repository->create($organizationId, $name, ApiTokenValue::PREFIX, $digest, $scopes);
+            $this->repository->linkIntegration($organizationId, $token->id, $integration->id);
+
+            return $token;
+        });
 
         return new CreatedApiToken($token, $plain);
     }

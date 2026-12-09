@@ -37,9 +37,11 @@ final class SmtpConnectionRepository
      *
      * `$encryptedPassword` is the ciphertext produced by the service, stored as opaque bytes.
      * The rule that `username` and password are both set or both empty, and deciding which
-     * connection is active, are the callers' jobs.
+     * connection is active, are the callers' jobs, as is passing an integration of the same
+     * organization.
      *
      * @param integer        $organizationId    Organization the connection belongs to.
+     * @param integer        $integrationId     Integration of that organization holding it.
      * @param string         $name              Label shown in the UI.
      * @param string         $host              SMTP server hostname.
      * @param integer        $port              SMTP port.
@@ -55,6 +57,7 @@ final class SmtpConnectionRepository
      */
     public function create(
         int $organizationId,
+        int $integrationId,
         string $name,
         string $host,
         int $port,
@@ -65,10 +68,12 @@ final class SmtpConnectionRepository
     ): SmtpConnection {
         $statement = $this->pdo->prepare(
             'INSERT INTO smtp_connections '
-            . '(organization_id, name, host, port, encryption, username, password, from_address) '
-            . 'VALUES (:organization_id, :name, :host, :port, :encryption, :username, :password, :from_address)',
+            . '(organization_id, integration_id, name, host, port, encryption, username, password, from_address) '
+            . 'VALUES (:organization_id, :integration_id, :name, :host, :port, :encryption, :username, '
+            . ':password, :from_address)',
         );
         $statement->bindValue('organization_id', $organizationId, PDO::PARAM_INT);
+        $statement->bindValue('integration_id', $integrationId, PDO::PARAM_INT);
         $statement->bindValue('name', $name, PDO::PARAM_STR);
         $statement->bindValue('host', $host, PDO::PARAM_STR);
         $statement->bindValue('port', $port, PDO::PARAM_INT);

@@ -13,7 +13,10 @@
   | `authorization_requests` | `AuthorizationRequest` |
   | `account_edit_lockouts` | `AccountEditLockout` |
   | `api_tokens` | `ApiToken` |
+  | `integrations` | `Integration` |
   | `smtp_connections` | `SmtpConnection` |
+
+  The join table `api_token_integrations` has no entity: nothing reads its rows as objects.
 
 - `final readonly class`, with **public promoted constructor properties**, one per column.
   No setters, no behaviour that touches the database. A change is a repository call; the

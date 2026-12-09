@@ -48,14 +48,16 @@ Side effects, in order:
 2. Hash the password (see [Password hashing](../auth.md#password-hashing)).
 3. In **one transaction**:
    1. insert the organization with `name = organizationName`;
-   2. insert the user with that `organization_id`, `is_admin = false`, and `status`:
+   2. insert its
+      [`default` integration](../../../organizations/data-model/integrations.md#the-default-integration);
+   3. insert the user with that `organization_id`, `is_admin = false`, and `status`:
       `approved` only when `USER_APPROVAL_REQUIRED` is exactly `false`, otherwise `pending`
       (see [architecture/configuration.md](../../../architecture/configuration.md));
-   3. start a new session (insert the first refresh token, see
+   4. start a new session (insert the first refresh token, see
       [sessions.md](../../authentication/sessions.md#sessions)).
 4. If the user insert hits a unique-index violation (a concurrent register took the name
    between the pre-check and the insert), the **whole transaction is rolled back**,
-   organization included, and the answer is the same `409`: `USERNAME_TAKEN` when the
+   organization and integration included, and the answer is the same `409`: `USERNAME_TAKEN` when the
    username is taken (checked first), otherwise `EMAIL_TAKEN`.
 
 The response is the same for `pending` and `approved` users; a `pending` user's session is

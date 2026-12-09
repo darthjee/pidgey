@@ -2,7 +2,10 @@
 
 ## Keys
 
-- Every table has a `BIGINT AUTO_INCREMENT` primary key `id`.
+- Every table has a `BIGINT AUTO_INCREMENT` primary key `id`. The exception is the join table
+  [`api_token_integrations`](api-token-integrations.md): its primary key is the composite
+  `(api_token_id, integration_id)`, the row's identity, and it has no `id`, `created_at` or
+  `updated_at`.
 - Every reference column is named `<entity>_id` (e.g. `organization_id`, `user_id`), typed
   `BIGINT`, and backed by a **physical** `FOREIGN KEY` constraint.
 - Foreign keys, indexes and unique constraints are declared **inside** `CREATE TABLE`, so each

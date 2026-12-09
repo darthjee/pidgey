@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pidgey\Tests\Integration\Repository;
 
+use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -44,6 +45,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
 
         $connection = $this->repository->create(
             $organizationId,
+            $this->fixtures->integration($organizationId),
             'Primary relay',
             'smtp.example.com',
             587,
@@ -76,6 +78,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
 
         $connection = $this->repository->create(
             $organizationId,
+            $this->fixtures->integration($organizationId),
             'Authenticated relay',
             'smtp.example.com',
             465,
@@ -105,6 +108,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $password = str_repeat("\u{1F426}", 255);
         $connection = $this->repository->create(
             $organizationId,
+            $this->fixtures->integration($organizationId),
             'Largest password',
             'smtp.example.com',
             587,
@@ -124,6 +128,33 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertSame($password, $cipher->decrypt((string) $read, $organizationId, $connection->id));
     }
 
+    public function testCreateStoresTheIntegrationAndTheOrganization(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
+
+        $connection = $this->repository->create(
+            $organizationId,
+            $integrationId,
+            'Relay',
+            'smtp.example.com',
+            25,
+            SmtpEncryption::None,
+            null,
+            null,
+            'noreply@example.com',
+        );
+
+        $statement = $this->pdo->prepare(
+            'SELECT organization_id, integration_id FROM smtp_connections WHERE id = :id',
+        );
+        $statement->execute(['id' => $connection->id]);
+        $this->assertSame(
+            ['organization_id' => $organizationId, 'integration_id' => $integrationId],
+            $statement->fetch(PDO::FETCH_ASSOC),
+        );
+    }
+
     public function testCreateStartsInactiveEvenWhenAnotherConnectionIsActive(): void
     {
         $organizationId = $this->fixtures->organization();
@@ -131,6 +162,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
 
         $connection = $this->repository->create(
             $organizationId,
+            $this->fixtures->integration($organizationId),
             'Second relay',
             'smtp.example.com',
             25,
@@ -152,6 +184,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
 
         $this->repository->create(
             $maxId + 1000000,
+            $this->fixtures->integration(),
             'Orphan',
             'smtp.example.com',
             25,

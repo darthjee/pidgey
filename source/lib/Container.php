@@ -40,6 +40,7 @@ use Pidgey\Repository\AccountEditLockoutRepository;
 use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\AuthorizationRequestRepository;
 use Pidgey\Repository\IdempotencyKeyRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\PasswordResetTokenRepository;
 use Pidgey\Repository\RefreshTokenRepository;
@@ -79,6 +80,8 @@ final class Container
     private ?AccountEditLockoutRepository $accountEditLockoutRepository = null;
 
     private ?ApiTokenRepository $apiTokenRepository = null;
+
+    private ?IntegrationRepository $integrationRepository = null;
 
     private ?SmtpConnectionRepository $smtpConnectionRepository = null;
 
@@ -428,6 +431,7 @@ final class Container
         return $this->registration ??= new Registration(
             $this->transaction(),
             $this->organizationRepository(),
+            $this->integrationRepository(),
             $this->userRepository(),
             $this->sessions(),
             $this->passwords(),
@@ -436,8 +440,8 @@ final class Container
     }
 
     /**
-     * Returns the API tokens service, built from the `api_tokens` repository on the first call
-     * (which opens the connection).
+     * Returns the API tokens service, built from the `api_tokens` and `integrations` repositories
+     * and the transaction helper on the first call (which opens the connection).
      *
      * @return ApiTokens
      *
@@ -445,7 +449,11 @@ final class Container
      */
     public function apiTokens(): ApiTokens
     {
-        return $this->apiTokens ??= new ApiTokens($this->apiTokenRepository());
+        return $this->apiTokens ??= new ApiTokens(
+            $this->apiTokenRepository(),
+            $this->integrationRepository(),
+            $this->transaction(),
+        );
     }
 
     /**
@@ -592,6 +600,18 @@ final class Container
     public function apiTokenRepository(): ApiTokenRepository
     {
         return $this->apiTokenRepository ??= new ApiTokenRepository($this->pdo());
+    }
+
+    /**
+     * Returns the `integrations` repository, bound to the request's connection.
+     *
+     * @return IntegrationRepository
+     *
+     * @throws RuntimeException When a required DB_* variable is missing or invalid.
+     */
+    public function integrationRepository(): IntegrationRepository
+    {
+        return $this->integrationRepository ??= new IntegrationRepository($this->pdo());
     }
 
     /**

@@ -71,6 +71,14 @@ final class SchemaTablesTest extends SchemaTestCase
                 'idempotency_keys',
                 self::COLLATION,
             ],
+            'integrations' => [
+                'integrations',
+                self::COLLATION,
+            ],
+            'api_token_integrations' => [
+                'api_token_integrations',
+                self::COLLATION,
+            ],
         ];
     }
 

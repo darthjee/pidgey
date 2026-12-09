@@ -2,9 +2,10 @@
 
 ## Organization
 
-- Has many Users, many SMTP Connections and many API Tokens.
-- Created at registration, together with its first user, in the same transaction (see
-  [bootstrap.md](bootstrap.md)).
+- Has many Users, many SMTP Connections, many API Tokens and its Integrations (today only the
+  [`default` one](data-model/integrations.md#the-default-integration)).
+- Created at registration, together with its `default` integration and its first user, in the
+  same transaction (see [bootstrap.md](bootstrap.md)).
 - Never deleted in v1.
 
 ## User

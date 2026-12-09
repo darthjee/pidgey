@@ -15,6 +15,7 @@ use Pidgey\Http\SmtpConnectionPayload;
 use Pidgey\Http\SmtpConnectionRules;
 use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\PdoFactory;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 use RuntimeException;
@@ -26,6 +27,7 @@ use RuntimeException;
 #[CoversClass(SmtpConnectionPayload::class)]
 #[CoversClass(SmtpConnectionRules::class)]
 #[CoversClass(SmtpConnectionRepository::class)]
+#[CoversClass(IntegrationRepository::class)]
 final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 {
     private const PATH = '/smtp-connections.json';
@@ -131,6 +133,49 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $stored = (string) $this->storedPassword($item['id']);
         $this->assertSame($password, self::cipher()->decrypt($stored, $user->organizationId, $item['id']));
         $this->assertOperatorLogged(OperatorLog::SMTP_CONNECTION_CREATE, $user, $item['id']);
+    }
+
+    public function testCreatesTheConnectionInTheDefaultIntegration(): void
+    {
+        $user = $this->account();
+        $organizationId = $user->organizationId;
+        $this->fixtures->integration($organizationId, 'other');
+        $integrationId = $this->fixtures->integration($organizationId, 'default');
+
+        $response = $this->send($user, 'POST', self::PATH, self::body());
+
+        $this->assertSame(201, $response->status(), $response->body());
+        $item = self::item($response);
+        $this->assertSame(self::ITEM_KEYS, array_keys($item));
+        $row = $this->row('smtp_connections', 'id', $item['id']);
+        $this->assertSame($integrationId, (int) $row['integration_id']);
+        $this->assertSame($organizationId, (int) $row['organization_id']);
+        $this->assertSame(2, $this->rowCount('integrations'));
+    }
+
+    public function testCreatesAMissingDefaultIntegrationOnce(): void
+    {
+        // As an organization registered by the previous release: no integration yet.
+        $user = $this->account();
+
+        $first = $this->send($user, 'POST', self::PATH, self::credentialsBody());
+        $second = $this->send($user, 'POST', self::PATH, self::body());
+
+        $this->assertSame(201, $first->status(), $first->body());
+        $this->assertSame(201, $second->status(), $second->body());
+        $this->assertSame(1, $this->rowCount('integrations'));
+        $integration = $this->row('integrations', 'organization_id', $user->organizationId);
+        $this->assertSame('default', $integration['slug']);
+
+        foreach ([self::item($first), self::item($second)] as $item) {
+            $this->assertFalse($item['active']);
+            $row = $this->row('smtp_connections', 'id', $item['id']);
+            $this->assertSame((int) $integration['id'], (int) $row['integration_id']);
+        }
+
+        $id = self::item($first)['id'];
+        $stored = (string) $this->storedPassword($id);
+        $this->assertSame(self::$canary, self::cipher()->decrypt($stored, $user->organizationId, $id));
     }
 
     public function testAnUnusualPortEncryptionPairIsAccepted(): void
@@ -376,6 +421,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 
         $this->assertError($response, 500, 'INTERNAL_ERROR');
         $this->assertSame(0, $this->rowCount('smtp_connections'));
+        $this->assertSame(0, $this->rowCount('integrations'));
         $this->assertSame([], $this->operatorLines());
     }
 

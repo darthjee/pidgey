@@ -10,7 +10,7 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 | --- | --- |
 | [overview](overview.md) | What Pidgey is and is not, goals, component map, terminology. |
 | [architecture](architecture.md) | Repository layout, backend structure, database access, dependency policy. |
-| [persistence](persistence.md) | Runtime database connection, transactions, initial schema migrations, entities, repositories and their tests. |
+| [persistence](persistence.md) | Runtime database connection, transactions, schema migrations, entities, repositories and their tests. |
 | [request-handler](request-handler.md) | How HTTP requests flow through the backend: Apache rewrite, front controller, request/response, routing, request handlers, middlewares. |
 | [docker](docker.md) | Image layers, docker-compose services, volumes, Makefile targets. |
 | [organizations](organizations.md) | Organizations, users, bootstrap flow, organization scope, data model. |
@@ -29,7 +29,7 @@ docs of its area cover it.
 | Spec | Purpose |
 | --- | --- |
 | [python-client](specs/python-client.md) | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Not built yet; open decisions are owned by #273–#284. |
-| [integrations](specs/integrations.md) | Integrations grouping SMTP connections, linked to API tokens; token-scoped send resolution (epic #311). Not built yet; the request selector (the optional `integration` body field, #313) is decided and ships in slice S5. |
+| [integrations](specs/integrations.md) | Integrations grouping SMTP connections, linked to API tokens; token-scoped send resolution (epic #311). Only slice S1 (schema and backfill) is built; the request selector (the optional `integration` body field, #313) is decided and ships in slice S5. |
 
 ## Conventions
 

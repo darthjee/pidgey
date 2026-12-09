@@ -53,7 +53,18 @@ final class SchemaKeysTest extends SchemaTestCase
             ],
             'smtp_connections' => [
                 'smtp_connections',
-                ['uq_smtp_connections_active_organization_id' => ['active_organization_id']],
+                [
+                    'uq_smtp_connections_active_integration_id' => ['active_integration_id'],
+                    'uq_smtp_connections_active_organization_id' => ['active_organization_id'],
+                ],
+            ],
+            'integrations' => [
+                'integrations',
+                ['uq_integrations_organization_id_slug' => ['organization_id', 'slug']],
+            ],
+            'api_token_integrations' => [
+                'api_token_integrations',
+                [],
             ],
             'smtp_test_limits' => [
                 'smtp_test_limits',
@@ -117,7 +128,18 @@ final class SchemaKeysTest extends SchemaTestCase
             ],
             'smtp_connections' => [
                 'smtp_connections',
-                ['ix_smtp_connections_organization_id' => ['organization_id']],
+                [
+                    'ix_smtp_connections_integration_id' => ['integration_id'],
+                    'ix_smtp_connections_organization_id' => ['organization_id'],
+                ],
+            ],
+            'integrations' => [
+                'integrations',
+                ['ix_integrations_organization_id' => ['organization_id']],
+            ],
+            'api_token_integrations' => [
+                'api_token_integrations',
+                ['ix_api_token_integrations_integration_id' => ['integration_id']],
             ],
             'smtp_test_limits' => [
                 'smtp_test_limits',
@@ -180,7 +202,26 @@ final class SchemaKeysTest extends SchemaTestCase
             ],
             'smtp_connections' => [
                 'smtp_connections',
-                ['fk_smtp_connections_organization_id' => self::ORGANIZATION_FK],
+                [
+                    'fk_smtp_connections_integration_id' => self::INTEGRATION_FK,
+                    'fk_smtp_connections_organization_id' => self::ORGANIZATION_FK,
+                ],
+            ],
+            'integrations' => [
+                'integrations',
+                ['fk_integrations_organization_id' => self::ORGANIZATION_FK],
+            ],
+            'api_token_integrations' => [
+                'api_token_integrations',
+                [
+                    'fk_api_token_integrations_api_token_id' => [
+                        'column' => 'api_token_id',
+                        'referenced_table' => 'api_tokens',
+                        'referenced_column' => 'id',
+                        'delete_rule' => 'RESTRICT',
+                    ],
+                    'fk_api_token_integrations_integration_id' => self::INTEGRATION_FK,
+                ],
             ],
             'smtp_test_limits' => [
                 'smtp_test_limits',
