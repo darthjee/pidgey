@@ -50,10 +50,12 @@ use Pidgey\Infra\PdoFactory;
 use Pidgey\Infra\SystemWallClock;
 use Pidgey\Infra\Transaction;
 use Pidgey\Infra\UserApproval;
+use Pidgey\Model\Integration;
 use Pidgey\Model\Organization;
 use Pidgey\Model\Row;
 use Pidgey\Model\User;
 use Pidgey\Model\UserStatus;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\RefreshTokenRepository;
 use Pidgey\Repository\Sql;
@@ -77,6 +79,8 @@ use Pidgey\Tests\Support\SessionEndpointTestCase;
 #[UsesClass(HandlerFactory::class)]
 #[UsesClass(HttpException::class)]
 #[UsesClass(JsonResponse::class)]
+#[UsesClass(Integration::class)]
+#[UsesClass(IntegrationRepository::class)]
 #[UsesClass(Organization::class)]
 #[UsesClass(OrganizationRepository::class)]
 #[UsesClass(Passwords::class)]

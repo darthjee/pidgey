@@ -36,6 +36,7 @@ use Pidgey\Infra\UserApproval;
 use Pidgey\Repository\AccountEditLockoutRepository;
 use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\AuthorizationRequestRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\PasswordResetTokenRepository;
 use Pidgey\Repository\RefreshTokenRepository;
@@ -74,6 +75,7 @@ use RuntimeException;
 #[UsesClass(Transaction::class)]
 #[UsesClass(UserApproval::class)]
 #[UsesClass(OrganizationRepository::class)]
+#[UsesClass(IntegrationRepository::class)]
 #[UsesClass(UserRepository::class)]
 #[UsesClass(RefreshTokenRepository::class)]
 #[UsesClass(PasswordResetTokenRepository::class)]

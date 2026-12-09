@@ -9,13 +9,14 @@ use PDOException;
 use Pidgey\Http\ConflictException;
 use Pidgey\Infra\Transaction;
 use Pidgey\Model\UserStatus;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\UserRepository;
 use Random\RandomException;
 use SensitiveParameter;
 
 /**
- * Registers an organization with its first user and starts the user's session
+ * Registers an organization with its `default` integration and first user, and starts the user's session
  * (see `api/endpoints/auth/session.md#post-authregisterjson`).
  *
  * Register is the documented exception to enumeration safety: a taken username or email is
@@ -31,6 +32,7 @@ final class Registration
      *
      * @param Transaction            $transaction      Runs the inserts and the session start atomically.
      * @param OrganizationRepository $organizations    The `organizations` repository.
+     * @param IntegrationRepository  $integrations     The `integrations` repository.
      * @param UserRepository         $users            The `users` repository.
      * @param Sessions               $sessions         Starts the new user's session.
      * @param Passwords              $passwords        Hashes the password.
@@ -39,6 +41,7 @@ final class Registration
     public function __construct(
         private readonly Transaction $transaction,
         private readonly OrganizationRepository $organizations,
+        private readonly IntegrationRepository $integrations,
         private readonly UserRepository $users,
         private readonly Sessions $sessions,
         private readonly Passwords $passwords,
@@ -48,7 +51,7 @@ final class Registration
 
     /**
      * Checks that the username and email are free, hashes the password, then creates the
-     * organization, the user and the session.
+     * organization, its `default` integration, the user and the session.
      *
      * @param string $username         Trimmed, validated username.
      * @param string $email            Trimmed, validated email.
@@ -73,7 +76,8 @@ final class Registration
     }
 
     /**
-     * Creates the organization, the user and the session in one transaction.
+     * Creates the organization, its `default` integration, the user and the session in one
+     * transaction.
      *
      * A unique-index violation on the user insert (a concurrent register took the username or
      * email after the pre-check) rolls the whole transaction back, organization included, and is
@@ -103,6 +107,7 @@ final class Registration
         try {
             return $this->transaction->run(function () use ($username, $email, $digest, $organizationName) {
                 $organization = $this->organizations->create($organizationName);
+                $this->integrations->createDefault($organization->id);
                 $user = $this->users->create($organization->id, $username, $email, $digest, $this->status());
 
                 return $this->sessions->start($user);

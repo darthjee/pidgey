@@ -431,6 +431,7 @@ final class Container
         return $this->registration ??= new Registration(
             $this->transaction(),
             $this->organizationRepository(),
+            $this->integrationRepository(),
             $this->userRepository(),
             $this->sessions(),
             $this->passwords(),

@@ -26,10 +26,12 @@ use Pidgey\Infra\PdoFactory;
 use Pidgey\Infra\SystemWallClock;
 use Pidgey\Infra\Transaction;
 use Pidgey\Infra\UserApproval;
+use Pidgey\Model\Integration;
 use Pidgey\Model\Organization;
 use Pidgey\Model\Row;
 use Pidgey\Model\User;
 use Pidgey\Model\UserStatus;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\RefreshTokenRepository;
 use Pidgey\Repository\Sql;
@@ -44,6 +46,8 @@ use Pidgey\Tests\Support\SessionEndpointTestCase;
 #[UsesClass(DatabaseConfig::class)]
 #[UsesClass(Env::class)]
 #[UsesClass(HttpException::class)]
+#[UsesClass(Integration::class)]
+#[UsesClass(IntegrationRepository::class)]
 #[UsesClass(Organization::class)]
 #[UsesClass(OrganizationRepository::class)]
 #[UsesClass(Passwords::class)]
@@ -88,6 +92,17 @@ final class RegistrationTest extends SessionEndpointTestCase
         $this->assertSame((int) $user['id'], $tokens->user->id);
         $this->assertSame((int) $organization['id'], $tokens->user->organizationId);
         $this->assertFalse($tokens->user->isAdmin);
+    }
+
+    public function testRegisterCreatesOneDefaultIntegrationForTheOrganization(): void
+    {
+        $tokens = $this->register();
+
+        $integration = $this->row('integrations', 'organization_id', $tokens->user->organizationId);
+        $this->assertSame(1, $this->rowCount('integrations'));
+        $this->assertSame('default', $integration['slug']);
+        $this->assertSame('Default', $integration['name']);
+        $this->assertSame('1', (string) $integration['enabled']);
     }
 
     public function testRegisterStoresAVerifiableDigestNeverThePlainPassword(): void
@@ -213,6 +228,7 @@ final class RegistrationTest extends SessionEndpointTestCase
             $this->create(organizationName: str_repeat('x', 256));
         } finally {
             $this->assertSame(0, $this->rowCount('organizations'));
+            $this->assertSame(0, $this->rowCount('integrations'));
             $this->assertSame(0, $this->rowCount('users'));
         }
     }
@@ -238,6 +254,7 @@ final class RegistrationTest extends SessionEndpointTestCase
         }
 
         $this->assertSame(1, $this->rowCount('organizations'));
+        $this->assertSame(0, $this->rowCount('integrations'));
         $this->assertSame(0, $this->rowCount('users'));
     }
 
@@ -280,6 +297,7 @@ final class RegistrationTest extends SessionEndpointTestCase
     private function assertNothingWasCreated(): void
     {
         $this->assertSame(1, $this->rowCount('organizations'));
+        $this->assertSame(0, $this->rowCount('integrations'));
         $this->assertSame(1, $this->rowCount('users'));
         $this->assertSame(0, $this->rowCount('refresh_tokens'));
     }
