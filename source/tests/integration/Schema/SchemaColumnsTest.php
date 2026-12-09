@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pidgey\Tests\Integration\Schema;
 
+use PDO;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Pidgey\Tests\Support\SchemaTestCase;
@@ -151,6 +152,32 @@ final class SchemaColumnsTest extends SchemaTestCase
                         'default' => null,
                         'extra' => 'STORED GENERATED',
                     ],
+                    'integration_id' => self::NULLABLE_BIGINT,
+                    'active_integration_id' => [
+                        'type' => 'bigint',
+                        'nullable' => true,
+                        'default' => null,
+                        'extra' => 'STORED GENERATED',
+                    ],
+                ],
+            ],
+            'integrations' => [
+                'integrations',
+                [
+                    'id' => self::ID,
+                    'organization_id' => self::BIGINT,
+                    'slug' => ['type' => 'varchar(64)', 'nullable' => false, 'default' => null, 'extra' => ''],
+                    'name' => self::VARCHAR_255,
+                    'enabled' => ['type' => 'tinyint(1)', 'nullable' => false, 'default' => '1', 'extra' => ''],
+                    'created_at' => self::CREATED_AT,
+                    'updated_at' => self::UPDATED_AT,
+                ],
+            ],
+            'api_token_integrations' => [
+                'api_token_integrations',
+                [
+                    'api_token_id' => self::BIGINT,
+                    'integration_id' => self::BIGINT,
                 ],
             ],
             'smtp_test_limits' => [
@@ -202,18 +229,40 @@ final class SchemaColumnsTest extends SchemaTestCase
         $this->assertNull($columns['status']['default']);
     }
 
-    public function testSmtpConnectionsActiveOrganizationIdIsGeneratedFromActive(): void
+    public function testApiTokenIntegrationsHasACompositePrimaryKey(): void
+    {
+        $statement = self::pdo()->query(
+            'SELECT column_name FROM information_schema.statistics WHERE table_schema = DATABASE() '
+            . "AND table_name = 'api_token_integrations' AND index_name = 'PRIMARY' ORDER BY seq_in_index",
+        );
+
+        $this->assertSame(['api_token_id', 'integration_id'], $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function activeColumnsProvider(): array
+    {
+        return [
+            'per organization' => ['active_organization_id', 'organization_id'],
+            'per integration' => ['active_integration_id', 'integration_id'],
+        ];
+    }
+
+    #[DataProvider('activeColumnsProvider')]
+    public function testSmtpConnectionsActiveColumnIsGeneratedFromActive(string $column, string $source): void
     {
         $statement = self::pdo()->prepare(
             'SELECT generation_expression FROM information_schema.columns '
             . 'WHERE table_schema = DATABASE() AND table_name = :table AND column_name = :column',
         );
-        $statement->execute(['table' => 'smtp_connections', 'column' => 'active_organization_id']);
+        $statement->execute(['table' => 'smtp_connections', 'column' => $column]);
         $expression = strtolower((string) $statement->fetchColumn());
 
         $this->assertStringContainsString('if(', str_replace(' ', '', $expression));
         $this->assertStringContainsString('`active`', $expression);
-        $this->assertStringContainsString('`organization_id`', $expression);
+        $this->assertStringContainsString("`{$source}`", $expression);
         $this->assertStringContainsString('null', $expression);
     }
 }

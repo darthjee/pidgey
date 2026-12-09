@@ -18,9 +18,11 @@ abstract class SchemaTestCase extends IntegrationTestCase
     /** Every base table the migrations create, plus the runner's own table. */
     protected const TABLES = [
         'account_edit_lockouts',
+        'api_token_integrations',
         'api_tokens',
         'authorization_requests',
         'idempotency_keys',
+        'integrations',
         'organizations',
         'password_reset_tokens',
         'refresh_tokens',
@@ -65,6 +67,13 @@ abstract class SchemaTestCase extends IntegrationTestCase
     protected const ORGANIZATION_FK = [
         'column' => 'organization_id',
         'referenced_table' => 'organizations',
+        'referenced_column' => 'id',
+        'delete_rule' => 'RESTRICT',
+    ];
+
+    protected const INTEGRATION_FK = [
+        'column' => 'integration_id',
+        'referenced_table' => 'integrations',
         'referenced_column' => 'id',
         'delete_rule' => 'RESTRICT',
     ];
