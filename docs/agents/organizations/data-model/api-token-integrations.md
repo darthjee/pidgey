@@ -4,9 +4,9 @@ Which integrations each API token is linked to (many-to-many). Conventions are i
 [conventions.md](conventions.md).
 
 The links are shown on the
-[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item). Sending does not
-read them yet: it still resolves the organization's active connection (see
-[specs/integrations.md](../../specs/integrations.md)).
+[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item), and sending only
+uses the integrations linked to the token (see
+[connection resolution](../../api/endpoints/sending.md#connection-resolution)).
 
 ## `api_token_integrations`
 

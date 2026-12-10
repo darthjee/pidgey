@@ -66,5 +66,8 @@ and a cookie are neither checked nor rejected, and the document is served.
 
 ## Pending decisions
 
-- **Pending decision:** finer-grained scopes (e.g. per SMTP connection or per sender), if any.
+- Decided: no finer-grained scopes per SMTP connection or sender. A token is restricted to
+  some senders by its integration links
+  ([connection resolution](../endpoints/sending.md#connection-resolution)), so `send` stays the
+  only scope.
 - **Pending decision:** token expiration (an optional `expires_at`).

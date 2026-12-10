@@ -18,8 +18,9 @@ Connections are organization-scoped and managed in the admin UI, through the end
 ## Active connection
 
 Each connection also belongs to an integration of its organization (today always the
-[`default` one](../organizations/data-model/integrations.md#the-default-integration)). It does
-not affect activation or sending, which are per organization.
+[`default` one](../organizations/data-model/integrations.md#the-default-integration)).
+Activation is still per organization, while sending picks among the integrations linked to the
+API token ([connection resolution](../api/endpoints/sending.md#connection-resolution)).
 
 - A new connection always starts **inactive**; it becomes active only through the activate
   endpoint, which deactivates every other connection of the organization in the same locked

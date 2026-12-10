@@ -12,7 +12,7 @@ This page explains the envelope, lists every status and code of `POST /v1/messag
 
 ## Quick Start
 
-Read `error.code` first, then the status. For example, sending with the token of an organization that has no active SMTP connection:
+Read `error.code` first, then the status. For example, sending with a token that has no SMTP connection available:
 
 ```bash
 curl -sS -X POST https://pidgey.example.com/v1/messages -H "Authorization: Bearer $PIDGEY_TOKEN" -H 'Content-Type: application/json' -d '{"to":"alice@example.com","subject":"Your order shipped","text":"Your order #1042 is on its way."}'
@@ -22,13 +22,13 @@ Expected output (`409`):
 
 ```json
 {
-  "error": { "code": "NO_SMTP_CONNECTION", "message": "The organization has no active SMTP connection" },
+  "error": { "code": "NO_SMTP_CONNECTION", "message": "No SMTP connection is available for this API token" },
   "statusCode": 409,
   "timestamp": "2026-12-02T19:55:12.303Z"
 }
 ```
 
-Retrying does not help here: an administrator of your organization has to activate an SMTP connection in the admin UI. Then send again.
+Retrying does not help here. Pidgey sends only through an integration your token is linked to, and none of them is enabled and has an active SMTP connection. An administrator of your organization has to activate an SMTP connection for one of them in the admin UI. Then send again. A token's links are fixed: to reach another integration, create a [new token](./authentication.md#creating-a-token).
 
 ## The error envelope
 
@@ -82,7 +82,7 @@ New codes may be added to `/v1`: handle a code you do not know by its HTTP statu
 | `400` | `VALIDATION_FAILED` | Invalid field or invalid `Idempotency-Key`; see `error.details`. | Do not retry. Fix the request. |
 | `422` | `IDEMPOTENCY_KEY_REUSED` | The key was used with another payload. | Do not retry. Use a new key for a new message. |
 | `409` | `IDEMPOTENCY_KEY_IN_USE` | A request with this key is still in progress. | Do not retry automatically. See [Idempotency](./idempotency.md#a-request-still-in-flight). |
-| `409` | `NO_SMTP_CONNECTION` | The organization has no active SMTP connection. | Do not retry. An administrator activates a connection in the admin UI. |
+| `409` | `NO_SMTP_CONNECTION` | No SMTP connection is available for this API token: no integration linked to it is enabled and has an active connection. | Do not retry. An administrator activates a connection for a linked integration in the admin UI, or you use a new token linked to a usable one. |
 | `409` | `SMTP_INSECURE_CREDENTIALS` | The active connection has credentials but no encryption. | Do not retry. An administrator sets the encryption to `tls` or `ssl`. |
 | `409` | `SMTP_HOST_NOT_ALLOWED` | The host of the active connection resolves to an address that is not allowed. | Do not retry. An administrator changes the host, or asks the operator of the Pidgey. |
 | `409` | `SMTP_PASSWORD_UNREADABLE` | The stored SMTP password cannot be read. | Do not retry. An administrator enters the password again. |
@@ -153,7 +153,7 @@ The messages are fixed text, part of the API. Text from the SMTP server appears 
 | `SMTP_PROTOCOL_ERROR` | `502` | `The SMTP server sent an invalid reply` | absent | **yes** |
 | `SMTP_TIMEOUT` | `504` | `The SMTP server timed out`, possibly with a hint | absent | **yes** |
 
-`NO_SMTP_CONNECTION` (`409`, `The organization has no active SMTP connection`) belongs to the same family of connection problems, without the prefix. No `503` carries a `Retry-After` header.
+`NO_SMTP_CONNECTION` (`409`, `No SMTP connection is available for this API token`) belongs to the same family of connection problems, without the prefix. No `503` carries a `Retry-After` header.
 
 | `SMTP_REJECTED`: what was refused | `error.message` |
 | --- | --- |

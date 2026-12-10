@@ -9,7 +9,10 @@ and the response carries the outcome. There is no queue and no retry in v1.
    When the `Idempotency-Key` header is present, run the
    [idempotency key step](#idempotency-key-step) next; a replay or a conflict answers here,
    **before** the connection is resolved.
-4. Resolve the organization's **active** SMTP connection; none → `409 NO_SMTP_CONNECTION`.
+4. Resolve the SMTP connection from the **API token**: the active connection of the lowest-id
+   enabled integration of the token's organization linked to the token (see
+   [connection resolution](../api/endpoints/sending.md#connection-resolution)); none →
+   `409 NO_SMTP_CONNECTION`.
 5. Run the [send-time checks](#send-time-checks), then open the session: connect (with
    `ssl` implicit TLS, or plain then `STARTTLS` for `tls`), greeting, `EHLO`, authenticate
    if credentials exist (see [SMTP session](#smtp-session)).

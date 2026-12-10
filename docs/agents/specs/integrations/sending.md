@@ -1,6 +1,9 @@
 # Integrations: Sending (spec)
 
-Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). It
+Part of the [integrations spec](../integrations.md) (epic #311). **Built** (S3, #319):
+[resolution](#resolution) and the [no-candidate failure](#no-candidate-failure), described as
+built in [api/endpoints/sending.md](../../api/endpoints/sending.md#connection-resolution). The
+[request selector](#request-selector) is not built (S5). It
 describes only what changes on `POST /v1/messages`; everything else is as in
 [api/endpoints/sending.md](../../api/endpoints/sending.md) and
 [email/send-flow.md](../../email/send-flow.md).
@@ -104,20 +107,22 @@ The slice that ships this updates the text wherever the old one appears:
 - as-built docs: [api/endpoints/sending.md](../../api/endpoints/sending.md),
   [email/failures.md](../../email/failures.md),
   [api/conventions/errors.md](../../api/conventions/errors.md),
-  [email/send-flow.md](../../email/send-flow.md),
-  [frontend/screens.md](../../frontend/screens.md), [clients.md](../../clients.md),
-  [clients/nodejs.md](../../clients/nodejs.md), and the Python client spec under
-  [specs/python-client/](../python-client.md);
+  [email/send-flow.md](../../email/send-flow.md), [clients.md](../../clients.md) and
+  [clients/nodejs.md](../../clients/nodejs.md);
 - the public guides under `docs/guides/` (`pidgey-api/errors.md`, `pidgey-nodejs/errors.md`);
 - the OpenAPI document `source/openapi/v1.json`, whose `409` description and example carry the
   organization-centric wording, and the Node types generated from it. The error-code enum and
   the type shapes do not change;
-- specs and fixtures of the backend and of both clients that assert the old text.
+- the backend code and tests that carry the old text. The client specs and fixtures assert only
+  the code, so the generated Node types are the only client change. The
+  [Python client spec](../python-client.md) mentions only the code, and
+  [frontend/screens.md](../../frontend/screens.md) is reworded by S4
+  ([frontend.md](frontend.md#wording-to-replace)).
 
 ## Send path
 
 Unchanged. The send flow receives the resolved connection and treats it as it treats the
-organization's active connection today. Every send-time check and failure applies identically,
+organization's active connection before this feature. Every send-time check and failure applies identically,
 with the same codes and messages: `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED`,
 `SMTP_PASSWORD_UNREADABLE` and the `SMTP_*` session failures
 ([email/failures.md](../../email/failures.md)). A send-time failure does **not** make the

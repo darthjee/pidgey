@@ -1,8 +1,8 @@
 # Integrations (spec)
 
-Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317) and S2
-(integration links on API token creation, #318) are built and described in the as-built docs;
-the other slices are not. Parent epic: #311 ("Group SMTP
+Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317), S2
+(integration links on API token creation, #318) and S3 (token-scoped send resolution, #319)
+are built and described in the as-built docs; the other slices are not. Parent epic: #311 ("Group SMTP
 connections into integrations linked to API tokens").
 
 The current behaviour is described as built in
@@ -15,8 +15,8 @@ on **current** behaviour, the as-built docs win.
 
 ## Goal
 
-Today `POST /v1/messages` sends through the organization's single active SMTP connection, so
-every API token reaches the same sender. With this feature, **integrations** group SMTP
+Before this feature, `POST /v1/messages` sent through the organization's single active SMTP connection, so
+every API token reached the same sender. With this feature, **integrations** group SMTP
 connections (at most one active per integration), and API tokens are linked to integrations at
 creation, immutably. `POST /v1/messages` sends through the first **candidate** integration
 among the token's links, or the one named by an optional selector: the credential, not an
@@ -108,7 +108,7 @@ Explicitly out of scope:
 
 ## Performance and security
 
-- **Send path cost.** Resolution stays **one query**, replacing today's lookup of the
+- **Send path cost.** Resolution stays **one query**, replacing the former lookup of the
   organization's active connection:
   `api_token_integrations` (primary key `(api_token_id, integration_id)`) → `integrations`
   (`enabled`, `organization_id` = the token's organization, optional `slug`) →

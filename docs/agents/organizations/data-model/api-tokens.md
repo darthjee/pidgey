@@ -23,8 +23,8 @@ Indexes: unique `token_hash`, `organization_id`.
 Scopes are stored as a `JSON` column, not a join table.
 
 Each new token is linked, through [`api_token_integrations`](api-token-integrations.md), to the
-[integrations](integrations.md) named at its creation. The links do not affect authentication
-or sending yet.
+[integrations](integrations.md) named at its creation. The links do not affect authentication;
+they decide [which connection a send uses](../../api/endpoints/sending.md#connection-resolution).
 
 ## Pending decisions
 

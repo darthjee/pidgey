@@ -5,7 +5,8 @@
 - One repository per table, named `<Entity>Repository` (`UserRepository`,
   `SmtpConnectionRepository`, …). The join table `api_token_integrations` has no repository of
   its own: `ApiTokenRepository` writes it (`linkIntegration()`) and reads it
-  (`integrationsByToken()`).
+  (`integrationsByToken()`). `SmtpConnectionRepository` also joins it to resolve the connection
+  of a send (`findSendableForToken()`).
 - `final class`, constructed with the request's PDO only:
   `public function __construct(private readonly PDO $pdo)`.
 - Exposed through the container as typed, memoized getters, e.g.

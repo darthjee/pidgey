@@ -5,8 +5,9 @@ API token is linked to. Conventions are in [conventions.md](conventions.md).
 
 Integrations are only exposed for reading
 ([`GET /integrations.json`](../../api/endpoints/pidgey-admin/integrations.md) and the
-[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item)), and sending
-does not read them yet: it still resolves the organization's active connection. The rest of the
+[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item)). Sending reads
+them to [resolve the connection](../../api/endpoints/sending.md#connection-resolution) of an API
+token. The rest of the
 feature is specified in [specs/integrations.md](../../specs/integrations.md).
 
 ## `integrations`
@@ -17,7 +18,7 @@ feature is specified in [specs/integrations.md](../../specs/integrations.md).
 | `organization_id` | BIGINT | no | | FK → `organizations.id`; indexed |
 | `slug` | VARCHAR(64) | no | | Stable public name, unique in the organization |
 | `name` | VARCHAR(255) | no | | Display name |
-| `enabled` | BOOLEAN | no | `true` | Integration-level on/off; only shown, nothing acts on it yet |
+| `enabled` | BOOLEAN | no | `true` | Integration-level on/off; a disabled integration is never used to send. Nothing changes it yet |
 | `created_at` | DATETIME | no | now | |
 | `updated_at` | DATETIME | no | now, on update | |
 
