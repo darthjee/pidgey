@@ -1,0 +1,1 @@
+ALTER TABLE smtp_connections DROP INDEX uq_smtp_connections_active_organization_id;

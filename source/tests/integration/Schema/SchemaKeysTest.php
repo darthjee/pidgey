@@ -55,7 +55,6 @@ final class SchemaKeysTest extends SchemaTestCase
                 'smtp_connections',
                 [
                     'uq_smtp_connections_active_integration_id' => ['active_integration_id'],
-                    'uq_smtp_connections_active_organization_id' => ['active_organization_id'],
                 ],
             ],
             'integrations' => [

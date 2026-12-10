@@ -130,7 +130,7 @@ final class SchemaColumnsTest extends SchemaTestCase
                 'smtp_connections',
                 [
                     'id' => self::ID,
-                    'organization_id' => self::BIGINT,
+                    'organization_id' => self::NULLABLE_BIGINT,
                     'name' => self::VARCHAR_255,
                     'host' => self::VARCHAR_255,
                     'port' => ['type' => 'int', 'nullable' => false, 'default' => null, 'extra' => ''],
