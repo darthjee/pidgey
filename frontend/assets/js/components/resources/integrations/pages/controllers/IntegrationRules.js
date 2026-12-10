@@ -35,6 +35,13 @@ export const IN_USE_GUIDANCE = 'Disable the integration, or revoke the API token
  */
 export const MISSING_MESSAGE = 'This integration no longer exists.';
 
+/**
+ * List route carrying the notice that the integration acted upon no longer exists.
+ *
+ * @type {string}
+ */
+export const MISSING_PATH = '/integrations?missing=1';
+
 const IN_USE = 'INTEGRATION_IN_USE';
 const FIELDS = ['name', 'slug'];
 
@@ -126,6 +133,17 @@ const IntegrationRules = {
     }
 
     return reasons;
+  },
+
+  /**
+   * Tell whether the failure of a load by id means there is no such resource: a `404`, or the
+   * `400 BAD_REQUEST` the API answers to a malformed id in the path.
+   *
+   * @param {{status: number, code: (string|undefined)}} error - The load failure.
+   * @returns {boolean} Whether to show the resource as not found.
+   */
+  isNotFound(error) {
+    return error.status === 404 || error.code === 'BAD_REQUEST';
   },
 
   /**

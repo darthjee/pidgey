@@ -1,7 +1,8 @@
 import React from 'react';
-import Integrations, { buildLoadEffect } from '../../../../../../../assets/js/components/resources/integrations/pages/Integrations.jsx';
+import Integrations, { buildLoadEffect, initialListError } from '../../../../../../../assets/js/components/resources/integrations/pages/Integrations.jsx';
 import IntegrationsHelper from '../../../../../../../assets/js/components/resources/integrations/pages/helpers/IntegrationsHelper.jsx';
 import IntegrationsController from '../../../../../../../assets/js/components/resources/integrations/pages/controllers/IntegrationsController.js';
+import { MISSING_MESSAGE } from '../../../../../../../assets/js/components/resources/integrations/pages/controllers/IntegrationRules.js';
 import { renderCapturingHandlers } from '../../../../../../support/renderCapturingHandlers.js';
 import { renderedOutput } from '../../../../../../support/renderedOutput.js';
 
@@ -30,5 +31,15 @@ describe('Integrations', () => {
     expect(prototype.handleEnable).toHaveBeenCalledWith(3);
     expect(prototype.handleDisable).toHaveBeenCalledWith(4);
     expect(prototype.handleDelete).toHaveBeenCalledWith({ id: 5 });
+  });
+});
+
+describe('Integrations initialListError', () => {
+  it('says the integration no longer exists after the redirect of a 404', () => {
+    expect(initialListError('#/integrations?missing=1')).toBe(MISSING_MESSAGE);
+  });
+
+  it('starts without an error otherwise', () => {
+    expect(initialListError('#/integrations')).toBeNull();
   });
 });

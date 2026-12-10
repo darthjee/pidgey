@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import IntegrationsController from './controllers/IntegrationsController.js';
 import IntegrationsHelper from './helpers/IntegrationsHelper.jsx';
+import { MISSING_MESSAGE, MISSING_PATH } from './controllers/IntegrationRules.js';
 
 const INITIAL_INTEGRATIONS = [];
 const INITIAL_LOAD_STATE = { loading: true, loadError: null };
@@ -19,6 +20,17 @@ export function buildLoadEffect(controller) {
 }
 
 /**
+ * Tell the list error the page starts with: the "no longer exists" notice when the route is
+ * the one a detail page redirects to after a `404`.
+ *
+ * @param {string} hash - The window location hash.
+ * @returns {(string|null)} The initial list error.
+ */
+export function initialListError(hash) {
+  return hash === `#${MISSING_PATH}` ? MISSING_MESSAGE : null;
+}
+
+/**
  * Integrations page: lists the organization's integrations, with per-row Enable / Disable and
  * Delete actions. Open to any logged-in, approved user; a `401` is handled by `ApiClient`.
  *
@@ -27,7 +39,9 @@ export function buildLoadEffect(controller) {
 export default function Integrations() {
   const [integrations, setIntegrations] = useState(INITIAL_INTEGRATIONS);
   const [loadState, setLoadState] = useState(INITIAL_LOAD_STATE);
-  const [listError, setListError] = useState(null);
+  const [listError, setListError] = useState(
+    () => initialListError(globalThis.window?.location.hash ?? ''),
+  );
 
   const controller = useMemo(
     () => new IntegrationsController({ setIntegrations, setLoadState, setListError }),

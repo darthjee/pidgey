@@ -14,6 +14,7 @@ import ApiTokens from '../resources/apiTokens/pages/ApiTokens.jsx';
 import ApiTokenNew from '../resources/apiTokens/pages/ApiTokenNew.jsx';
 import Integrations from '../resources/integrations/pages/Integrations.jsx';
 import IntegrationNew from '../resources/integrations/pages/IntegrationNew.jsx';
+import Integration from '../resources/integrations/pages/Integration.jsx';
 
 const PAGES = new Map([
   ['register', <ModalRedirect mode="register" />],
@@ -30,6 +31,7 @@ const PAGES = new Map([
   ['api-token-new', <ApiTokenNew />],
   ['integrations', <Integrations />],
   ['integration-new', <IntegrationNew />],
+  ['integration', <Integration />],
   ['home', <Home />],
 ]);
 

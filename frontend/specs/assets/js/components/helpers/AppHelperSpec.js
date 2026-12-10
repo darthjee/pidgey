@@ -13,6 +13,8 @@ import ApiTokenNew from '../../../../../assets/js/components/resources/apiTokens
 import Integrations from '../../../../../assets/js/components/resources/integrations/pages/Integrations.jsx';
 import IntegrationNew from '../../../../../assets/js/components/resources/integrations/pages/IntegrationNew.jsx';
 
+import Integration from '../../../../../assets/js/components/resources/integrations/pages/Integration.jsx';
+
 describe('AppHelper', () => {
   const markupFor = (page) => renderToStaticMarkup(
     React.createElement('div', null, AppHelper.render(page)),
@@ -75,6 +77,7 @@ describe('AppHelper', () => {
   it('renders the integration pages for their keys', () => {
     expect(partsOf('integrations').page.type).withContext('list').toBe(Integrations);
     expect(partsOf('integration-new').page.type).withContext('new').toBe(IntegrationNew);
+    expect(partsOf('integration').page.type).withContext('detail').toBe(Integration);
   });
 
   it('renders the organization page for the organization key', () => {
