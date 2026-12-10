@@ -12,6 +12,8 @@ import SmtpConnectionNew from '../resources/smtpConnections/pages/SmtpConnection
 import SmtpConnectionEdit from '../resources/smtpConnections/pages/SmtpConnectionEdit.jsx';
 import ApiTokens from '../resources/apiTokens/pages/ApiTokens.jsx';
 import ApiTokenNew from '../resources/apiTokens/pages/ApiTokenNew.jsx';
+import Integrations from '../resources/integrations/pages/Integrations.jsx';
+import IntegrationNew from '../resources/integrations/pages/IntegrationNew.jsx';
 
 const PAGES = new Map([
   ['register', <ModalRedirect mode="register" />],
@@ -26,6 +28,8 @@ const PAGES = new Map([
   ['smtp-connection-edit', <SmtpConnectionEdit />],
   ['api-tokens', <ApiTokens />],
   ['api-token-new', <ApiTokenNew />],
+  ['integrations', <Integrations />],
+  ['integration-new', <IntegrationNew />],
   ['home', <Home />],
 ]);
 

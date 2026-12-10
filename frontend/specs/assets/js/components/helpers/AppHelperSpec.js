@@ -10,6 +10,9 @@ import SmtpConnectionEdit from '../../../../../assets/js/components/resources/sm
 import ApiTokens from '../../../../../assets/js/components/resources/apiTokens/pages/ApiTokens.jsx';
 import ApiTokenNew from '../../../../../assets/js/components/resources/apiTokens/pages/ApiTokenNew.jsx';
 
+import Integrations from '../../../../../assets/js/components/resources/integrations/pages/Integrations.jsx';
+import IntegrationNew from '../../../../../assets/js/components/resources/integrations/pages/IntegrationNew.jsx';
+
 describe('AppHelper', () => {
   const markupFor = (page) => renderToStaticMarkup(
     React.createElement('div', null, AppHelper.render(page)),
@@ -67,6 +70,11 @@ describe('AppHelper', () => {
 
   it('falls back to the home page for the removed smtp-connections key', () => {
     expect(partsOf('smtp-connections').page.type).toBe(partsOf('home').page.type);
+  });
+
+  it('renders the integration pages for their keys', () => {
+    expect(partsOf('integrations').page.type).withContext('list').toBe(Integrations);
+    expect(partsOf('integration-new').page.type).withContext('new').toBe(IntegrationNew);
   });
 
   it('renders the organization page for the organization key', () => {
