@@ -12,7 +12,7 @@ use Pidgey\Http\Handler\SmtpConnectionDeactivateHandler;
 use Pidgey\Http\Handler\SmtpConnectionStateHandler;
 use Pidgey\Http\OperatorLog;
 use Pidgey\Http\PathId;
-use Pidgey\Repository\OrganizationRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 
@@ -22,7 +22,7 @@ use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 #[CoversClass(SmtpConnectionActivateHandler::class)]
 #[CoversClass(SmtpConnectionDeactivateHandler::class)]
 #[CoversClass(SmtpConnectionStateHandler::class)]
-#[CoversClass(OrganizationRepository::class)]
+#[CoversClass(IntegrationRepository::class)]
 #[CoversClass(SmtpConnectionRepository::class)]
 final class SmtpConnectionActivationTest extends SmtpConnectionEndpointTestCase
 {
@@ -98,6 +98,41 @@ final class SmtpConnectionActivationTest extends SmtpConnectionEndpointTestCase
         $this->assertFalse(self::item($again)['active']);
         $this->assertSame(200, $otherDeactivated->status(), $otherDeactivated->body());
         $this->assertSame([], $this->activeIds($organizationId));
+    }
+
+    public function testActivateAndDeactivateTouchOnlyTheSameIntegration(): void
+    {
+        $user = $this->account();
+        $first = $this->fixtures->integration($user->organizationId);
+        $second = $this->fixtures->integration($user->organizationId);
+        $inFirst = $this->fixtures->smtpConnection(active: true, integrationId: $first);
+        $inSecond = $this->fixtures->smtpConnection(active: true, integrationId: $second);
+        $target = $this->fixtures->smtpConnection(integrationId: $second);
+
+        $activated = $this->send($user, 'POST', self::path($target, 'activate'));
+
+        $this->assertSame(200, $activated->status(), $activated->body());
+        $this->assertSame($second, self::item($activated)['integrationId']);
+        $this->assertSame([$inFirst, $target], $this->activeIds($user->organizationId));
+
+        $deactivated = $this->send($user, 'POST', self::path($target, 'deactivate'));
+
+        $this->assertSame(200, $deactivated->status(), $deactivated->body());
+        $this->assertSame([$inFirst], $this->activeIds($user->organizationId));
+        $this->assertSame('0', (string) $this->row('smtp_connections', 'id', $inSecond)['active']);
+    }
+
+    public function testAConnectionOfADisabledIntegrationCanBeActivated(): void
+    {
+        $user = $this->account();
+        $integrationId = $this->fixtures->integration($user->organizationId, enabled: false);
+        $id = $this->fixtures->smtpConnection(integrationId: $integrationId);
+
+        $response = $this->send($user, 'POST', self::path($id, 'activate'));
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertTrue(self::item($response)['active']);
+        $this->assertSame('0', (string) $this->row('integrations', 'id', $integrationId)['enabled']);
     }
 
     /**

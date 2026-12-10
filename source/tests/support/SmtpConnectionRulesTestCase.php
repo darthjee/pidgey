@@ -46,6 +46,7 @@ abstract class SmtpConnectionRulesTestCase extends TestCase
         return new SmtpConnection(
             12,
             34,
+            3,
             'Office relay',
             'smtp.example.com',
             587,

@@ -80,6 +80,10 @@ pidgey:smtp-connection:v1:<organization_id>:<connection_id>
 
 - Decimal ids, `:` separator, rebuilt identically on every encrypt and decrypt. It is **not
   stored**.
+- `<organization_id>` is the organization of the connection's integration
+  (`integrations.organization_id`), never the legacy `smtp_connections.organization_id`
+  column. The two are equal for every row that has the latter, so no password was
+  re-encrypted.
 - A ciphertext copied to another connection or organization fails to decrypt.
 - Rejected:
   - reserving the id first (would need UUIDs or a sequence table);
@@ -142,8 +146,9 @@ pidgey:smtp-connection:v1:<organization_id>:<connection_id>
    re-encryption in the send path (it would make sends write to the database).
 2. **CLI `bin/reencrypt-smtp-passwords`:** re-encrypts every row whose key id is not the
    current key's, with that row's associated data.
-   - One transaction per row, with `SELECT … FOR UPDATE`; the key id is re-checked after the
-     lock and an already-current row is skipped, so a newer write is never overwritten.
+   - One transaction per row, which locks the integration row `FOR SHARE` and then the
+     connection row `FOR UPDATE`; the key id is re-checked after the lock and an
+     already-current row is skipped, so a newer write is never overwritten.
    - Idempotent; runs with the normal runtime database user; does not change `updated_at`.
    - An unreadable row is skipped, processing continues, and its id is reported.
    - `--check`: dry run — decrypts every row, changes nothing.
@@ -202,7 +207,7 @@ password is sent) and once per send. The HKDF derivations run once per process.
    is never encrypted; the "both set or both empty" rule is unchanged.
 5. **Encryption failure on create/update** (sodium or `random_bytes` error): transaction
    rolled back, `500 INTERNAL_ERROR`, real error logged without any password data.
-6. **Moving a connection to another organization:** no endpoint allows it; any future move
+6. **Moving a connection to another organization:** no endpoint allows it (nor a move between integrations); any future move
    must decrypt and re-encrypt (the organization id is in the associated data).
 
 **Read path**

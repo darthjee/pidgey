@@ -1,9 +1,10 @@
 # Integrations (spec)
 
 Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317), S2
-(integration links on API token creation, #318) and S3 (token-scoped send resolution, #319)
-are built and described in the as-built docs; the other slices are not. Parent epic: #311 ("Group SMTP
-connections into integrations linked to API tokens").
+(integration links on API token creation, #318), S3 (token-scoped send resolution, #319) and
+S4a (integration management API, #320) are built and described in the as-built docs; the other
+slices, including the S4b screens (#321), are not. Parent epic: #311 ("Group SMTP connections
+into integrations linked to API tokens").
 
 The current behaviour is described as built in
 [email/smtp-connections.md](../email/smtp-connections.md),
@@ -151,12 +152,7 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | Question | File |
 | --- | --- |
 | Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
-| The exact messages of the new `slug` validation rules | [admin-api.md > Field rules](integrations/admin-api.md#field-rules) |
-| Is `"slug": null` on integration `PATCH` rejected? | [admin-api.md > `PATCH`](integrations/admin-api.md#patch-integrationsidjson) |
-| Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
 | The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
-| How does S4 create connections while the old `organization_id` column still exists? | [rollout.md > S4](integrations/rollout.md#s4--integration-management) |
-| What must a rollback from S4 to S3 preserve? | [rollout.md > Rollback](integrations/rollout.md#rollback) |
 
 ## Fold-in map
 

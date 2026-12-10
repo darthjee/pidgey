@@ -28,7 +28,7 @@ final class SmtpConnectionSendableSlugTest extends SendableConnectionTestCase
     public function testASlugNarrowsTheCandidatesToThatIntegration(): void
     {
         $this->activeConnection($this->linkedIntegration(slug: 'first'));
-        $secondConnectionId = $this->activeConnectionBesideAnother($this->linkedIntegration(slug: 'second'));
+        $secondConnectionId = $this->activeConnection($this->linkedIntegration(slug: 'second'));
 
         $this->assertSame($secondConnectionId, $this->resolve('second')?->id);
         $this->assertNull($this->resolve('unknown'));

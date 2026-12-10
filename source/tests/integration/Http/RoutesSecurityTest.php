@@ -43,8 +43,6 @@ final class RoutesSecurityTest extends TestCase
 
         $this->assertSame(
             [
-                'GET /smtp-connections.json' => [Gate::class],
-                'POST /smtp-connections.json' => [Gate::class],
                 'GET /smtp-connections/:id.json' => [Gate::class],
                 'PATCH /smtp-connections/:id.json' => [Gate::class],
                 'DELETE /smtp-connections/:id.json' => [Gate::class],
@@ -56,7 +54,7 @@ final class RoutesSecurityTest extends TestCase
         );
     }
 
-    public function testTheOnlyIntegrationRouteIsAGatedRead(): void
+    public function testEveryIntegrationRouteListsTheGateAndNoAdminCheck(): void
     {
         /** @var Router $router */
         $router = require __DIR__ . '/../../../config/routes.php';
@@ -68,7 +66,20 @@ final class RoutesSecurityTest extends TestCase
             }
         }
 
-        $this->assertSame(['GET /integrations.json' => [Gate::class]], $routes);
+        $this->assertSame(
+            [
+                'GET /integrations.json' => [Gate::class],
+                'POST /integrations.json' => [Gate::class],
+                'GET /integrations/:id.json' => [Gate::class],
+                'PATCH /integrations/:id.json' => [Gate::class],
+                'DELETE /integrations/:id.json' => [Gate::class],
+                'POST /integrations/:id/enable.json' => [Gate::class],
+                'POST /integrations/:id/disable.json' => [Gate::class],
+                'GET /integrations/:integrationId/smtp-connections.json' => [Gate::class],
+                'POST /integrations/:integrationId/smtp-connections.json' => [Gate::class],
+            ],
+            $routes,
+        );
     }
 
     public function testEveryApiTokenRouteListsTheGateAndNoAdminCheck(): void

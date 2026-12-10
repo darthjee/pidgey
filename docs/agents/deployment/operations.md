@@ -57,6 +57,22 @@ current one. That works because every migration keeps working with the previous 
 (expand first, contract in a later release; see
 [architecture/database.md](../architecture/database.md)).
 
+**One limit: redeploying token-scoped sending code (#319) over the integration management API
+(#320).** Connections created under #320 have `organization_id = NULL`, which the older code
+cannot read, so `/v1` sending answers `500` for the tokens that resolve to one. Once the older
+code is serving, repair the rows:
+
+```sql
+UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
+SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
+```
+
+The repair was tried once by hand on a local database; no automated test covers it. After it,
+activating a connection in the older code also deactivates the active connections of the
+organization's other integrations; activate them again once the newer code is back. Do not
+rotate the password key while the older code is serving. Redeploying release 0.6.0 or earlier
+over #320 was not analysed.
+
 ## Failure before the swap
 
 When `upload_*`, `bin/check-config` or `bin/migrate` fails, the `release` action never runs

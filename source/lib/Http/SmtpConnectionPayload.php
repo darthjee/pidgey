@@ -30,6 +30,7 @@ final readonly class SmtpConnectionPayload implements JsonSerializable
      *
      * @return array{
      *     id: integer,
+     *     integrationId: integer,
      *     name: string,
      *     host: string,
      *     port: integer,
@@ -48,6 +49,7 @@ final readonly class SmtpConnectionPayload implements JsonSerializable
 
         return [
             'id' => $connection->id,
+            'integrationId' => $connection->integrationId,
             'name' => $connection->name,
             'host' => $connection->host,
             'port' => $connection->port,

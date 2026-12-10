@@ -102,9 +102,10 @@ id**, picked by one query. With no candidate the answer is `409 NO_SMTP_CONNECTI
 The organization filter is applied even though links are only created within one organization,
 so a corrupt link can never send through another organization's connection.
 
-Today every organization has only the
-[`default` integration](../../organizations/data-model/integrations.md#the-default-integration),
-so every token sends through its organization's active connection.
+An organization that never added to its
+[`default` integration](../../organizations/data-model/integrations.md#the-default-integration)
+has a single candidate at most, so each of its tokens sends through that integration's active
+connection.
 
 ### Idempotency-Key
 

@@ -15,7 +15,7 @@ use Pidgey\Http\OperatorLog;
 use Pidgey\Http\SmtpConnectionRules;
 use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\PdoFactory;
-use Pidgey\Repository\OrganizationRepository;
+use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Pidgey\Tests\Support\LockHookPdo;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
@@ -24,7 +24,7 @@ use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
  * Concurrent activations, deactivations and updates of SMTP connections, against the real
  * database.
  *
- * The organization lock is held by a child process (`organization-lock-holder.php`) with real
+ * The integration lock is held by a child process (`integration-lock-holder.php`) with real
  * waits and loose bounds; the update races run deterministically through LockHookPdo. The
  * child is reaped in teardown, its exit status and empty stderr asserted.
  */
@@ -32,11 +32,11 @@ use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 #[CoversClass(SmtpConnectionDeactivateHandler::class)]
 #[CoversClass(SmtpConnectionHandler::class)]
 #[CoversClass(SmtpConnectionStateHandler::class)]
-#[CoversClass(OrganizationRepository::class)]
+#[CoversClass(IntegrationRepository::class)]
 #[CoversClass(SmtpConnectionRepository::class)]
 final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
 {
-    private const LOCK_HOLDER = __DIR__ . '/../../../fixtures/scripts/organization-lock-holder.php';
+    private const LOCK_HOLDER = __DIR__ . '/../../../fixtures/scripts/integration-lock-holder.php';
 
     private const HOLD_MILLISECONDS = 1000;
 
@@ -55,11 +55,7 @@ final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
     {
         try {
             if ($this->child !== null) {
-                [$exitCode, $stdout, $stderr] = $this->reapChild();
-
-                $this->assertSame('', $stderr, 'organization-lock-holder: stderr is not empty');
-                $this->assertSame(0, $exitCode, 'organization-lock-holder: exit code');
-                $this->assertSame('', $stdout, 'organization-lock-holder: unexpected output');
+                $this->reapAndAssertChild();
             }
         } finally {
             parent::tearDown();
@@ -100,6 +96,26 @@ final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
         $this->assertFalse(self::item($response)['active']);
         $this->assertGreaterThanOrEqual(self::MIN_WAIT_SECONDS, $waited);
         $this->assertSame([], $this->activeIds($organizationId));
+    }
+
+    public function testActivationsInTwoIntegrationsDoNotWaitAndBothEndActive(): void
+    {
+        $user = $this->account();
+        $organizationId = $user->organizationId;
+        $first = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $second = $this->fixtures->smtpConnection(
+            integrationId: $this->fixtures->integration($organizationId),
+        );
+
+        $this->startLockHolder($organizationId, $first);
+        $started = microtime(true);
+        $response = $this->send($user, 'POST', "/smtp-connections/{$second}/activate.json");
+        $waited = microtime(true) - $started;
+        $this->reapAndAssertChild();
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertLessThan(self::MIN_WAIT_SECONDS, $waited);
+        $this->assertSame([$first, $second], $this->activeIds($organizationId));
     }
 
     public function testAnActivationRacingAnUpdateStands(): void
@@ -235,39 +251,6 @@ final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
         );
     }
 
-    #[DataProvider('stateChanges')]
-    public function testAStateChangeWithoutItsOrganizationAnswers500WithoutALogLine(string $action, bool $active): void
-    {
-        $user = $this->account();
-        $organizationId = $user->organizationId;
-        $id = $this->fixtures->smtpConnection(organizationId: $organizationId, active: $active);
-        $hooked = $this->lockHookPdo();
-        $hooked->beforeNextLock(function () use ($organizationId): void {
-            // The organization disappears between the gate and the organization lock.
-            $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
-
-            try {
-                $this->pdo->prepare('DELETE FROM organizations WHERE id = :id')->execute(['id' => $organizationId]);
-            } finally {
-                $this->pdo->exec('SET FOREIGN_KEY_CHECKS = 1');
-            }
-        });
-        $before = $this->row('smtp_connections', 'id', $id);
-
-        $response = $this->send(
-            $user,
-            'POST',
-            "/smtp-connections/{$id}/{$action}.json",
-            [],
-            [],
-            static fn (): PDO => $hooked,
-        );
-
-        $this->assertError($response, 500, 'INTERNAL_ERROR');
-        $this->assertSame($before, $this->row('smtp_connections', 'id', $id));
-        $this->assertSame([], $this->operatorLines());
-    }
-
     private function lockHookPdo(): LockHookPdo
     {
         $config = DatabaseConfig::fromEnv();
@@ -277,16 +260,14 @@ final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
     }
 
     /**
-     * Starts the lock holder on the organization, activating the connection before it commits,
-     * and waits until it holds the lock.
+     * Starts the lock holder on the integration of the connection, activating it before it
+     * commits, and waits until it holds the lock.
      */
-    private function startLockHolder(int $organizationId, ?int $connectionId = null): void
+    private function startLockHolder(int $organizationId, int $connectionId): void
     {
-        $arguments = [PHP_BINARY, self::LOCK_HOLDER, (string) $organizationId, (string) self::HOLD_MILLISECONDS];
-
-        if ($connectionId !== null) {
-            $arguments[] = (string) $connectionId;
-        }
+        $integrationId = (string) $this->row('smtp_connections', 'id', $connectionId)['integration_id'];
+        $arguments = [PHP_BINARY, self::LOCK_HOLDER, (string) $organizationId, $integrationId,
+            (string) self::HOLD_MILLISECONDS, 'activate', (string) $connectionId];
 
         $process = proc_open($arguments, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $this->assertIsResource($process);
@@ -297,7 +278,16 @@ final class SmtpConnectionConcurrencyTest extends SmtpConnectionEndpointTestCase
         stream_set_timeout($pipes[1], self::LOCKED_TIMEOUT_SECONDS);
         $line = fgets($pipes[1]);
 
-        $this->assertSame("LOCKED\n", $line, 'organization-lock-holder: did not lock');
+        $this->assertSame("LOCKED\n", $line, 'integration-lock-holder: did not lock');
+    }
+
+    private function reapAndAssertChild(): void
+    {
+        [$exitCode, $stdout, $stderr] = $this->reapChild();
+
+        $this->assertSame('', $stderr, 'integration-lock-holder: stderr is not empty');
+        $this->assertSame(0, $exitCode, 'integration-lock-holder: exit code');
+        $this->assertSame('', $stdout, 'integration-lock-holder: unexpected output');
     }
 
     /**

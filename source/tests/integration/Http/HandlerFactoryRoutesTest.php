@@ -14,7 +14,11 @@ use Pidgey\Auth\RequireSendScope;
 use Pidgey\Container;
 use Pidgey\Http\Handler\ApiTokenHandler;
 use Pidgey\Http\Handler\ApiTokensHandler;
+use Pidgey\Http\Handler\IntegrationDisableHandler;
+use Pidgey\Http\Handler\IntegrationEnableHandler;
+use Pidgey\Http\Handler\IntegrationHandler;
 use Pidgey\Http\Handler\IntegrationsHandler;
+use Pidgey\Http\Handler\SmtpConnectionsHandler;
 use Pidgey\Http\HandlerFactory;
 use Pidgey\Http\Middleware;
 use Pidgey\Http\RequestHandler;
@@ -69,7 +73,7 @@ final class HandlerFactoryRoutesTest extends TestCase
         $this->assertSame($middlewareClasses, array_map(static fn (Middleware $m): string => $m::class, $middlewares));
     }
 
-    public function testTheIntegrationListRouteResolvesToItsHandler(): void
+    public function testIntegrationRoutesResolveToTheirHandlers(): void
     {
         /** @var Router $router */
         $router = require __DIR__ . '/../../../config/routes.php';
@@ -81,7 +85,20 @@ final class HandlerFactoryRoutesTest extends TestCase
             }
         }
 
-        $this->assertSame(['GET /integrations.json' => IntegrationsHandler::class], $handlers);
+        $this->assertSame(
+            [
+                'GET /integrations.json' => IntegrationsHandler::class,
+                'POST /integrations.json' => IntegrationsHandler::class,
+                'GET /integrations/:id.json' => IntegrationHandler::class,
+                'PATCH /integrations/:id.json' => IntegrationHandler::class,
+                'DELETE /integrations/:id.json' => IntegrationHandler::class,
+                'POST /integrations/:id/enable.json' => IntegrationEnableHandler::class,
+                'POST /integrations/:id/disable.json' => IntegrationDisableHandler::class,
+                'GET /integrations/:integrationId/smtp-connections.json' => SmtpConnectionsHandler::class,
+                'POST /integrations/:integrationId/smtp-connections.json' => SmtpConnectionsHandler::class,
+            ],
+            $handlers,
+        );
     }
 
     public function testApiTokenRoutesResolveToTheirHandlers(): void

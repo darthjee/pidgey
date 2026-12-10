@@ -45,20 +45,6 @@ abstract class SendableConnectionTestCase extends RepositoryTestCase
 
     protected function activeConnection(int $integrationId): int
     {
-        return $this->fixtures->smtpConnection(
-            organizationId: $this->organizationId,
-            active: true,
-            integrationId: $integrationId,
-        );
-    }
-
-    /**
-     * A second active connection for the organization's integrations. The schema still allows one
-     * active connection per `smtp_connections.organization_id`, so the row is stored under a
-     * throwaway organization; resolution takes the organization from the integration.
-     */
-    protected function activeConnectionBesideAnother(int $integrationId): int
-    {
         return $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
     }
 }

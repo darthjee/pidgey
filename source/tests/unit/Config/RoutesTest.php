@@ -9,6 +9,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pidgey\Http\Handler\HashRedirectHandler;
 use Pidgey\Http\Handler\HealthHandler;
+use Pidgey\Http\Handler\IntegrationDisableHandler;
+use Pidgey\Http\Handler\IntegrationEnableHandler;
+use Pidgey\Http\Handler\IntegrationHandler;
 use Pidgey\Http\Handler\IntegrationsHandler;
 use Pidgey\Http\Handler\LoginHandler;
 use Pidgey\Http\Handler\OpenApiHandler;
@@ -59,17 +62,53 @@ final class RoutesTest extends TestCase
                 IntegrationsHandler::class,
                 '/integrations.json',
             ],
-            'GET /smtp-connections.json' => [
-                'GET',
-                '/smtp-connections.json',
-                SmtpConnectionsHandler::class,
-                '/smtp-connections.json',
-            ],
-            'POST /smtp-connections.json' => [
+            'POST /integrations.json' => [
                 'POST',
-                '/smtp-connections.json',
+                '/integrations.json',
+                IntegrationsHandler::class,
+                '/integrations.json',
+            ],
+            'GET /integrations/3.json' => [
+                'GET',
+                '/integrations/3.json',
+                IntegrationHandler::class,
+                '/integrations/:id.json',
+            ],
+            'PATCH /integrations/3.json' => [
+                'PATCH',
+                '/integrations/3.json',
+                IntegrationHandler::class,
+                '/integrations/:id.json',
+            ],
+            'DELETE /integrations/3.json' => [
+                'DELETE',
+                '/integrations/3.json',
+                IntegrationHandler::class,
+                '/integrations/:id.json',
+            ],
+            'POST /integrations/3/enable.json' => [
+                'POST',
+                '/integrations/3/enable.json',
+                IntegrationEnableHandler::class,
+                '/integrations/:id/enable.json',
+            ],
+            'POST /integrations/3/disable.json' => [
+                'POST',
+                '/integrations/3/disable.json',
+                IntegrationDisableHandler::class,
+                '/integrations/:id/disable.json',
+            ],
+            'GET /integrations/3/smtp-connections.json' => [
+                'GET',
+                '/integrations/3/smtp-connections.json',
                 SmtpConnectionsHandler::class,
-                '/smtp-connections.json',
+                '/integrations/:integrationId/smtp-connections.json',
+            ],
+            'POST /integrations/3/smtp-connections.json' => [
+                'POST',
+                '/integrations/3/smtp-connections.json',
+                SmtpConnectionsHandler::class,
+                '/integrations/:integrationId/smtp-connections.json',
             ],
             'GET /smtp-connections/12.json' => [
                 'GET',
@@ -188,6 +227,8 @@ final class RoutesTest extends TestCase
             'PATCH on the register endpoint' => ['PATCH', '/auth/register.json'],
             'PUT on a connection' => ['PUT', '/smtp-connections/12.json'],
             'DELETE on the list' => ['DELETE', '/smtp-connections.json'],
+            'removed organization-wide list' => ['GET', '/smtp-connections.json'],
+            'removed organization-wide create' => ['POST', '/smtp-connections.json'],
             'POST on a connection' => ['POST', '/smtp-connections/12.json'],
             'GET on activate' => ['GET', '/smtp-connections/12/activate.json'],
             'GET on test' => ['GET', '/smtp-connections/12/test.json'],

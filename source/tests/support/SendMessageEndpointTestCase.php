@@ -164,8 +164,7 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
     {
         $server = FakeSmtpServer::start(['mode' => 'plain', 'steps' => $steps]);
         $this->servers[] = $server;
-        $this->pdo->prepare('DELETE FROM smtp_connections WHERE organization_id = :id')
-            ->execute(['id' => $organizationId]);
+        $this->disconnect($organizationId);
         $this->connect($organizationId, $server->host(), $server->port());
     }
 
@@ -174,9 +173,19 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
      */
     protected function mailpitConnection(int $organizationId): void
     {
-        $this->pdo->prepare('DELETE FROM smtp_connections WHERE organization_id = :id')
-            ->execute(['id' => $organizationId]);
+        $this->disconnect($organizationId);
         $this->connect($organizationId, $this->mailpit->host(), $this->mailpit->smtpPort());
+    }
+
+    /**
+     * Deletes every connection of the organization.
+     */
+    private function disconnect(int $organizationId): void
+    {
+        $this->pdo->prepare(
+            'DELETE c FROM smtp_connections c JOIN integrations i ON i.id = c.integration_id '
+            . 'WHERE i.organization_id = :id',
+        )->execute(['id' => $organizationId]);
     }
 
     /**

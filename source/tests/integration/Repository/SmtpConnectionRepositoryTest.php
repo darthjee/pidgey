@@ -128,7 +128,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertSame($password, $cipher->decrypt((string) $read, $organizationId, $connection->id));
     }
 
-    public function testCreateStoresTheIntegrationAndTheOrganization(): void
+    public function testCreateStoresTheIntegrationAndNoOrganization(): void
     {
         $organizationId = $this->fixtures->organization();
         $integrationId = $this->fixtures->integration($organizationId);
@@ -150,9 +150,11 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         );
         $statement->execute(['id' => $connection->id]);
         $this->assertSame(
-            ['organization_id' => $organizationId, 'integration_id' => $integrationId],
+            ['organization_id' => null, 'integration_id' => $integrationId],
             $statement->fetch(PDO::FETCH_ASSOC),
         );
+        $this->assertSame($organizationId, $connection->organizationId);
+        $this->assertSame($integrationId, $connection->integrationId);
     }
 
     public function testCreateStartsInactiveEvenWhenAnotherConnectionIsActive(): void
@@ -175,16 +177,16 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertFalse($connection->active);
     }
 
-    public function testCreateRejectsAnUnknownOrganization(): void
+    public function testCreateRejectsAnUnknownIntegration(): void
     {
-        $this->fixtures->organization();
-        $maxId = (int) $this->pdo->query('SELECT MAX(id) FROM organizations')->fetchColumn();
+        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
 
         $this->expectException(PDOException::class);
 
         $this->repository->create(
-            $maxId + 1000000,
-            $this->fixtures->integration(),
+            $organizationId,
+            $integrationId + 1000000,
             'Orphan',
             'smtp.example.com',
             25,
@@ -255,14 +257,16 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertNull($this->repository->findInOrganization($organizationId, $otherConnectionId));
     }
 
-    public function testListByOrganizationReturnsTheOrganizationRowsInIdOrder(): void
+    public function testListByIntegrationReturnsOnlyThatIntegrationsRowsInIdOrder(): void
     {
         $organizationId = $this->fixtures->organization();
-        $firstId = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $integrationId = $this->fixtures->integration($organizationId);
+        $firstId = $this->fixtures->smtpConnection(integrationId: $integrationId);
+        $this->fixtures->smtpConnection(organizationId: $organizationId);
         $this->fixtures->smtpConnection();
-        $secondId = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $secondId = $this->fixtures->smtpConnection(integrationId: $integrationId);
 
-        $connections = $this->repository->listByOrganization($organizationId);
+        $connections = $this->repository->listByIntegration($organizationId, $integrationId);
 
         $this->assertSame(
             [$firstId, $secondId],
@@ -271,12 +275,88 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertContainsOnlyInstancesOf(SmtpConnection::class, $connections);
     }
 
-    public function testListByOrganizationReturnsAnEmptyListWhenThereAreNone(): void
+    public function testListByIntegrationIsEmptyWithoutRowsOrForAnotherOrganization(): void
     {
         $organizationId = $this->fixtures->organization();
-        $this->fixtures->smtpConnection();
+        $empty = $this->fixtures->integration($organizationId);
+        $foreign = $this->fixtures->integration();
+        $this->fixtures->smtpConnection(integrationId: $foreign);
 
-        $this->assertSame([], $this->repository->listByOrganization($organizationId));
+        $this->assertSame([], $this->repository->listByIntegration($organizationId, $empty));
+        $this->assertSame([], $this->repository->listByIntegration($organizationId, $foreign));
+    }
+
+    public function testListIdsWithPasswordReadsTheOrganizationOfTheIntegration(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $id = $this->fixtures->smtpConnection(organizationId: $organizationId, password: 'bytes');
+        $this->fixtures->smtpConnection(organizationId: $organizationId);
+
+        $expected = ['id' => $id, 'organizationId' => $organizationId];
+        $this->assertContains($expected, $this->repository->listIdsWithPassword());
+        $this->assertNull($this->columnOrganizationId($id));
+    }
+
+    public function testThePasswordOfACreatedConnectionRoundTripsWithTheIntegrationsOrganization(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $cipher = new PasswordCipher(new EncryptionKeys('repository-test-smtp-encryption-key-0123456789abcdef'));
+        $password = 'pw-' . bin2hex(random_bytes(12));
+        $connection = $this->repository->create(
+            $organizationId,
+            $this->fixtures->integration($organizationId),
+            'Relay',
+            'smtp.example.com',
+            587,
+            SmtpEncryption::Tls,
+            'mailer',
+            null,
+            'noreply@example.com',
+        );
+
+        $this->repository->replaceEncryptedPassword(
+            $organizationId,
+            $connection->id,
+            $cipher->encrypt($password, $organizationId, $connection->id),
+        );
+
+        $read = $this->repository->findInOrganization($organizationId, $connection->id);
+        $this->assertNotNull($read);
+        $this->assertSame(
+            $password,
+            $cipher->decrypt((string) $read->encryptedPassword, $read->organizationId, $read->id),
+        );
+        $locked = $this->repository->lockEncryptedPassword($organizationId, $read->id);
+        $this->assertSame($read->encryptedPassword, $locked);
+    }
+
+    public function testPasswordReadsAndWritesAreScopedToTheOrganization(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $foreignId = $this->fixtures->smtpConnection(password: 'foreign-bytes');
+
+        $this->repository->replaceEncryptedPassword($organizationId, $foreignId, 'hijacked');
+
+        $this->assertNull($this->repository->findEncryptedPassword($organizationId, $foreignId));
+        $this->assertNull($this->repository->lockEncryptedPassword($organizationId, $foreignId));
+        $this->assertSame(
+            'foreign-bytes',
+            $this->repository->findEncryptedPassword($this->organizationOf($foreignId), $foreignId),
+        );
+    }
+
+    public function testDeleteByIntegrationRemovesThatIntegrationsRowsOnly(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
+        $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
+        $this->fixtures->smtpConnection(integrationId: $integrationId);
+        $kept = $this->fixtures->smtpConnection(organizationId: $organizationId);
+
+        $this->repository->deleteByIntegration($integrationId);
+
+        $this->assertSame([], $this->repository->listByIntegration($organizationId, $integrationId));
+        $this->assertNotNull($this->repository->findInOrganization($organizationId, $kept));
     }
 
     public function testLockInOrganizationReadsTheRow(): void
@@ -406,10 +486,12 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
     {
         $organizationId = $this->fixtures->organization();
         $foreignId = $this->fixtures->smtpConnection(name: 'Foreign');
-        $foreign = $this->repository->listByOrganization($this->organizationOf($foreignId))[0];
+        $foreign = $this->repository->findInOrganization($this->organizationOf($foreignId), $foreignId);
+        $this->assertNotNull($foreign);
         $forged = new SmtpConnection(
             $foreign->id,
             $organizationId,
+            $foreign->integrationId,
             'Hijacked',
             $foreign->host,
             $foreign->port,
@@ -439,7 +521,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertTrue($this->repository->delete($organizationId, $activeId));
         $this->assertTrue($this->repository->delete($organizationId, $inactiveId));
 
-        $this->assertSame([], $this->repository->listByOrganization($organizationId));
+        $this->assertSame([], $this->activeStatesOf($organizationId));
     }
 
     public function testDeleteIgnoresUnknownAndForeignRows(): void
@@ -453,44 +535,47 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertNotNull($this->repository->findInOrganization($this->organizationOf($foreignId), $foreignId));
     }
 
-    public function testActivateMakesTheTargetTheOnlyActiveConnection(): void
+    public function testActivateMakesTheTargetTheOnlyActiveConnectionOfItsIntegration(): void
     {
         $organizationId = $this->fixtures->organization();
-        $previousId = $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
-        $targetId = $this->fixtures->smtpConnection(organizationId: $organizationId);
-        $otherId = $this->fixtures->smtpConnection(organizationId: $organizationId);
-        $foreignActiveId = $this->fixtures->smtpConnection(active: true);
+        $integrationId = $this->fixtures->defaultIntegration($organizationId);
+        $previousId = $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
+        $targetId = $this->fixtures->smtpConnection(integrationId: $integrationId);
+        $otherId = $this->fixtures->smtpConnection(integrationId: $integrationId);
+        $siblingActiveId = $this->fixtures->smtpConnection(
+            active: true,
+            integrationId: $this->fixtures->integration($organizationId),
+        );
 
-        $this->repository->activate($organizationId, $targetId);
+        $this->repository->activate($integrationId, $targetId);
 
         $this->assertSame(
-            [$previousId => false, $targetId => true, $otherId => false],
+            [$previousId => false, $targetId => true, $otherId => false, $siblingActiveId => true],
             $this->activeStatesOf($organizationId),
-        );
-        $this->assertTrue(
-            $this->repository->findInOrganization($this->organizationOf($foreignActiveId), $foreignActiveId)?->active,
         );
     }
 
     public function testActivateIsIdempotent(): void
     {
         $organizationId = $this->fixtures->organization();
-        $targetId = $this->fixtures->smtpConnection(organizationId: $organizationId);
-        $otherId = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $integrationId = $this->fixtures->defaultIntegration($organizationId);
+        $targetId = $this->fixtures->smtpConnection(integrationId: $integrationId);
+        $otherId = $this->fixtures->smtpConnection(integrationId: $integrationId);
 
-        $this->repository->activate($organizationId, $targetId);
-        $this->repository->activate($organizationId, $targetId);
+        $this->repository->activate($integrationId, $targetId);
+        $this->repository->activate($integrationId, $targetId);
 
         $this->assertSame([$targetId => true, $otherId => false], $this->activeStatesOf($organizationId));
     }
 
-    public function testActivateDoesNotTouchAForeignConnection(): void
+    public function testActivateDoesNotTouchAConnectionOfAnotherIntegration(): void
     {
         $organizationId = $this->fixtures->organization();
-        $ownActiveId = $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
+        $integrationId = $this->fixtures->defaultIntegration($organizationId);
+        $ownActiveId = $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
         $foreignId = $this->fixtures->smtpConnection();
 
-        $this->repository->activate($organizationId, $foreignId);
+        $this->repository->activate($integrationId, $foreignId);
 
         $this->assertFalse(
             $this->repository->findInOrganization($this->organizationOf($foreignId), $foreignId)?->active,
@@ -501,11 +586,12 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
     public function testDeactivateChangesTheTargetOnly(): void
     {
         $organizationId = $this->fixtures->organization();
-        $targetId = $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
-        $otherId = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $integrationId = $this->fixtures->defaultIntegration($organizationId);
+        $targetId = $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
+        $otherId = $this->fixtures->smtpConnection(integrationId: $integrationId);
 
-        $this->repository->deactivate($organizationId, $targetId);
-        $this->repository->deactivate($organizationId, $targetId);
+        $this->repository->deactivate($integrationId, $targetId);
+        $this->repository->deactivate($integrationId, $targetId);
 
         $this->assertSame([$targetId => false, $otherId => false], $this->activeStatesOf($organizationId));
     }
@@ -513,27 +599,28 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
     public function testDeactivateLeavesTheActiveConnectionWhenAnotherIsTargeted(): void
     {
         $organizationId = $this->fixtures->organization();
-        $activeId = $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
-        $targetId = $this->fixtures->smtpConnection(organizationId: $organizationId);
+        $integrationId = $this->fixtures->defaultIntegration($organizationId);
+        $activeId = $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
+        $targetId = $this->fixtures->smtpConnection(integrationId: $integrationId);
 
-        $this->repository->deactivate($organizationId, $targetId);
+        $this->repository->deactivate($integrationId, $targetId);
 
         $this->assertSame([$activeId => true, $targetId => false], $this->activeStatesOf($organizationId));
     }
 
-    public function testDeactivateDoesNotTouchAForeignConnection(): void
+    public function testDeactivateDoesNotTouchAConnectionOfAnotherIntegration(): void
     {
-        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration();
         $foreignId = $this->fixtures->smtpConnection(active: true);
 
-        $this->repository->deactivate($organizationId, $foreignId);
+        $this->repository->deactivate($integrationId, $foreignId);
 
         $this->assertTrue(
             $this->repository->findInOrganization($this->organizationOf($foreignId), $foreignId)?->active,
         );
     }
 
-    public function testTheUniqueIndexRejectsASecondActiveConnectionOfAnOrganization(): void
+    public function testTheUniqueIndexRejectsASecondActiveConnectionOfAnIntegration(): void
     {
         $organizationId = $this->fixtures->organization();
         $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
@@ -543,7 +630,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
             $this->fail('Expected the unique index to reject a second active connection');
         } catch (PDOException $error) {
             $this->assertSame('23000', $error->getCode());
-            $this->assertStringContainsString('uq_smtp_connections_active_organization_id', $error->getMessage());
+            $this->assertStringContainsString('uq_smtp_connections_active_integration_id', $error->getMessage());
         }
     }
 
@@ -559,19 +646,19 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
             ->execute(['id' => $secondId]);
     }
 
-    public function testTheUniqueIndexAllowsInactiveRowsAndOneActivePerOrganization(): void
+    public function testTwoIntegrationsOfOneOrganizationEachKeepAnActiveConnection(): void
     {
-        $firstOrganizationId = $this->fixtures->organization();
-        $secondOrganizationId = $this->fixtures->organization();
+        $organizationId = $this->fixtures->organization();
 
-        foreach ([$firstOrganizationId, $secondOrganizationId] as $organizationId) {
-            $this->fixtures->smtpConnection(organizationId: $organizationId);
-            $this->fixtures->smtpConnection(organizationId: $organizationId);
-            $this->fixtures->smtpConnection(organizationId: $organizationId, active: true);
+        $first = $this->fixtures->integration($organizationId);
+        $second = $this->fixtures->integration($organizationId);
+
+        foreach ([$first, $second] as $id) {
+            $this->fixtures->smtpConnection(integrationId: $id);
+            $this->fixtures->smtpConnection(active: true, integrationId: $id);
         }
 
-        $this->assertCount(3, $this->repository->listByOrganization($firstOrganizationId));
-        $this->assertCount(3, $this->repository->listByOrganization($secondOrganizationId));
+        $this->assertSame([false, true, false, true], array_values($this->activeStatesOf($organizationId)));
     }
 
     /**
@@ -588,6 +675,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         return new SmtpConnection(
             $stored->id,
             $stored->organizationId,
+            $stored->integrationId,
             $name,
             $host,
             $port,
@@ -602,14 +690,25 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
     }
 
     /**
-     * The organization id of a connection.
+     * The organization id of a connection, through its integration.
      */
     private function organizationOf(int $connectionId): int
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT i.organization_id FROM smtp_connections c JOIN integrations i ON i.id = c.integration_id '
+            . 'WHERE c.id = :id',
+        );
+        $statement->execute(['id' => $connectionId]);
+
+        return (int) $statement->fetchColumn();
+    }
+
+    private function columnOrganizationId(int $connectionId): ?int
     {
         $statement = $this->pdo->prepare('SELECT organization_id FROM smtp_connections WHERE id = :id');
         $statement->execute(['id' => $connectionId]);
 
-        return (int) $statement->fetchColumn();
+        return $statement->fetchColumn();
     }
 
     /**
@@ -619,12 +718,12 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
      */
     private function activeStatesOf(int $organizationId): array
     {
-        $states = [];
+        $statement = $this->pdo->prepare(
+            'SELECT c.id, c.active FROM smtp_connections c JOIN integrations i ON i.id = c.integration_id '
+            . 'WHERE i.organization_id = :organization_id ORDER BY c.id',
+        );
+        $statement->execute(['organization_id' => $organizationId]);
 
-        foreach ($this->repository->listByOrganization($organizationId) as $connection) {
-            $states[$connection->id] = $connection->active;
-        }
-
-        return $states;
+        return array_map(boolval(...), $statement->fetchAll(PDO::FETCH_KEY_PAIR));
     }
 }

@@ -1,11 +1,12 @@
 # Integrations: Admin API (spec)
 
 Part of the [integrations spec](../integrations.md) (epic #311). Tables and
-invariants are in [data-model.md](data-model.md). **Built** (S2, #318):
-[`GET /integrations.json`](#get-integrationsjson) with the [integration item](#integration-item),
-and the [API tokens](#api-tokens) section; as built in
-[integrations.md](../../api/endpoints/pidgey-admin/integrations.md) and
-[api-tokens.md](../../api/endpoints/pidgey-admin/api-tokens.md). The rest is not built.
+invariants are in [data-model.md](data-model.md). **Built:**
+[`GET /integrations.json`](#get-integrationsjson) with the [integration item](#integration-item)
+and the [API tokens](#api-tokens) section (S2, #318), and every other route here (S4a, #320); as
+built in [integrations.md](../../api/endpoints/pidgey-admin/integrations.md),
+[smtp-connections.md](../../api/endpoints/pidgey-admin/smtp-connections.md) and
+[api-tokens.md](../../api/endpoints/pidgey-admin/api-tokens.md).
 
 The shared rules of the admin surface are **unchanged** and stay in
 [api/endpoints/pidgey-admin.md](../../api/endpoints/pidgey-admin.md): access (cookie session of
@@ -86,10 +87,16 @@ Every failure answers `400 VALIDATION_FAILED`. Messages follow the templates of
 [conventions/validation.md](../../api/conventions/validation.md#message-templates) where one
 exists.
 
-**Pending decision:** the exact messages of the rules with no template yet — slug format, slug
-already used in the organization and slug not changeable. Each starts with the field name
-(`slug …`), as every field message does. The slice that builds the routes sets them and adds
-them to these docs with their examples.
+The `slug` messages (decided in #320):
+
+| Rule | Message |
+| --- | --- |
+| Missing or empty | `slug should not be empty` |
+| Not a string | `slug must be a string` |
+| Over 64 characters | `slug must be shorter than or equal to 64 characters` |
+| Format | `slug must contain only lowercase letters, digits and hyphens` |
+| Already used in the organization | `slug is already used in this organization` |
+| Present and not `null` on `PATCH` | `slug cannot be changed` |
 
 ## `GET /integrations.json`
 
@@ -179,16 +186,14 @@ Request:
 { "name": "Invoices and receipts" }
 ```
 
-- A `slug` in the body answers `400 VALIDATION_FAILED` (the slug is immutable), and nothing is
-  changed.
+- A non-`null` `slug` in the body answers `400 VALIDATION_FAILED` (the slug is immutable), and
+  nothing is changed. `"slug": null` counts as "not given", as the shared rule says (decided in
+  #320).
 - `enabled` is dropped: it changes only through [enable and disable](#post-integrationsidenablejson-and-disablejson).
 - A `name` that is `""` or whitespace only answers `400 VALIDATION_FAILED`.
 - Renaming affects neither a token's links (by id) nor a selector (by slug).
 - As on the other `PATCH` routes, a body that changes nothing answers `200` with the unchanged
   item and writes no log line.
-
-**Pending decision:** whether `"slug": null` counts as "not given" (the shared rule) or as a
-`slug` in the body.
 
 Success: **`200`**, `{ "integration": <integration item> }`. When the name changed, one
 operator log line (`integration-update`, the id, the changed field names).
@@ -259,7 +264,7 @@ Success: **`200`**, `{ "integration": <integration item> }`. Example after disab
 
 One operator log line (`integration-enable` / `integration-disable`, the id).
 
-**Pending decision:** whether an idempotent repeat (nothing changed) also writes the log line.
+The line is written on **every** successful call, idempotent repeats included (decided in #320).
 
 ## SMTP connections
 
@@ -404,7 +409,8 @@ Makes the connection the **only active connection of its integration**. No body.
 Steps, in **one transaction**:
 
 1. find the target connection of the organization; unknown → `404`;
-2. lock its **integration** row `FOR UPDATE` (not the organization row);
+2. lock its **integration** row `FOR UPDATE` (not the organization row), then the target
+   connection row;
 3. set `active = false` on every other connection of the **same integration**;
 4. set `active = true` on the target;
 5. commit.

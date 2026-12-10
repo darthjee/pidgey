@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; only S1 to S3 are built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; S1 to S3 and S4a are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -109,20 +109,24 @@ untouched. As built:
 
 ### S4 — Integration management
 
-May be split into backend and frontend.
+Split into S4a, the backend (#320, **built**), and S4b, the integration screens (#321, not
+built). **No release between the two:** the screens before S4b use the routes S4a removes. As
+built: [integrations.md](../../api/endpoints/pidgey-admin/integrations.md) and
+[smtp-connections.md](../../api/endpoints/pidgey-admin/smtp-connections.md).
 
 - Integration create, read, rename, delete, enable and disable; the nested SMTP connection
   routes; activation scoped to the integration; the integration screens.
-- The code stops reading `smtp_connections.organization_id` and `active_organization_id`.
-- Its migration **drops the organization-level unique index**, the one contract step that ships
-  here: S4 is the first code that needs several active connections per organization. It is
-  safe for the live S3 code, which still deactivates siblings per organization and so keeps at
+- The code stops reading **and writing** `smtp_connections.organization_id`, and stops reading
+  `active_organization_id`.
+- Its migrations make `organization_id` nullable (`0023`) and **drop the organization-level
+  unique index** (`0024`), the contract step that ships here: S4 is the first code that needs
+  several active connections per organization. Both are safe for the live S3 code, which still
+  writes the column on every insert and deactivates siblings per organization, so it keeps at
   most one active connection per organization on its own.
 
-**Pending decision:** how S4 creates connections while `smtp_connections.organization_id` still
-exists, `NOT NULL` and without a default, until S6. Either S4 keeps writing it (then S6 cannot
-drop it while that code is live, and one more release is needed), or an S4 migration, compatible
-with the S3 code, makes it nullable so S4 can stop writing it.
+**Decided** (#320): `organization_id` becomes nullable and S4 stops writing it, so S6 can drop
+it in the very next release. Keeping the writes was rejected: S6 could not drop the column
+while that code was live, costing one more release.
 
 ### S5 — Request selector
 
@@ -154,14 +158,15 @@ The Python client is not part of S5 (follow-up #315).
 | S1 | Add the two tables, the nullable `integration_id`, `active_integration_id` and its unique index; backfill | Only additions; the old columns and index are intact |
 | S2 | Backfill again (data only) | Idempotent; no schema change |
 | S3 | None | |
-| S4 | Drop the unique index on `active_organization_id` | S3 keeps one active connection per organization by itself |
+| S4 | `organization_id` nullable (`0023`), then drop the unique index on `active_organization_id` (`0024`) | S3 still writes `organization_id` on every insert and keeps one active connection per organization by itself |
 | S5 | None | |
-| S6 | `integration_id` `NOT NULL`; drop `active_organization_id` and `organization_id` | The code live since S4 no longer reads them (see the S4 pending decision for writes) |
+| S6 | `integration_id` `NOT NULL`; drop `active_organization_id` and `organization_id` | The code live since S4 neither reads nor writes `organization_id` and does not read `active_organization_id` |
 
 ## Rollback
 
 Migrations are forward-only. Up to S5 the schema changes keep the previous release working, so
-redeploying it is possible. **S6 is the point of no return.**
+redeploying it is possible (from S4 to S3, sending also needs the repair below). **S6 is the
+point of no return.**
 
 After a rollback to a server without the selector, the `integration` field is ignored and a
 retry of a selector request with the same `Idempotency-Key` finds a different hash and answers
@@ -169,10 +174,69 @@ retry of a selector request with the same `Idempotency-Key` finds a different ha
 
 S4 needs care: it drops an index, and once it has been used an organization can hold several
 integrations and several active connections, which the S3 admin screens and per-organization
-activation do not know about. Sending by S3 stays token-scoped.
+activation do not know about.
 
-**Pending decision:** what a rollback from S4 to S3 must preserve once integrations were
-created with S4.
+**Decided** (#320): a rollback from S4 to S3 preserves **all data**: integrations, token links
+and connections created by S4 stay, and redeploying S4 restores full management with no repair
+step (one exception: [activations made under S3 after the repair](#side-effect-of-the-repair)).
+
+**Decided** (#320): **sending is only partly preserved**, which is accepted as a rollback limit
+with an operator repair. The winning connection of a token is the active connection of its
+lowest-id enabled linked integration that has one. When that connection was created by S4 it has
+`organization_id = NULL`, which the S3 send path cannot read, so `/v1` sending answers `500` for
+that token until the repair is run. Tokens whose winning connection is a legacy row are
+unaffected. It fails closed: nothing is sent and no other organization's connection is exposed.
+
+Two alternatives were not taken: fixing the S3 send query and releasing that before S4, and
+having S4 keep writing `organization_id`, which costs one extra release before S6.
+
+This decision covers a rollback **to S3 only**. The latest release tag is 0.6.0, which predates
+S1 to S3: if S1 to S4 ship in one release, a rollback to 0.6.0 has not been analysed or tested.
+
+### Operator repair
+
+Run once, **while S3 is serving**:
+
+```sql
+UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
+SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
+```
+
+One run is enough for that rollback, since S3 writes the column on every insert.
+
+It was verified once, by hand, against a local MySQL, with the S4 and S3 applications on one
+database; **no automated test covers it**:
+
+- before it, S3 sending answered `500` for tokens whose winning connection was created by S4;
+- after it, S3 sending answered `200` for those tokens, including with an encrypted SMTP
+  password stored by S4, and the S3 connection list showed the rows;
+- redeploying S4 afterwards works: S4 ignores the column.
+
+#### Side effect of the repair
+
+After the repair, activating a connection under S3, whose activation is per organization, also
+deactivates the active connections of the organization's **other integrations**. Tokens linked
+only to such an integration then get `409 NO_SMTP_CONNECTION`. Redeploying S4 does **not**
+reactivate those connections: they must be activated again under S4.
+
+### Other limits while S3 is serving again
+
+There is no down migration.
+
+Before the repair:
+
+- connections created by S4 have `organization_id = NULL`, so the S3 admin API does not list
+  them and S3 cannot edit, activate or delete them (the S3 screens were not tested); legacy
+  connections, all in `default`, stay manageable;
+- S3 per-organization activation deactivates only legacy rows: when an S4-created connection is
+  active in `default`, activating a legacy one hits
+  `uq_smtp_connections_active_integration_id` and answers `500`; nothing is corrupted.
+
+Before and after the repair:
+
+- **do not rotate the password key while rolled back:** S3's rotation reads `organization_id`
+  and cannot rebuild the associated data of rows created by S4. Rotation after the repair was
+  not tested, so the limit stays.
 
 ## Rollout tests
 
@@ -180,6 +244,9 @@ created with S4.
   intact).
 - Running the backfill again catches rows inserted after the first run, without duplicating any
   integration or link.
+- After S4's migrations, the S3 queries still work (insert with `organization_id`, list and
+  activate per organization), a connection without `organization_id` is valid, and two active
+  connections in two integrations of one organization are accepted.
 
 ## Removing the spec
 

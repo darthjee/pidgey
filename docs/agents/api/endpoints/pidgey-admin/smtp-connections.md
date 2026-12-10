@@ -10,12 +10,13 @@ Errors use [conventions/errors.md](../../conventions/errors.md).
 The example responses below are the source of the frontend fixtures under
 `frontend/specs/support/fixtures/smtpConnections/`, which copy them byte for byte (see
 [frontend/testing.md](../../../frontend/testing.md#api-response-fixtures)); a change to an
-example updates its fixture in the same PR.
+example updates its fixture in the same PR. Exception: `integrationId` is not in the fixtures
+yet; the integration screens (#321), shipped in the same release, add it.
 
 | Method & path | Success |
 | --- | --- |
-| `GET /smtp-connections.json` | `200` |
-| `POST /smtp-connections.json` | `201` |
+| `GET /integrations/:integrationId/smtp-connections.json` | `200` |
+| `POST /integrations/:integrationId/smtp-connections.json` | `201` |
 | `GET /smtp-connections/:id.json` | `200` |
 | `PATCH /smtp-connections/:id.json` | `200` |
 | `DELETE /smtp-connections/:id.json` | `204` |
@@ -23,9 +24,15 @@ example updates its fixture in the same PR.
 | `POST /smtp-connections/:id/deactivate.json` | `200` |
 | `POST /smtp-connections/:id/test.json` | `201` |
 
+Every connection belongs to one [integration](integrations.md), and to the organization of
+that integration. Connections are listed and created inside an integration, then addressed by
+their own id (shallow nesting). There is no organization-wide list or create:
+`GET` and `POST /smtp-connections.json` answer the unknown-route `404`.
+
 An unknown id, an id out of range, or another organization's connection answers
-`404 NOT_FOUND` — `SMTP connection not found` on every `:id` route (see
-[`:id` path parameter](../pidgey-admin.md#id-path-parameter)).
+`404 NOT_FOUND` — `SMTP connection not found` on every `:id` route; the same cases of
+`:integrationId` answer `404 NOT_FOUND` — `Integration not found` (see
+[path id parameters](../pidgey-admin.md#id-path-parameter)).
 
 ## SMTP connection item
 
@@ -34,6 +41,7 @@ Example (fixture `item.json` wraps it as `{ "smtpConnection": <item> }`, the rea
 ```json
 {
   "id": 12,
+  "integrationId": 3,
   "name": "Mailpit",
   "host": "mailpit",
   "port": 1025,
@@ -50,11 +58,12 @@ Example (fixture `item.json` wraps it as `{ "smtpConnection": <item> }`, the rea
 | Field | Content |
 | --- | --- |
 | `id` | `smtp_connections.id`. |
+| `integrationId` | The integration holding the connection. Read-only: a connection never moves to another integration. |
 | `name`, `host`, `port`, `encryption` | Stored values. |
 | `username` | Stored SMTP username, or `null` when none is set. |
 | `hasPassword` | `true` when a password is stored (`password IS NOT NULL`), otherwise `false`. It stays `true` when the stored password cannot be decrypted (list and show never decrypt). |
 | `fromAddress` | `smtp_connections.from_address`. |
-| `active` | Whether this is the organization's active connection. |
+| `active` | Whether this is the active connection **of its integration**. |
 | `createdAt`, `updatedAt` | ISO 8601 UTC with milliseconds. |
 
 - **`password` is write-only:** it is never returned, in any response (item, list, error or
@@ -132,12 +141,13 @@ Example `400` (fixture `validationFailed.json`), one entry per failed rule:
 }
 ```
 
-## `GET /smtp-connections.json`
+## `GET /integrations/:integrationId/smtp-connections.json`
 
-Lists the organization's connections, ordered by `id` ascending, not paginated.
+Lists the connections of one integration, ordered by `id` ascending, not paginated.
 
 Success: **`200`**, `{ "smtpConnections": [<SMTP connection item>, …] }` (an empty array when
-there is none).
+the integration has none). An unknown or other-organization `:integrationId` answers
+`404 NOT_FOUND` — `Integration not found`.
 
 Example (fixture `list.json`), with the active connection `12` and an inactive one with
 credentials:
@@ -147,6 +157,7 @@ credentials:
   "smtpConnections": [
     {
       "id": 12,
+      "integrationId": 3,
       "name": "Mailpit",
       "host": "mailpit",
       "port": 1025,
@@ -160,6 +171,7 @@ credentials:
     },
     {
       "id": 13,
+      "integrationId": 3,
       "name": "Office relay",
       "host": "smtp.example.com",
       "port": 587,
@@ -175,9 +187,9 @@ credentials:
 }
 ```
 
-## `POST /smtp-connections.json`
+## `POST /integrations/:integrationId/smtp-connections.json`
 
-Creates a connection.
+Creates a connection inside the integration.
 
 Request:
 
@@ -195,17 +207,17 @@ Request:
 
 - Field rules as above; `username` and `password` absent, `null` or `""` mean "no
   authentication".
-- `active` is **not accepted** (dropped like any unknown field): a new connection always
-  starts **inactive**, even when it is the organization's first. It becomes active only
-  through [activate](#post-smtp-connectionsidactivatejson).
-- The connection is placed in the organization's
-  [`default` integration](../../../organizations/data-model/integrations.md#the-default-integration)
-  (read in the create's transaction, never created here: an organization without one is a
-  data error and answers `500 INTERNAL_ERROR`). The integration is neither accepted in the
-  request nor returned.
+- `active` and `integrationId` are **not accepted** (dropped like any unknown field): the
+  integration is the one in the path, and a new connection always starts **inactive**, even
+  when it is the integration's first. It becomes active only through
+  [activate](#post-smtp-connectionsidactivatejson).
+- A **disabled** integration accepts new connections.
+- The create's transaction first locks the integration row `FOR SHARE`, so the integration
+  cannot be deleted while the create runs. An unknown, foreign or just deleted integration
+  answers `404 NOT_FOUND` — `Integration not found`, before the field rules are checked.
 - **Ordering**, in the create's transaction: `INSERT` the row with `password = NULL`, read
   the new id (`lastInsertId`), encrypt the password with the associated data built from the
-  organization id and that id, then `UPDATE smtp_connections SET password = ? WHERE id = ?`
+  organization id (the integration's) and that id, then store the ciphertext
   (see [email/password-encryption.md](../../../email/password-encryption.md#write-path)). Any
   failure rolls the whole create back; a row without its password is never visible. Without
   credentials the encrypt/update step is skipped.
@@ -236,8 +248,8 @@ Request (any subset of the fields):
   authentication.
 - Required fields (`name`, `host`, `port`, `encryption`, `fromAddress`) cannot be cleared:
   `""` (or a whitespace-only string) is `400 VALIDATION_FAILED`.
-- `active` is dropped: activation only goes through
-  [activate](#post-smtp-connectionsidactivatejson).
+- `active` and `integrationId` are dropped: activation only goes through
+  [activate](#post-smtp-connectionsidactivatejson), and a connection never moves.
 - The credential pairing rule is checked on the merged state, so sending only `password` on a
   connection that has a `username` is allowed (it rotates the password).
 - The [credential redirection](#field-rules) rule: changing `host`, `port` or `encryption`
@@ -245,12 +257,12 @@ Request (any subset of the fields):
   (or clearing both credentials); otherwise `400 VALIDATION_FAILED` —
   `password must be sent again when host, port or encryption changes`. A value identical to
   the stored one is not a change, so re-sending the same `host` does not trigger it.
-- **Concurrency:** the update runs in one transaction that locks the connection row
-  (`SELECT … FROM smtp_connections WHERE id = ? AND organization_id = ? FOR UPDATE`), then
-  reads, merges, validates and writes it. It does **not** take the organization lock and
-  **never writes `active`**, so it cannot overwrite a concurrent activation or deactivation.
-  Two concurrent updates of the same connection are serialized; each validates the state
-  left by the previous one.
+- **Concurrency:** the update runs in one transaction that locks the integration row
+  `FOR SHARE` and then the connection row `FOR UPDATE`, then reads, merges, validates and
+  writes it. The shared integration lock makes it wait for an activation, deactivation or
+  integration deletion in progress. It **never writes `active`**, so it cannot overwrite a
+  concurrent activation or deactivation. Two concurrent updates of the same connection are
+  serialized; each validates the state left by the previous one.
 - Changes apply to the next send; changing the active connection keeps it active.
 - A new `password` is encrypted with a fresh nonce and the current key; without one, the
   stored bytes are kept as is (no re-encryption), even when `username`, `host` or `port`
@@ -271,34 +283,41 @@ Deletes one connection (**hard delete**: the row is removed).
 
 Success: **`204`**, no body. One operator log line (`smtp-connection-delete`, the id).
 
-- Deleting the **active** connection is allowed. The organization then has no active
-  connection, and `POST /v1/messages` answers `409 NO_SMTP_CONNECTION`
-  ([sending.md](../sending.md)) until another one is activated.
+- Deleting the **active** connection is allowed. Its integration then has no active
+  connection and is no longer a candidate for sending until another one is activated; other
+  integrations are not affected. A token with no other candidate gets
+  `409 NO_SMTP_CONNECTION` ([sending.md](../sending.md#connection-resolution)).
+- The delete runs in one transaction, with the same lock order as the update (integration
+  `FOR SHARE`, then the connection).
 
 ## `POST /smtp-connections/:id/activate.json`
 
-Makes the connection the organization's **only** active connection. No body (any body is
+Makes the connection the **only active connection of its integration**. No body (any body is
 ignored).
 
 Steps, in **one transaction**:
 
-1. lock the organization row (`SELECT … FROM organizations WHERE id = ? FOR UPDATE`);
-2. load the target connection of the organization; unknown → `404`;
-3. set `active = false` on every other connection of the organization;
-4. set `active = true` on the target;
-5. commit.
+1. find the target connection of the organization; unknown → `404`;
+2. lock its **integration** row `FOR UPDATE`;
+3. lock the target connection row; deleted meanwhile → `404`;
+4. set `active = false` on every other connection of the **same integration**;
+5. set `active = true` on the target;
+6. commit.
 
 Success: **`200`**, `{ "smtpConnection": <SMTP connection item> }` (with `active: true`). One
 operator log line (`smtp-connection-activate`, the id).
 
 - Activating the already active connection answers `200` again (idempotent).
-- The organization lock serializes concurrent activations: after two concurrent calls on
-  different connections, exactly one connection is active.
-- The database also enforces at most one active connection per organization (a unique index,
+- Connections of other integrations are never touched, so an organization can have one active
+  connection in each of its integrations.
+- Allowed on a disabled integration, which stays disabled.
+- The integration lock serializes concurrent activations: after two concurrent calls on
+  different connections of one integration, exactly one of them is active.
+- The database also enforces at most one active connection per integration (a unique index,
   defense in depth, see
   [organizations/data-model/smtp-connections.md](../../../organizations/data-model/smtp-connections.md#at-most-one-active-connection));
-  since step 3 runs before step 4, the index is never hit in normal operation.
-- The organization can have no active connection again through
+  since step 4 runs before step 5, the index is never hit in normal operation.
+- An integration can have no active connection again through
   [deactivate](#post-smtp-connectionsiddeactivatejson) or by deleting the active connection.
 
 ## `POST /smtp-connections/:id/deactivate.json`
@@ -307,20 +326,21 @@ Makes the connection inactive. No body (any body is ignored).
 
 Steps, in **one transaction**:
 
-1. lock the organization row (`SELECT … FROM organizations WHERE id = ? FOR UPDATE`);
-2. load the target connection of the organization; unknown → `404`;
-3. set `active = false` on the target;
-4. commit.
+1. find the target connection of the organization; unknown → `404`;
+2. lock its **integration** row `FOR UPDATE`;
+3. lock the target connection row; deleted meanwhile → `404`;
+4. set `active = false` on the target;
+5. commit.
 
 Success: **`200`**, `{ "smtpConnection": <SMTP connection item> }` (with `active: false`). One
 operator log line (`smtp-connection-deactivate`, the id).
 
 - **Idempotent:** deactivating an inactive connection answers `200` again.
-- Deactivating the active connection leaves the organization with **no active
-  connection**: `POST /v1/messages` answers `409 NO_SMTP_CONNECTION`
-  ([sending.md](../sending.md)) until another one is activated.
-- The organization lock serializes it with activate: after a concurrent activate and
-  deactivate, at most one connection is active.
+- Deactivating the active connection leaves its integration with **no active connection**: it
+  is no longer a candidate for sending until another one is activated. A token with no other
+  candidate gets `409 NO_SMTP_CONNECTION` ([sending.md](../sending.md#connection-resolution)).
+- The integration lock serializes it with activate: after a concurrent activate and
+  deactivate, at most one connection of the integration is active.
 - Other connections are never changed.
 
 ## `POST /smtp-connections/:id/test.json`
@@ -407,8 +427,9 @@ Behavior:
   ([email/send-flow.md](../../../email/send-flow.md), steps 5–8: connect, encryption, `AUTH`
   when credentials exist, `MAIL FROM` / `RCPT TO` / `DATA`, `QUIT`, log), with the same
   timeouts and TLS rules.
-- It uses the **given** connection, **active or not**, so a connection can be tested before
-  it is activated. It never changes `active` or any other data.
+- It uses the **given** connection, **active or not**, whatever its integration's `enabled`
+  flag, so a connection can be tested before it is activated. It needs no API token or token
+  link. It never changes `active` or any other data.
 - **Snapshot:** the connection row is read once, at the start of the request, and the whole
   send uses that snapshot. An update, deactivation or deletion of the row during the send
   does not affect it: the send goes on with the settings read, the outcome is still
@@ -512,6 +533,7 @@ address beyond what the send flow already logs.
 | Malformed `:id` | `400 BAD_REQUEST` — `Validation failed (numeric string is expected)` |
 | Validation failure | `400 VALIDATION_FAILED` |
 | Unknown, out of range or foreign `:id` | `404 NOT_FOUND` — `SMTP connection not found` |
+| Unknown, out of range or foreign `:integrationId` | `404 NOT_FOUND` — `Integration not found` |
 | Test-email limit (window or lease, test email only) | `429 TOO_MANY_REQUESTS`, with `Retry-After`, see [Test-email limit](#test-email-limit) |
 | Stored credentials with `encryption: none` (test email only) | `409 SMTP_INSECURE_CREDENTIALS`, see [email/failures.md](../../../email/failures.md) |
 | Host resolves to a denied address (test email only) | `409 SMTP_HOST_NOT_ALLOWED`, see [email/failures.md](../../../email/failures.md) |
@@ -590,9 +612,11 @@ Example `404` (fixture `notFound.json`):
   `encryption: none` on a connection with credentials, or adding credentials to a `none`
   connection → the same `400`.
 - `ssl` on port 587, or `tls` on 465 → accepted (no pair validation).
-- Two concurrent `activate` calls on different connections → serialized by the organization
-  lock; exactly one ends active.
-- Deleting the active connection → no active connection; `POST /v1/messages` answers `409`.
+- Two concurrent `activate` calls on different connections of one integration → serialized by
+  the integration lock; exactly one ends active.
+- Concurrent `activate` calls in two integrations → independent; both end active.
+- Deleting the active connection → its integration has none; `POST /v1/messages` answers `409`
+  when the token has no other candidate.
 - `PATCH` changing `host` (or `port`, or `encryption`) on a connection with credentials,
   without `password` → `400` —
   `password must be sent again when host, port or encryption changes`; the same `PATCH`
@@ -605,9 +629,12 @@ Example `404` (fixture `notFound.json`):
   `smtp.example.com`) on a connection with credentials, without `password` → `400` —
   `password must be sent again when host, port or encryption changes` (case-sensitive
   comparison).
-- Deactivating the active connection → `200` with `active: false`; the organization has no
+- Deactivating the active connection → `200` with `active: false`; its integration has no
   active connection; deactivating it again → `200` (idempotent).
-- Concurrent `activate` and `deactivate` → serialized by the organization lock.
+- Concurrent `activate` and `deactivate` in one integration → serialized by the integration
+  lock.
+- Creating a connection in an integration being deleted → either it is created first and
+  removed with the integration, or the create answers `404` — `Integration not found`.
 - `PATCH` during a concurrent `activate` → the `PATCH` never writes `active`, so the
   activation stands.
 - Two concurrent `PATCH` calls on the same connection → serialized by the row lock.
@@ -642,12 +669,15 @@ The implementation must cover at least:
 - every endpoint's success code and body shape; `password` never present in any response;
   `hasPassword` reflecting the stored state;
 - the gate's `401` for anonymous calls, before `:id` parsing and validation; no admin check;
-- organization isolation: `404` on every `:id` route for another organization's connection;
+- organization isolation: `404` on every `:id` route for another organization's connection,
+  and on the nested list and create for another organization's integration;
+- the nested list and create are limited to one integration; `GET` and
+  `POST /smtp-connections.json` are `404`;
 - the field rules, including the credential pairing and the credentials-require-encryption
   rule on the merged state, the `host` LDH rule and the header-injection character rules;
-- a created connection is always inactive; `active` in a body is ignored;
-- activate atomicity: at most one active connection after concurrent activations; activate
-  is idempotent;
+- a created connection is always inactive; `active` and `integrationId` in a body are ignored;
+- activate atomicity: at most one active connection per integration after concurrent
+  activations; activate is idempotent and changes only connections of the same integration;
 - deactivate sets `active = false` on the target only, answers `200` with the item, is
   idempotent, `404` on another organization's connection, and logs
   `smtp-connection-deactivate`;
@@ -658,8 +688,8 @@ The implementation must cover at least:
   overwritten;
 - test email uses the snapshot read at its start: a concurrent update or delete does not
   change the send, and the answer and log line are still produced;
-- delete of the active connection leaves none, and sending then answers
-  `409 NO_SMTP_CONNECTION`;
+- delete of the active connection leaves its integration with none, and a token with no other
+  candidate then gets `409 NO_SMTP_CONNECTION`;
 - test email through Mailpit (success, `201`) and failure codes (unreachable host, wrong
   credentials); on an inactive connection; never `NO_SMTP_CONNECTION`;
 - create ordering: the stored password decrypts with the new row's associated data, and a

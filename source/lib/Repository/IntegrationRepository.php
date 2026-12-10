@@ -29,6 +29,15 @@ final class IntegrationRepository
 
     private const COLUMNS = 'id, organization_id, slug, name, enabled, created_at, updated_at';
 
+    private const OVERVIEW = 'SELECT i.id, i.organization_id, i.slug, i.name, i.enabled, i.created_at,'
+        . ' i.updated_at, c.id AS active_smtp_connection_id FROM integrations i'
+        . ' LEFT JOIN smtp_connections c ON c.active_integration_id = i.id'
+        . ' WHERE i.organization_id = :organization_id';
+
+    private const DUPLICATE_ENTRY = 1062;
+
+    private const SLUG_INDEX = 'uq_integrations_organization_id_slug';
+
     /**
      * Creates the repository on the request's connection.
      *
@@ -59,7 +68,157 @@ final class IntegrationRepository
             'name' => self::DEFAULT_NAME,
         ]);
 
-        return $this->requireDefault($organizationId);
+        return $this->findDefault($organizationId) ?? throw new LogicException(
+            "Default integration of organization {$organizationId} was inserted but cannot be read back.",
+        );
+    }
+
+    /**
+     * Inserts an integration, enabled, unless the organization already uses the slug.
+     *
+     * The unique index on the organization and slug decides concurrent creations: the loser
+     * gets null, like any later creation with a used slug.
+     *
+     * @param integer $organizationId Owning organization.
+     * @param string  $slug           Validated slug.
+     * @param string  $name           Display name.
+     *
+     * @return Integration|null Null when the slug is already used in the organization.
+     *
+     * @throws PDOException   When the statement fails for another reason.
+     * @throws LogicException When the inserted row cannot be read back.
+     */
+    public function create(int $organizationId, string $slug, string $name): ?Integration
+    {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO integrations (organization_id, slug, name, enabled)'
+            . ' VALUES (:organization_id, :slug, :name, TRUE)',
+        );
+
+        try {
+            $statement->execute(['organization_id' => $organizationId, 'slug' => $slug, 'name' => $name]);
+        } catch (PDOException $exception) {
+            if (
+                ($exception->errorInfo[1] ?? null) !== self::DUPLICATE_ENTRY
+                || !str_contains($exception->getMessage(), self::SLUG_INDEX)
+            ) {
+                throw $exception;
+            }
+
+            return null;
+        }
+
+        $id = (int) $this->pdo->lastInsertId();
+
+        return $this->findOverview($organizationId, $id)?->integration
+            ?? throw new LogicException("Integration {$id} was inserted but cannot be read back.");
+    }
+
+    /**
+     * Finds one integration of an organization with the id of its active SMTP connection.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     *
+     * @return IntegrationOverview|null Null when no integration of this organization has this id.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function findOverview(int $organizationId, int $id): ?IntegrationOverview
+    {
+        $statement = $this->pdo->prepare(self::OVERVIEW . ' AND i.id = :id');
+        $statement->execute(['organization_id' => $organizationId, 'id' => $id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : IntegrationOverview::fromRow($row);
+    }
+
+    /**
+     * Locks one integration of an organization exclusively (`FOR UPDATE`) and reads it; must run
+     * inside a transaction, which holds the lock until it ends.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     *
+     * @return Integration|null Null when no integration of this organization has this id.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function lockForUpdate(int $organizationId, int $id): ?Integration
+    {
+        return $this->lock($organizationId, $id, 'FOR UPDATE');
+    }
+
+    /**
+     * Locks one integration of an organization shared (`FOR SHARE`) and reads it, so it cannot
+     * be deleted before the caller's transaction ends; run it inside one.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     *
+     * @return Integration|null Null when no integration of this organization has this id.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function lockForShare(int $organizationId, int $id): ?Integration
+    {
+        return $this->lock($organizationId, $id, 'FOR SHARE');
+    }
+
+    /**
+     * Changes the display name of one integration.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     * @param string  $name           New display name.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function rename(int $organizationId, int $id, string $name): void
+    {
+        $this->pdo->prepare(
+            'UPDATE integrations SET name = :name WHERE organization_id = :organization_id AND id = :id',
+        )->execute(['name' => $name, 'organization_id' => $organizationId, 'id' => $id]);
+    }
+
+    /**
+     * Turns one integration on or off: a single-row update.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     * @param boolean $enabled        New value.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function setEnabled(int $organizationId, int $id, bool $enabled): void
+    {
+        $statement = $this->pdo->prepare(
+            'UPDATE integrations SET enabled = :enabled WHERE organization_id = :organization_id AND id = :id',
+        );
+        $statement->bindValue('enabled', $enabled, PDO::PARAM_BOOL);
+        $statement->bindValue('organization_id', $organizationId, PDO::PARAM_INT);
+        $statement->bindValue('id', $id, PDO::PARAM_INT);
+        $statement->execute();
+    }
+
+    /**
+     * Deletes one integration. Its SMTP connections and token links must be gone already.
+     *
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails, e.g. rows still reference it.
+     */
+    public function delete(int $organizationId, int $id): void
+    {
+        $this->pdo->prepare('DELETE FROM integrations WHERE organization_id = :organization_id AND id = :id')
+            ->execute(['organization_id' => $organizationId, 'id' => $id]);
     }
 
     /**
@@ -95,12 +254,7 @@ final class IntegrationRepository
      */
     public function listByOrganization(int $organizationId): array
     {
-        $statement = $this->pdo->prepare(
-            'SELECT i.id, i.organization_id, i.slug, i.name, i.enabled, i.created_at, i.updated_at,'
-            . ' c.id AS active_smtp_connection_id FROM integrations i'
-            . ' LEFT JOIN smtp_connections c ON c.active_integration_id = i.id'
-            . ' WHERE i.organization_id = :organization_id ORDER BY i.id',
-        );
+        $statement = $this->pdo->prepare(self::OVERVIEW . ' ORDER BY i.id');
         $statement->execute(['organization_id' => $organizationId]);
 
         return array_map(
@@ -149,20 +303,27 @@ final class IntegrationRepository
     }
 
     /**
-     * Returns the default integration of an organization that must have one: every organization
-     * gets it at registration (older ones by the backfill migrations), and none can be deleted.
+     * Locks and reads one integration. The organization index is used, as in
+     * lockIdsInOrganization(), so that every locking read takes the index entry before the row
+     * and a deletion cannot deadlock with a token creation. `name` makes the read reach the row.
      *
-     * @param integer $organizationId Owning organization.
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $id             Primary key.
+     * @param string  $clause         Locking clause: `FOR UPDATE` or `FOR SHARE`.
      *
-     * @return Integration
+     * @return Integration|null
      *
-     * @throws PDOException   When the statement fails.
-     * @throws LogicException When the organization has no default integration.
+     * @throws PDOException When the statement fails.
      */
-    public function requireDefault(int $organizationId): Integration
+    private function lock(int $organizationId, int $id, string $clause): ?Integration
     {
-        return $this->findDefault($organizationId) ?? throw new LogicException(
-            "Organization {$organizationId} has no default integration.",
+        $statement = $this->pdo->prepare(
+            'SELECT ' . self::COLUMNS . ' FROM integrations FORCE INDEX (ix_integrations_organization_id)'
+            . ' WHERE organization_id = :organization_id AND id = :id ' . $clause,
         );
+        $statement->execute(['organization_id' => $organizationId, 'id' => $id]);
+        $row = $statement->fetch(PDO::FETCH_ASSOC);
+
+        return $row === false ? null : Integration::fromRow($row);
     }
 }

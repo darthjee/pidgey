@@ -9,15 +9,16 @@ use PDO;
 use PDOStatement;
 
 /**
- * A PDO that runs a hook once, right before the first `SELECT … FOR UPDATE` is prepared, so a
- * test can change a row deterministically between a listing and the lock.
+ * A PDO that runs a hook once, right before the first locking read (`FOR UPDATE` or `FOR SHARE`)
+ * is prepared, so a test can change a row deterministically between a listing and the lock,
+ * while no lock is held yet.
  */
 final class LockHookPdo extends PDO
 {
     private ?Closure $beforeLock = null;
 
     /**
-     * Sets the hook run once before the next `FOR UPDATE` statement is prepared.
+     * Sets the hook run once before the next locking statement is prepared.
      *
      * @param Closure $hook Closure(): void.
      */
@@ -34,7 +35,7 @@ final class LockHookPdo extends PDO
      */
     public function prepare(string $query, array $options = []): PDOStatement|false
     {
-        if ($this->beforeLock !== null && str_contains($query, 'FOR UPDATE')) {
+        if ($this->beforeLock !== null && preg_match('/FOR (UPDATE|SHARE)/', $query) === 1) {
             $hook = $this->beforeLock;
             $this->beforeLock = null;
             $hook();

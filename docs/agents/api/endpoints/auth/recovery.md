@@ -203,6 +203,10 @@ The implementation must cover at least:
 
 ## Pending decisions
 
+- **Pending decision:** which connection sends system emails. "The active SMTP connection of the
+  system organization" no longer names one, since an organization can have an active connection
+  in each of its integrations (see
+  [specs/integrations/sending.md](../../../specs/integrations/sending.md#system-emails)).
 - **Pending decision:** how the system organization is marked and who marks it, deferred to
   the setup flow (with the first admin, see
   [organizations/bootstrap.md](../../../organizations/bootstrap.md)). For example an

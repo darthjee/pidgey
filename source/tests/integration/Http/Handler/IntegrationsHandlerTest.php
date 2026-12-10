@@ -36,8 +36,8 @@ final class IntegrationsHandlerTest extends SmtpConnectionEndpointTestCase
         $first = $this->fixtures->integration($user->organizationId, 'default', 'Default');
         $second = $this->fixtures->integration($user->organizationId, 'invoices', 'Invoices', false);
         $this->fixtures->integration(slug: 'foreign');
-        $this->connectionIn($user->organizationId, $first, false);
-        $active = $this->connectionIn($user->organizationId, $first, true);
+        $this->fixtures->smtpConnection(integrationId: $first);
+        $active = $this->fixtures->smtpConnection(active: true, integrationId: $first);
         $this->pdo->prepare(
             "UPDATE integrations SET created_at = '2026-10-17 11:00:00', updated_at = '2026-10-20 09:30:00' "
             . 'WHERE organization_id = ?',
@@ -76,14 +76,5 @@ final class IntegrationsHandlerTest extends SmtpConnectionEndpointTestCase
     public function testAnonymousRequestsAreRejected(): void
     {
         $this->assertSame(401, $this->send(null, 'GET', self::PATH)->status());
-    }
-
-    private function connectionIn(int $organizationId, int $integrationId, bool $active): int
-    {
-        $id = $this->fixtures->smtpConnection(organizationId: $organizationId, active: $active);
-        $this->pdo->prepare('UPDATE smtp_connections SET integration_id = ? WHERE id = ?')
-            ->execute([$integrationId, $id]);
-
-        return $id;
     }
 }

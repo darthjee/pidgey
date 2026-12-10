@@ -230,12 +230,17 @@ final class Fixtures
     }
 
     /**
-     * Inserts an organization SMTP connection and returns its id, creating an organization when
-     * none is given.
+     * Inserts an SMTP connection and returns its id.
      *
      * Defaults: a unique name, Mailpit (`mailpit:1025`) without encryption, no credentials, an
-     * inactive connection held by no integration (`integration_id` null). `$password` is stored
-     * as raw bytes (the ciphertext a service would produce).
+     * inactive connection. `$password` is stored as raw bytes (the ciphertext a service would
+     * produce).
+     *
+     * `$integrationId` false (the default) holds it in the organization's `default` integration,
+     * created when missing (as is the organization when none is given). An id holds it in that
+     * integration, whose organization is then the connection's. Both leave the
+     * `organization_id` column null, as the application does. Null stores the legacy row of a
+     * release older than integrations: `organization_id` set and no integration.
      */
     public function smtpConnection(
         ?int $organizationId = null,
@@ -247,10 +252,20 @@ final class Fixtures
         ?string $password = null,
         string $fromAddress = 'noreply@example.com',
         bool $active = false,
-        ?int $integrationId = null,
+        int|false|null $integrationId = false,
     ): int {
+        $legacyOrganizationId = null;
+
+        if ($integrationId === null) {
+            $legacyOrganizationId = $organizationId ?? $this->organization();
+        }
+
+        if ($integrationId === false) {
+            $integrationId = $this->defaultIntegration($organizationId ?? $this->organization());
+        }
+
         return $this->insert('smtp_connections', [
-            'organization_id' => $organizationId ?? $this->organization(),
+            'organization_id' => $legacyOrganizationId,
             'name' => $name ?? $this->unique('smtp'),
             'host' => $host,
             'port' => $port,
@@ -261,6 +276,20 @@ final class Fixtures
             'active' => (int) $active,
             'integration_id' => $integrationId,
         ]);
+    }
+
+    /**
+     * Returns the id of the organization's `default` integration, inserting it when missing.
+     */
+    public function defaultIntegration(int $organizationId): int
+    {
+        $statement = $this->pdo->prepare(
+            "SELECT id FROM integrations WHERE organization_id = :organization_id AND slug = 'default'",
+        );
+        $statement->execute(['organization_id' => $organizationId]);
+        $id = $statement->fetchColumn();
+
+        return $id === false ? $this->integration($organizationId, 'default', 'Default') : (int) $id;
     }
 
     /**

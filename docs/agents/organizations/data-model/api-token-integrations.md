@@ -29,7 +29,9 @@ The table has no `id`, `created_at` or `updated_at`: the pair is the row's ident
   [request](../../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson), at least one,
   in the same transaction as the token insert: a token is never stored without its links, and a
   link that cannot be written rolls the creation back.
-- **Never changed afterwards.** Revoking a token keeps its links.
+- **Never changed afterwards.** Revoking a token keeps its links. The only removal is the
+  [deletion of an integration](integrations.md#deletion), possible when only revoked tokens are
+  linked to it.
 
 ## Migrations
 

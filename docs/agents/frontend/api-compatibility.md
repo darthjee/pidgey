@@ -71,7 +71,15 @@ screens (#43), and the API token endpoints by `ApiTokensClient` from the API tok
 integrations through `IntegrationsClient` (#318); `GET` requests go through
 `ApiClient.getJson`.
 
-**SMTP connection rows:** they match the API docs since #167, which closed the mismatches
+**Integration management (#320, #321):** the API now lists and creates SMTP connections under
+`/integrations/:integrationId/` and removed `GET` and `POST /smtp-connections.json`. The
+frontend still calls the removed routes until the integration screens (#321) replace them, so
+its connection list and create fail with `404`. Both ship in the **same release**. The new
+integration routes are not called yet, and the shared fixtures do not carry `integrationId`
+yet.
+
+**SMTP connection rows:** apart from the two removed routes, they match the API docs since
+#167, which closed the mismatches
 M7–M9 (deactivate, the two client-side form rules, `429` and wrapping in the test-email
 modal). Their Jasmine specs run on the [shared fixtures](testing.md#api-response-fixtures)
 copied from the API docs' example responses. The run against a real backend is the manual
@@ -83,8 +91,8 @@ run by the owner once #166 (test-email endpoint) is merged.
 | --- | --- | --- | --- | --- |
 | `GET /organization.json` | `OrganizationClient.get` | [organization.md](../api/endpoints/pidgey-admin/organization.md#get-organizationjson) | `200` | ✅ (`GET` with no body, through `ApiClient.getJson`; `organization.name` read) |
 | `PATCH /organization.json` | `OrganizationClient.update` | [organization.md](../api/endpoints/pidgey-admin/organization.md#patch-organizationjson) | `200` | ✅ (only `name` sent; `VALIDATION_FAILED` details shown on the name field) |
-| `GET /smtp-connections.json` | `SmtpConnectionsClient.list` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-smtp-connectionsjson) | `200` | ✅ (`GET` with no body; `smtpConnections` read, the active one flagged by `active`) |
-| `POST /smtp-connections.json` | `SmtpConnectionsClient.create` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsjson) | `201` | ✅ for the payload (only the accepted fields that are defined; `active` never sent; numeric `port`; `username` / `password` only when filled; client-side "credentials require encryption" rule with the server's message on the password field) |
+| `GET /smtp-connections.json` | `SmtpConnectionsClient.list` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-integrationsintegrationidsmtp-connectionsjson) | `200` | Mismatch: route removed by #320, replaced by `GET /integrations/:integrationId/smtp-connections.json`; fixed by #321 |
+| `POST /smtp-connections.json` | `SmtpConnectionsClient.create` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-integrationsintegrationidsmtp-connectionsjson) | `201` | Mismatch: route removed by #320, replaced by `POST /integrations/:integrationId/smtp-connections.json`; fixed by #321 |
 | `GET /smtp-connections/:id.json` | `SmtpConnectionsClient.get` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-smtp-connectionsidjson) | `200` | ✅ (`GET` with no body; `404` shown as "not found"; `hasPassword` read, no password returned) |
 | `PATCH /smtp-connections/:id.json` | `SmtpConnectionsClient.update` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#patch-smtp-connectionsidjson) | `200` | ✅ (only the accepted fields that are defined; `active` never sent; `password` only when typed; `""` for both credentials to remove them; `VALIDATION_FAILED` details mapped to fields, the two credential messages to the password field; client-side "credentials require encryption" rule on the merged state and credential redirection rule, both with the server's messages) |
 | `DELETE /smtp-connections/:id.json` | `SmtpConnectionsClient.remove` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#delete-smtp-connectionsidjson) | `204` | ✅ (empty body parsed as `{}`) |

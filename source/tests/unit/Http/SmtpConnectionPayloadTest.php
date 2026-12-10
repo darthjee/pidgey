@@ -28,6 +28,7 @@ final class SmtpConnectionPayloadTest extends TestCase
         $this->assertSame(
             [
                 'id' => 12,
+                'integrationId' => 3,
                 'name' => 'Mailpit',
                 'host' => 'mailpit',
                 'port' => 1025,
@@ -66,6 +67,7 @@ final class SmtpConnectionPayloadTest extends TestCase
         return new SmtpConnection(
             12,
             34,
+            3,
             'Mailpit',
             'mailpit',
             1025,
