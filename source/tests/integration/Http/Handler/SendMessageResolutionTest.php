@@ -20,7 +20,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
     {
         $account = $this->account(connected: false);
         $linked = $this->fixtures->integration($account['organizationId']);
-        $this->link($account['tokenId'], $linked);
+        $this->fixtures->apiTokenIntegration($account['tokenId'], $linked);
         $this->unlinkAll($account['tokenId'], except: $linked);
         $this->connectionFrom('unlinked@pidgey.test', $account['organizationId'], $this->integrationOf(
             $account['organizationId'],
@@ -37,7 +37,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
     {
         $account = $this->account(connected: false);
         $higher = $this->fixtures->integration($account['organizationId']);
-        $this->link($account['tokenId'], $higher);
+        $this->fixtures->apiTokenIntegration($account['tokenId'], $higher);
         $this->connectionFrom('higher@pidgey.test', $this->fixtures->organization(), $higher);
         $this->connectionFrom('lower@pidgey.test', $account['organizationId'], $this->integrationOf(
             $account['organizationId'],
@@ -117,7 +117,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         }
 
         if ($cause === 'mixed') {
-            $this->link($tokenId, $this->fixtures->integration($organizationId));
+            $this->fixtures->apiTokenIntegration($tokenId, $this->fixtures->integration($organizationId));
         }
 
         if ($cause === 'inactive') {
@@ -137,14 +137,9 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         if ($cause === 'foreign') {
             $foreignOrganization = $this->fixtures->organization();
             $foreign = $this->fixtures->integration($foreignOrganization);
-            $this->link($tokenId, $foreign);
+            $this->fixtures->apiTokenIntegration($tokenId, $foreign);
             $this->connectionFrom('foreign@pidgey.test', $foreignOrganization, $foreign);
         }
-    }
-
-    private function link(int $tokenId, int $integrationId): void
-    {
-        $this->fixtures->apiTokenIntegration($tokenId, $integrationId);
     }
 
     private function unlinkAll(int $tokenId, int $except = 0): void

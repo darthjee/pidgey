@@ -13,7 +13,7 @@ use Pidgey\Model\Row;
 use Pidgey\Model\SmtpConnection;
 use Pidgey\Model\SmtpEncryption;
 use Pidgey\Repository\SmtpConnectionRepository;
-use Pidgey\Tests\Support\RepositoryTestCase;
+use Pidgey\Tests\Support\SendableConnectionTestCase;
 
 /**
  * `findSendableForToken()`: which connection a send authenticated by one API token uses.
@@ -24,25 +24,12 @@ use Pidgey\Tests\Support\RepositoryTestCase;
 #[UsesClass(DatabaseConfig::class)]
 #[UsesClass(Env::class)]
 #[UsesClass(PdoFactory::class)]
-final class SmtpConnectionRepositorySendableTest extends RepositoryTestCase
+final class SmtpConnectionRepositorySendableTest extends SendableConnectionTestCase
 {
-    private SmtpConnectionRepository $repository;
-
-    private int $organizationId;
-
-    private int $tokenId;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->repository = new SmtpConnectionRepository($this->pdo);
-        $this->organizationId = $this->fixtures->organization();
-        $this->tokenId = $this->fixtures->apiToken(organizationId: $this->organizationId);
-    }
-
     public function testReturnsTheActiveConnectionOfALinkedEnabledIntegration(): void
     {
+        $username = 'user-' . bin2hex(random_bytes(4));
+        $password = random_bytes(16);
         $integrationId = $this->linkedIntegration();
         $this->fixtures->smtpConnection(organizationId: $this->organizationId, integrationId: $integrationId);
         $activeId = $this->fixtures->smtpConnection(
@@ -50,8 +37,8 @@ final class SmtpConnectionRepositorySendableTest extends RepositoryTestCase
             host: 'smtp.example.org',
             port: 2525,
             encryption: 'tls',
-            username: 'mailer',
-            password: 'stored-bytes',
+            username: $username,
+            password: $password,
             fromAddress: 'sender@example.org',
             active: true,
             integrationId: $integrationId,
@@ -65,8 +52,8 @@ final class SmtpConnectionRepositorySendableTest extends RepositoryTestCase
         $this->assertSame('smtp.example.org', $connection->host);
         $this->assertSame(2525, $connection->port);
         $this->assertSame(SmtpEncryption::Tls, $connection->encryption);
-        $this->assertSame('mailer', $connection->username);
-        $this->assertSame('stored-bytes', $connection->encryptedPassword);
+        $this->assertSame($username, $connection->username);
+        $this->assertSame($password, $connection->encryptedPassword);
         $this->assertSame('sender@example.org', $connection->fromAddress);
         $this->assertTrue($connection->active);
     }
@@ -110,10 +97,10 @@ final class SmtpConnectionRepositorySendableTest extends RepositoryTestCase
 
     public function testNeverFollowsALinkToAnotherOrganization(): void
     {
-        $foreignOrganizationId = $this->fixtures->organization();
-        $foreignIntegrationId = $this->fixtures->integration($foreignOrganizationId, slug: 'foreign');
+        $foreignOrgId = $this->fixtures->organization();
+        $foreignIntegrationId = $this->fixtures->integration($foreignOrgId, slug: 'foreign');
         $this->fixtures->smtpConnection(
-            organizationId: $foreignOrganizationId,
+            organizationId: $foreignOrgId,
             active: true,
             integrationId: $foreignIntegrationId,
         );
@@ -136,65 +123,5 @@ final class SmtpConnectionRepositorySendableTest extends RepositoryTestCase
         $this->fixtures->smtpConnection(organizationId: $this->organizationId, active: true);
 
         $this->assertNull($this->resolve());
-    }
-
-    public function testASlugNarrowsTheCandidatesToThatIntegration(): void
-    {
-        $this->activeConnection($this->linkedIntegration(slug: 'first'));
-        $secondConnectionId = $this->activeConnectionBesideAnother($this->linkedIntegration(slug: 'second'));
-
-        $this->assertSame($secondConnectionId, $this->resolve('second')?->id);
-        $this->assertNull($this->resolve('unknown'));
-    }
-
-    public function testASlugOfADisabledOrConnectionlessIntegrationResolvesNothing(): void
-    {
-        $this->activeConnection($this->linkedIntegration(slug: 'disabled', enabled: false));
-        $this->linkedIntegration(slug: 'connectionless');
-
-        $this->assertNull($this->resolve('disabled'));
-        $this->assertNull($this->resolve('connectionless'));
-    }
-
-    public function testASlugNeverReachesAnUnlinkedIntegration(): void
-    {
-        $this->activeConnection($this->fixtures->integration($this->organizationId, slug: 'unlinked'));
-
-        $this->assertNull($this->resolve('unlinked'));
-    }
-
-    private function resolve(?string $slug = null): ?SmtpConnection
-    {
-        return $this->repository->findSendableForToken($this->tokenId, $this->organizationId, $slug);
-    }
-
-    /**
-     * An integration of the organization, linked to the token.
-     */
-    private function linkedIntegration(?string $slug = null, bool $enabled = true): int
-    {
-        $integrationId = $this->fixtures->integration($this->organizationId, slug: $slug, enabled: $enabled);
-        $this->fixtures->apiTokenIntegration($this->tokenId, $integrationId);
-
-        return $integrationId;
-    }
-
-    private function activeConnection(int $integrationId): int
-    {
-        return $this->fixtures->smtpConnection(
-            organizationId: $this->organizationId,
-            active: true,
-            integrationId: $integrationId,
-        );
-    }
-
-    /**
-     * A second active connection for the organization's integrations. The schema still allows one
-     * active connection per `smtp_connections.organization_id`, so the row is stored under a
-     * throwaway organization; resolution takes the organization from the integration.
-     */
-    private function activeConnectionBesideAnother(int $integrationId): int
-    {
-        return $this->fixtures->smtpConnection(active: true, integrationId: $integrationId);
     }
 }
