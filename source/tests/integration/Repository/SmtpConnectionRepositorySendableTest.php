@@ -89,7 +89,7 @@ final class SmtpConnectionRepositorySendableTest extends SendableConnectionTestC
         $higherId = $this->fixtures->integration($this->organizationId);
         $this->fixtures->apiTokenIntegration($this->tokenId, $higherId);
         $this->fixtures->apiTokenIntegration($this->tokenId, $lowerId);
-        $this->activeConnectionBesideAnother($higherId);
+        $this->activeConnection($higherId);
         $lowerConnectionId = $this->activeConnection($lowerId);
 
         $this->assertSame($lowerConnectionId, $this->resolve()?->id);
@@ -120,7 +120,7 @@ final class SmtpConnectionRepositorySendableTest extends SendableConnectionTestC
     public function testNeverReturnsAConnectionHeldByNoIntegration(): void
     {
         $this->linkedIntegration();
-        $this->fixtures->smtpConnection(organizationId: $this->organizationId, active: true);
+        $this->fixtures->smtpConnection(organizationId: $this->organizationId, active: true, integrationId: null);
 
         $this->assertNull($this->resolve());
     }

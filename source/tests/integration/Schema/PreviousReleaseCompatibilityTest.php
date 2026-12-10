@@ -9,8 +9,10 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use Pidgey\Tests\Support\RepositoryTestCase;
 
 /**
- * The previous release keeps serving while `bin/migrate` runs: its statements, inlined here as
- * it runs them (no `integration_id`, no link), must still work on the migrated schema.
+ * The previous release keeps serving while `bin/migrate` runs, and serves again after a rollback:
+ * its statements, inlined here as it runs them (connections written with `organization_id` and
+ * listed and activated per organization), must still work on the migrated schema, next to the
+ * rows this release writes without `organization_id`.
  */
 #[CoversNothing]
 final class PreviousReleaseCompatibilityTest extends RepositoryTestCase
@@ -41,6 +43,32 @@ final class PreviousReleaseCompatibilityTest extends RepositoryTestCase
         $this->assertSame([0, 0], array_column($connections, 'active'));
     }
 
+    public function testAConnectionIsValidWithoutAnOrganizationId(): void
+    {
+        $integrationId = $this->fixtures->integration();
+
+        $this->pdo->prepare(
+            'INSERT INTO smtp_connections (integration_id, name, host, port, encryption, from_address) '
+            . "VALUES (:integration_id, 'New release', 'mailpit', 1025, 'none', 'noreply@example.com')",
+        )->execute(['integration_id' => $integrationId]);
+
+        $statement = $this->pdo->prepare('SELECT organization_id FROM smtp_connections WHERE id = :id');
+        $statement->execute(['id' => (int) $this->pdo->lastInsertId()]);
+        $this->assertNull($statement->fetchColumn());
+    }
+
+    public function testTwoIntegrationsOfOneOrganizationMayEachHaveAnActiveConnection(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $first = $this->insertConnection($organizationId, $this->fixtures->integration($organizationId));
+        $second = $this->insertConnection($organizationId, $this->fixtures->integration($organizationId));
+
+        $this->pdo->prepare('UPDATE smtp_connections SET active = TRUE WHERE id IN (?, ?)')
+            ->execute([$first, $second]);
+
+        $this->assertSame([1, 1], array_column($this->listConnections($organizationId), 'active'));
+    }
+
     public function testTokensAreInsertedWithoutALinkAndListed(): void
     {
         $organizationId = $this->fixtures->organization();
@@ -64,14 +92,16 @@ final class PreviousReleaseCompatibilityTest extends RepositoryTestCase
         $this->assertSame([$id], array_column($statement->fetchAll(PDO::FETCH_ASSOC), 'id'));
     }
 
-    private function insertConnection(int $organizationId): int
+    private function insertConnection(int $organizationId, ?int $integrationId = null): int
     {
         $this->pdo->prepare(
             'INSERT INTO smtp_connections '
-            . '(organization_id, name, host, port, encryption, username, password, from_address) '
-            . 'VALUES (:organization_id, :name, :host, :port, :encryption, :username, :password, :from_address)',
+            . '(organization_id, integration_id, name, host, port, encryption, username, password, from_address) '
+            . 'VALUES (:organization_id, :integration_id, :name, :host, :port, :encryption, :username, '
+            . ':password, :from_address)',
         )->execute([
             'organization_id' => $organizationId,
+            'integration_id' => $integrationId,
             'name' => 'Old release',
             'host' => 'mailpit',
             'port' => 1025,

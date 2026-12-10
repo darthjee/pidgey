@@ -382,4 +382,39 @@ final class ApiTokenRepositoryTest extends RepositoryTestCase
 
         return $statement->fetchAll(PDO::FETCH_COLUMN);
     }
+
+    public function testHasActiveTokenLinkedCountsOnlyNonRevokedTokens(): void
+    {
+        $repository = new ApiTokenRepository($this->pdo);
+        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
+        $this->assertFalse($repository->hasActiveTokenLinked($integrationId));
+
+        $revoked = $this->fixtures->apiToken(organizationId: $organizationId, revokedAt: '2026-03-02 10:00:00');
+        $this->fixtures->apiTokenIntegration($revoked, $integrationId);
+        $this->assertFalse($repository->hasActiveTokenLinked($integrationId));
+
+        $this->fixtures->apiTokenIntegration(
+            $this->fixtures->apiToken(organizationId: $organizationId),
+            $integrationId,
+        );
+        $this->assertTrue($repository->hasActiveTokenLinked($integrationId));
+    }
+
+    public function testDeleteLinksOfIntegrationKeepsTheOtherLinks(): void
+    {
+        $repository = new ApiTokenRepository($this->pdo);
+        $organizationId = $this->fixtures->organization();
+        $removed = $this->fixtures->integration($organizationId);
+        $kept = $this->fixtures->integration($organizationId);
+        $token = $this->fixtures->apiToken(organizationId: $organizationId);
+        $this->fixtures->apiTokenIntegration($token, $removed);
+        $this->fixtures->apiTokenIntegration($token, $kept);
+
+        $repository->deleteLinksOfIntegration($removed);
+
+        $statement = $this->pdo->prepare('SELECT integration_id FROM api_token_integrations WHERE api_token_id = ?');
+        $statement->execute([$token]);
+        $this->assertSame([$kept], $statement->fetchAll(\PDO::FETCH_COLUMN));
+    }
 }

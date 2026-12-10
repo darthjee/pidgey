@@ -30,6 +30,8 @@ abstract class SendFlowIntegrationTestCase extends TestCase
     protected const USERNAME = 'canary-user';
     protected const KEY = 'send-flow-integration-smtp-encryption-key-0123456789';
     protected const ORGANIZATION = 31;
+
+    protected const INTEGRATION = 3;
     protected const CONNECTION = 47;
     protected const FROM = 'sender@pidgey.test';
     protected const TO = 'recipient@pidgey.test';
@@ -112,6 +114,7 @@ abstract class SendFlowIntegrationTestCase extends TestCase
         return new SmtpConnection(
             self::CONNECTION,
             self::ORGANIZATION,
+            self::INTEGRATION,
             'Relay',
             $host,
             $port,

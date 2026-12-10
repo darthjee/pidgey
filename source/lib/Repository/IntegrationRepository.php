@@ -309,7 +309,7 @@ final class IntegrationRepository
      *
      * @param integer $organizationId Organization the integration must belong to.
      * @param integer $id             Primary key.
-     * @param string  $clause         `FOR UPDATE` or `FOR SHARE`.
+     * @param string  $clause         Locking clause: `FOR UPDATE` or `FOR SHARE`.
      *
      * @return Integration|null
      *

@@ -191,7 +191,8 @@ abstract class SmtpConnectionEndpointTestCase extends SessionEndpointTestCase
     protected function activeIds(int $organizationId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT id FROM smtp_connections WHERE organization_id = :organization_id AND active = TRUE ORDER BY id',
+            'SELECT c.id FROM smtp_connections c JOIN integrations i ON i.id = c.integration_id '
+            . 'WHERE i.organization_id = :organization_id AND c.active = TRUE ORDER BY c.id',
         );
         $statement->execute(['organization_id' => $organizationId]);
 

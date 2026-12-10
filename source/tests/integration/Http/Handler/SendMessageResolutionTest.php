@@ -22,10 +22,10 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $linked = $this->fixtures->integration($account['organizationId']);
         $this->fixtures->apiTokenIntegration($account['tokenId'], $linked);
         $this->unlinkAll($account['tokenId'], except: $linked);
-        $this->connectionFrom('unlinked@pidgey.test', $account['organizationId'], $this->integrationOf(
+        $this->connectionFrom('unlinked@pidgey.test', $this->integrationOf(
             $account['organizationId'],
         ));
-        $this->connectionFrom('linked@pidgey.test', $this->fixtures->organization(), $linked);
+        $this->connectionFrom('linked@pidgey.test', $linked);
 
         $response = $this->post($account['token']);
 
@@ -38,8 +38,8 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $account = $this->account(connected: false);
         $higher = $this->fixtures->integration($account['organizationId']);
         $this->fixtures->apiTokenIntegration($account['tokenId'], $higher);
-        $this->connectionFrom('higher@pidgey.test', $this->fixtures->organization(), $higher);
-        $this->connectionFrom('lower@pidgey.test', $account['organizationId'], $this->integrationOf(
+        $this->connectionFrom('higher@pidgey.test', $higher);
+        $this->connectionFrom('lower@pidgey.test', $this->integrationOf(
             $account['organizationId'],
         ));
 
@@ -112,7 +112,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $default = $this->integrationOf($organizationId);
 
         if ($cause === 'disabled' || $cause === 'mixed') {
-            $this->connectionFrom('disabled@pidgey.test', $organizationId, $default);
+            $this->connectionFrom('disabled@pidgey.test', $default);
             $this->pdo->exec('UPDATE integrations SET enabled = FALSE WHERE id = ' . $default);
         }
 
@@ -126,19 +126,19 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
 
         if ($cause === 'unlinked') {
             $this->unlinkAll($tokenId);
-            $this->connectionFrom('unlinked@pidgey.test', $organizationId, $default);
+            $this->connectionFrom('unlinked@pidgey.test', $default);
         }
 
         if ($cause === 'elsewhere') {
             $other = $this->fixtures->integration($organizationId);
-            $this->connectionFrom('elsewhere@pidgey.test', $organizationId, $other);
+            $this->connectionFrom('elsewhere@pidgey.test', $other);
         }
 
         if ($cause === 'foreign') {
             $foreignOrganization = $this->fixtures->organization();
             $foreign = $this->fixtures->integration($foreignOrganization);
             $this->fixtures->apiTokenIntegration($tokenId, $foreign);
-            $this->connectionFrom('foreign@pidgey.test', $foreignOrganization, $foreign);
+            $this->connectionFrom('foreign@pidgey.test', $foreign);
         }
     }
 
@@ -151,15 +151,10 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
     /**
      * Inserts an active connection of an integration to the plain Mailpit, told apart by its
      * sender address.
-     *
-     * The schema still allows one active connection per `smtp_connections.organization_id`, so a
-     * second one of the same organization's integrations is stored under a throwaway
-     * organization; resolution takes the organization from the integration.
      */
-    private function connectionFrom(string $fromAddress, int $organizationId, int $integrationId): void
+    private function connectionFrom(string $fromAddress, int $integrationId): void
     {
         $this->fixtures->smtpConnection(
-            organizationId: $organizationId,
             host: $this->mailpit->host(),
             port: $this->mailpit->smtpPort(),
             fromAddress: $fromAddress,

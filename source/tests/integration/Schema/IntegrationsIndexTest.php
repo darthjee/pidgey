@@ -9,9 +9,7 @@ use PHPUnit\Framework\Attributes\CoversNothing;
 use Pidgey\Tests\Support\RepositoryTestCase;
 
 /**
- * The `active_integration_id` unique index. The organization-level index still applies, so the
- * connections here belong to different organizations (a state the application never writes) to
- * reach the integration index alone.
+ * The `active_integration_id` unique index: at most one active connection per integration.
  */
 #[CoversNothing]
 final class IntegrationsIndexTest extends RepositoryTestCase

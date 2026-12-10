@@ -33,6 +33,8 @@ abstract class SendFlowTestCase extends TestCase
     protected const PASSWORD = 'canary-7Hq2-pass';
     protected const USERNAME = 'relay-user';
     protected const ORGANIZATION = 7;
+
+    protected const INTEGRATION = 3;
     protected const CONNECTION = 11;
     protected const HOST = 'smtp.example.com';
     protected const PUBLIC_IP = '93.184.216.34';
@@ -129,6 +131,7 @@ abstract class SendFlowTestCase extends TestCase
         return new SmtpConnection(
             self::CONNECTION,
             self::ORGANIZATION,
+            self::INTEGRATION,
             'Relay',
             $host,
             $port,

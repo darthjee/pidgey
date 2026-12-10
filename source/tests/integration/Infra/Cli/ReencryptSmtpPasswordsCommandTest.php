@@ -432,7 +432,13 @@ final class ReencryptSmtpPasswordsCommandTest extends IntegrationTestCase
 
     private function organizationOf(int $id): int
     {
-        return (int) $this->column('organization_id', $id);
+        $statement = $this->pdo->prepare(
+            'SELECT i.organization_id FROM smtp_connections c JOIN integrations i ON i.id = c.integration_id '
+            . 'WHERE c.id = :id',
+        );
+        $statement->execute(['id' => $id]);
+
+        return (int) $statement->fetchColumn();
     }
 
     private function column(string $column, int $id): mixed

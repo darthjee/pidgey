@@ -26,6 +26,7 @@ final class SmtpConnectionTest extends TestCase
 
         $this->assertSame(12, $connection->id);
         $this->assertSame(7, $connection->organizationId);
+        $this->assertSame(3, $connection->integrationId);
         $this->assertSame('Primary relay', $connection->name);
         $this->assertSame('smtp.example.com', $connection->host);
         $this->assertSame(587, $connection->port);
@@ -133,6 +134,7 @@ final class SmtpConnectionTest extends TestCase
         $this->assertTrue($debug['hasPassword']);
         $this->assertSame('mailer', $debug['username']);
         $this->assertSame(12, $debug['id']);
+        $this->assertSame(3, $debug['integrationId']);
     }
 
     public function testDebugOutputWithoutAPassword(): void
@@ -150,6 +152,7 @@ final class SmtpConnectionTest extends TestCase
         return [
             'id' => '12',
             'organization_id' => '7',
+            'integration_id' => '3',
             'name' => 'Primary relay',
             'host' => 'smtp.example.com',
             'port' => '587',

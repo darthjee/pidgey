@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Pidgey\Tests\Integration\Repository;
 
-use LogicException;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -12,12 +11,14 @@ use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\Env;
 use Pidgey\Infra\PdoFactory;
 use Pidgey\Model\Integration;
+use Pidgey\Model\IntegrationOverview;
 use Pidgey\Model\Row;
 use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Tests\Support\RepositoryTestCase;
 
 #[CoversClass(IntegrationRepository::class)]
 #[UsesClass(Integration::class)]
+#[UsesClass(IntegrationOverview::class)]
 #[UsesClass(Row::class)]
 #[UsesClass(DatabaseConfig::class)]
 #[UsesClass(Env::class)]
@@ -56,25 +57,6 @@ final class IntegrationRepositoryTest extends RepositoryTestCase
         $this->fixtures->integration(slug: 'default');
 
         $this->assertNull($this->repository->findDefault($organizationId));
-    }
-
-    public function testRequireDefaultReturnsTheOrganizationsDefaultIntegration(): void
-    {
-        $organizationId = $this->fixtures->organization();
-        $id = $this->fixtures->integration($organizationId, 'default', 'Renamed', false);
-
-        $this->assertSame($id, $this->repository->requireDefault($organizationId)->id);
-    }
-
-    public function testRequireDefaultThrowsWhenTheOrganizationHasNone(): void
-    {
-        $organizationId = $this->fixtures->organization();
-        $this->fixtures->integration(slug: 'default');
-
-        $this->expectException(LogicException::class);
-        $this->expectExceptionMessage("Organization {$organizationId} has no default integration.");
-
-        $this->repository->requireDefault($organizationId);
     }
 
     public function testLockIdsInOrganizationReturnsOnlyTheOrganizationsOwnIds(): void
@@ -124,5 +106,99 @@ final class IntegrationRepositoryTest extends RepositoryTestCase
         $this->expectExceptionMessage('uq_integrations_organization_id_slug');
 
         $this->repository->createDefault($organizationId);
+    }
+
+    public function testCreateStoresAnEnabledIntegration(): void
+    {
+        $organizationId = $this->fixtures->organization();
+
+        $integration = $this->repository->create($organizationId, 'invoices', 'Invoices');
+
+        $this->assertNotNull($integration);
+        $this->assertSame($organizationId, $integration->organizationId);
+        $this->assertSame('invoices', $integration->slug);
+        $this->assertSame('Invoices', $integration->name);
+        $this->assertTrue($integration->enabled);
+        $overview = $this->repository->findOverview($organizationId, $integration->id);
+        $this->assertEquals($integration, $overview?->integration);
+    }
+
+    public function testCreateReturnsNullForASlugOfTheOrganizationEvenDisabled(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $this->fixtures->integration($organizationId, 'invoices', enabled: false);
+
+        $this->assertNull($this->repository->create($organizationId, 'invoices', 'Again'));
+        $this->assertNotNull($this->repository->create($this->fixtures->organization(), 'invoices', 'Elsewhere'));
+    }
+
+    public function testCreateRethrowsAnyOtherFailure(): void
+    {
+        $organizationId = $this->fixtures->organization();
+
+        $this->expectException(PDOException::class);
+
+        $this->repository->create($organizationId + 1000000, 'invoices', 'Orphan');
+    }
+
+    public function testFindOverviewCarriesTheActiveConnection(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $id = $this->fixtures->integration($organizationId);
+        $this->assertNull($this->repository->findOverview($organizationId, $id)?->activeSmtpConnectionId);
+        $this->fixtures->smtpConnection(integrationId: $id);
+        $active = $this->fixtures->smtpConnection(active: true, integrationId: $id);
+
+        $this->assertSame($active, $this->repository->findOverview($organizationId, $id)?->activeSmtpConnectionId);
+    }
+
+    public function testReadsAndLocksIgnoreUnknownAndForeignIntegrations(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $own = $this->fixtures->integration($organizationId);
+        $foreign = $this->fixtures->integration();
+
+        foreach ([$foreign, $own + 1000000] as $id) {
+            $this->assertNull($this->repository->findOverview($organizationId, $id));
+            $this->assertNull($this->repository->lockForUpdate($organizationId, $id));
+            $this->assertNull($this->repository->lockForShare($organizationId, $id));
+        }
+
+        $this->assertSame($own, $this->repository->lockForUpdate($organizationId, $own)?->id);
+        $this->assertSame($own, $this->repository->lockForShare($organizationId, $own)?->id);
+    }
+
+    public function testWritesAreScopedToTheOrganization(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $foreignOrganizationId = $this->fixtures->organization();
+        $foreign = $this->fixtures->integration($foreignOrganizationId, name: 'Foreign');
+
+        $this->repository->rename($organizationId, $foreign, 'Hijacked');
+        $this->repository->setEnabled($organizationId, $foreign, false);
+        $this->repository->delete($organizationId, $foreign);
+
+        $integration = $this->repository->findOverview($foreignOrganizationId, $foreign)?->integration;
+        $this->assertSame('Foreign', $integration?->name);
+        $this->assertTrue($integration->enabled);
+    }
+
+    public function testRenameSetEnabledAndDelete(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $id = $this->fixtures->integration($organizationId);
+
+        $this->repository->rename($organizationId, $id, 'Renamed');
+        $this->repository->setEnabled($organizationId, $id, false);
+
+        $integration = $this->repository->findOverview($organizationId, $id)?->integration;
+        $this->assertSame('Renamed', $integration?->name);
+        $this->assertFalse($integration->enabled);
+
+        $this->repository->setEnabled($organizationId, $id, true);
+        $this->assertTrue($this->repository->findOverview($organizationId, $id)?->integration->enabled);
+
+        $this->repository->delete($organizationId, $id);
+        $this->assertNull($this->repository->findOverview($organizationId, $id));
     }
 }

@@ -11,6 +11,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Pidgey\Auth\Gate;
 use Pidgey\Http\Handler\SmtpConnectionsHandler;
 use Pidgey\Http\OperatorLog;
+use Pidgey\Http\PathId;
+use Pidgey\Http\Response;
 use Pidgey\Http\SmtpConnectionPayload;
 use Pidgey\Http\SmtpConnectionRules;
 use Pidgey\Infra\DatabaseConfig;
@@ -19,11 +21,13 @@ use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Pidgey\Model\User;
 use Pidgey\Model\UserStatus;
+use Pidgey\Tests\Support\LockHookPdo;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 use RuntimeException;
 
 /**
- * `GET` and `POST /smtp-connections.json` through the real routes.
+ * `GET` and `POST /integrations/:integrationId/smtp-connections.json` through the real
+ * routes.
  */
 #[CoversClass(SmtpConnectionsHandler::class)]
 #[CoversClass(SmtpConnectionPayload::class)]
@@ -32,9 +36,8 @@ use RuntimeException;
 #[CoversClass(IntegrationRepository::class)]
 final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 {
-    private const PATH = '/smtp-connections.json';
-
-    private const ITEM_KEYS = ['id', 'name', 'host', 'port', 'encryption', 'username', 'hasPassword', 'fromAddress',
+    private const ITEM_KEYS = ['id', 'integrationId', 'name', 'host', 'port', 'encryption', 'username',
+        'hasPassword', 'fromAddress',
         'active', 'createdAt', 'updatedAt'];
 
     private const TIMESTAMP = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/';
@@ -52,7 +55,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 
     public function testAnEmptyListAnswersAnEmptyArray(): void
     {
-        $response = $this->send($this->account(), 'GET', self::PATH);
+        $response = $this->sendTo($this->account(), 'GET');
 
         $this->assertSame(200, $response->status());
         $this->assertSame('{"smtpConnections":[]}', $response->body());
@@ -63,6 +66,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $user = $this->account();
         $organizationId = $user->organizationId;
         $first = $this->fixtures->smtpConnection(organizationId: $organizationId, name: 'Mailpit', active: true);
+        $this->fixtures->smtpConnection(integrationId: $this->fixtures->integration($organizationId));
         $this->fixtures->smtpConnection(organizationId: $this->account()->organizationId, name: 'Foreign');
         $second = $this->connectionWithCredentials($organizationId);
         $undecryptable = $this->fixtures->smtpConnection(
@@ -72,7 +76,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
             password: random_bytes(48),
         );
 
-        $response = $this->send($user, 'GET', self::PATH);
+        $response = $this->sendTo($user, 'GET');
 
         $this->assertSame(200, $response->status());
         $items = self::json($response)['smtpConnections'];
@@ -80,6 +84,10 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertSame([false, true, true], array_column($items, 'hasPassword'));
         $this->assertSame([true, false, false], array_column($items, 'active'));
         $this->assertSame([null, 'mailer', 'mailer'], array_column($items, 'username'));
+        $this->assertSame(
+            array_fill(0, 3, $this->integrationOf($user)),
+            array_column($items, 'integrationId'),
+        );
 
         foreach ($items as $item) {
             $this->assertSame(self::ITEM_KEYS, array_keys($item));
@@ -94,7 +102,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
     {
         $user = $this->account();
 
-        $response = $this->send($user, 'POST', self::PATH, [
+        $response = $this->sendTo($user, 'POST', [
             'name' => '  Mailpit ',
             'host' => ' mailpit ',
             'port' => 1025,
@@ -114,7 +122,8 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         );
         $this->assertMatchesRegularExpression(self::TIMESTAMP, $item['createdAt']);
         $row = $this->row('smtp_connections', 'id', $item['id']);
-        $this->assertSame($user->organizationId, (int) $row['organization_id']);
+        $this->assertSame($this->integrationOf($user), (int) $row['integration_id']);
+        $this->assertNull($row['organization_id']);
         $this->assertNull($row['username']);
         $this->assertNull($row['password']);
         $this->assertOperatorLogged(OperatorLog::SMTP_CONNECTION_CREATE, $user, $item['id']);
@@ -126,7 +135,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         // The password is never trimmed.
         $password = ' ' . self::$canary . ' ';
 
-        $response = $this->send($user, 'POST', self::PATH, [
+        $response = $this->sendTo($user, 'POST', [
             'name' => 'Office relay',
             'host' => 'smtp.example.com',
             'port' => 587,
@@ -148,41 +157,34 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertOperatorLogged(OperatorLog::SMTP_CONNECTION_CREATE, $user, $item['id']);
     }
 
-    public function testCreatesTheConnectionInTheDefaultIntegration(): void
+    public function testCreatesTheConnectionInThePathsIntegrationIgnoringTheBodys(): void
     {
-        $user = parent::account();
-        $organizationId = $user->organizationId;
-        $this->fixtures->integration($organizationId, 'other');
-        $integrationId = $this->fixtures->integration($organizationId, 'default');
+        $user = $this->account();
+        $default = $this->integrationOf($user);
+        $integrationId = $this->fixtures->integration($user->organizationId, 'other');
 
-        $response = $this->send($user, 'POST', self::PATH, self::body());
+        $response = $this->send(
+            $user,
+            'POST',
+            "/integrations/{$integrationId}/smtp-connections.json",
+            self::body(['integrationId' => $default]),
+        );
 
         $this->assertSame(201, $response->status(), $response->body());
         $item = self::item($response);
         $this->assertSame(self::ITEM_KEYS, array_keys($item));
+        $this->assertSame($integrationId, $item['integrationId']);
         $row = $this->row('smtp_connections', 'id', $item['id']);
         $this->assertSame($integrationId, (int) $row['integration_id']);
-        $this->assertSame($organizationId, (int) $row['organization_id']);
-        $this->assertSame(2, $this->rowCount('integrations'));
-    }
-
-    public function testAMissingDefaultIntegrationAnswers500AndStoresNothing(): void
-    {
-        $user = parent::account();
-
-        $response = $this->send($user, 'POST', self::PATH, self::credentialsBody());
-
-        $this->assertError($response, 500, 'INTERNAL_ERROR');
-        $this->assertSame(0, $this->rowCount('integrations'));
-        $this->assertSame(0, $this->rowCount('smtp_connections'));
-        $this->assertSame([], $this->operatorLines());
+        $this->assertNull($row['organization_id']);
+        $this->assertSame([], self::json($this->sendTo($user, 'GET'))['smtpConnections']);
     }
 
     public function testAnUnusualPortEncryptionPairIsAccepted(): void
     {
         $body = self::body(['port' => 587, 'encryption' => 'ssl']);
 
-        $response = $this->send($this->account(), 'POST', self::PATH, $body);
+        $response = $this->sendTo($this->account(), 'POST', $body);
 
         $this->assertSame(201, $response->status(), $response->body());
     }
@@ -192,7 +194,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $user = $this->account();
 
         foreach (['smtp.xn--exmple-cua.de', '192.0.2.10', '[2001:db8::1]', '2001:db8::1'] as $host) {
-            $response = $this->send($user, 'POST', self::PATH, self::body(['host' => $host]));
+            $response = $this->sendTo($user, 'POST', self::body(['host' => $host]));
 
             $this->assertSame(201, $response->status(), $response->body());
             $this->assertSame($host, self::item($response)['host']);
@@ -299,7 +301,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
     {
         $user = $this->account();
 
-        $response = $this->send($user, 'POST', self::PATH, $body);
+        $response = $this->sendTo($user, 'POST', $body);
 
         $this->assertValidationFailed($response, $details);
         $this->assertSame(0, $this->rowCount('smtp_connections'));
@@ -329,7 +331,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
     #[DataProvider('invalidHosts')]
     public function testAnInvalidHostIsRejected(string $host): void
     {
-        $response = $this->send($this->account(), 'POST', self::PATH, self::body(['host' => $host]));
+        $response = $this->sendTo($this->account(), 'POST', self::body(['host' => $host]));
 
         $this->assertValidationFailed($response, ['host must be a hostname or an IP address']);
         $this->assertSame(0, $this->rowCount('smtp_connections'));
@@ -367,28 +369,125 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
     #[DataProvider('invalidCredentials')]
     public function testCrossFieldRulesAnswer400(array $credentials, array $details): void
     {
-        $response = $this->send($this->account(), 'POST', self::PATH, self::body($credentials));
+        $response = $this->sendTo($this->account(), 'POST', self::body($credentials));
 
         $this->assertValidationFailed($response, $details);
         $this->assertSame(0, $this->rowCount('smtp_connections'));
     }
 
-    public function testTheGateAnswers401BeforeValidation(): void
+    public function testTheGateAnswers401BeforeTheIdAndValidation(): void
     {
-        $list = $this->send(null, 'GET', self::PATH);
-        $create = $this->send(null, 'POST', self::PATH, ['port' => 'not a port']);
+        $user = $this->account();
 
-        $this->assertError($list, 401, 'UNAUTHORIZED', Gate::UNAUTHORIZED_MESSAGE);
-        $this->assertError($create, 401, 'UNAUTHORIZED', Gate::UNAUTHORIZED_MESSAGE);
+        foreach ([$this->path($user), '/integrations/abc/smtp-connections.json'] as $path) {
+            $list = $this->send(null, 'GET', $path);
+            $create = $this->send(null, 'POST', $path, ['port' => 'not a port']);
+
+            $this->assertError($list, 401, 'UNAUTHORIZED', Gate::UNAUTHORIZED_MESSAGE);
+            $this->assertError($create, 401, 'UNAUTHORIZED', Gate::UNAUTHORIZED_MESSAGE);
+        }
+
         $this->assertSame(0, $this->rowCount('smtp_connections'));
+    }
+
+    public function testAMalformedIntegrationIdAnswers400(): void
+    {
+        $user = $this->account();
+
+        foreach (['abc', '0', '007', '-3'] as $raw) {
+            foreach (['GET', 'POST'] as $method) {
+                $response = $this->send($user, $method, "/integrations/{$raw}/smtp-connections.json");
+
+                $this->assertError($response, 400, 'BAD_REQUEST', PathId::MALFORMED);
+            }
+        }
+    }
+
+    public function testAnUnknownForeignOrHugeIntegrationAnswers404(): void
+    {
+        $user = $this->account();
+        $foreign = $this->integrationOf($this->account());
+        $this->fixtures->smtpConnection(integrationId: $foreign);
+
+        foreach ([(string) $foreign, (string) ($foreign + 1000), '99999999999999999999'] as $raw) {
+            $path = "/integrations/{$raw}/smtp-connections.json";
+
+            $this->assertError($this->send($user, 'GET', $path), 404, 'NOT_FOUND', 'Integration not found');
+            $this->assertError(
+                $this->send($user, 'POST', $path, self::credentialsBody()),
+                404,
+                'NOT_FOUND',
+                'Integration not found',
+            );
+        }
+
+        $this->assertSame(1, $this->rowCount('smtp_connections'));
+        $this->assertSame([], $this->operatorLines());
+    }
+
+    #[DataProvider('removedMethods')]
+    public function testTheOrganizationWideRoutesAreGone(string $method): void
+    {
+        $response = $this->send($this->account(), $method, '/smtp-connections.json', self::body());
+
+        $this->assertError($response, 404, 'NOT_FOUND');
+        $this->assertSame(0, $this->rowCount('smtp_connections'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function removedMethods(): array
+    {
+        return ['list' => ['GET'], 'create' => ['POST']];
+    }
+
+    public function testADeletionDuringTheCreateAnswers404AndStoresNothing(): void
+    {
+        $user = $this->account();
+        $integrationId = $this->integrationOf($user);
+        $config = DatabaseConfig::fromEnv();
+        $factory = new PdoFactory();
+        $hooked = new LockHookPdo($factory->dsn($config, true), $config->user, $config->password, $factory->options());
+        $hooked->beforeNextLock(function () use ($user, $integrationId): void {
+            $delete = $this->send($user, 'DELETE', "/integrations/{$integrationId}.json");
+            $this->assertSame(204, $delete->status(), $delete->body());
+        });
+
+        $response = $this->send(
+            $user,
+            'POST',
+            "/integrations/{$integrationId}/smtp-connections.json",
+            self::credentialsBody(),
+            [],
+            static fn (): PDO => $hooked,
+        );
+
+        $this->assertError($response, 404, 'NOT_FOUND', 'Integration not found');
+        $this->assertSame(0, $this->rowCount('smtp_connections'));
+        $this->assertSame([OperatorLog::INTEGRATION_DELETE], array_column($this->operatorLines(), 0));
+    }
+
+    public function testADisabledIntegrationAcceptsNewConnections(): void
+    {
+        $user = $this->account();
+        $integrationId = $this->fixtures->integration($user->organizationId, enabled: false);
+
+        $response = $this->send($user, 'POST', "/integrations/{$integrationId}/smtp-connections.json", self::body());
+
+        $this->assertSame(201, $response->status(), $response->body());
+        $this->assertSame($integrationId, self::item($response)['integrationId']);
+        $this->assertFalse(self::item($response)['active']);
     }
 
     public function testACrossSiteCreateIsRejected(): void
     {
+        $user = $this->account();
+
         $response = $this->send(
-            $this->account(),
+            $user,
             'POST',
-            self::PATH,
+            $this->path($user),
             self::body(),
             ['Sec-Fetch-Site' => 'cross-site', 'Origin' => 'https://evil.example'],
         );
@@ -401,7 +500,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
     {
         putenv('SMTP_ENCRYPTION_KEY');
 
-        $response = $this->send($this->account(), 'POST', self::PATH, self::credentialsBody());
+        $response = $this->sendTo($this->account(), 'POST', self::credentialsBody());
 
         $this->assertError($response, 500, 'INTERNAL_ERROR');
         $this->assertSame(0, $this->rowCount('smtp_connections'));
@@ -410,10 +509,12 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 
     public function testAFailureWhileStoringThePasswordRollsTheCreateBack(): void
     {
+        $user = $this->account();
+
         $response = $this->send(
-            $this->account(),
+            $user,
             'POST',
-            self::PATH,
+            $this->path($user),
             self::credentialsBody(),
             [],
             static fn (): PDO => self::passwordWriteFailingPdo(),
@@ -422,6 +523,26 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertError($response, 500, 'INTERNAL_ERROR');
         $this->assertSame(0, $this->rowCount('smtp_connections'));
         $this->assertSame([], $this->operatorLines());
+    }
+
+    /**
+     * Sends a request to the nested route of the user's `default` integration.
+     *
+     * @param array<string, mixed>|string $body
+     */
+    private function sendTo(User $user, string $method, array|string $body = []): Response
+    {
+        return $this->send($user, $method, $this->path($user), $body);
+    }
+
+    private function path(User $user): string
+    {
+        return "/integrations/{$this->integrationOf($user)}/smtp-connections.json";
+    }
+
+    private function integrationOf(User $user): int
+    {
+        return $this->fixtures->defaultIntegration($user->organizationId);
     }
 
     /**
@@ -475,7 +596,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
              */
             public function prepare(string $query, array $options = []): PDOStatement|false
             {
-                if (str_starts_with($query, 'UPDATE smtp_connections SET password')) {
+                if (str_starts_with($query, 'UPDATE smtp_connections c ') && str_contains($query, 'SET c.password')) {
                     throw new RuntimeException('Simulated failure while storing the SMTP password');
                 }
 
