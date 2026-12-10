@@ -88,13 +88,18 @@ so the web server only needs to serve `index.html`.
 | `#/account/my-account` | My account: edit username, email or password, confirmed with the current password. |
 | `#/account/authorization-requests` | Authorization requests: list the caller's open device-login requests, authorize (with the password) or deny. |
 | `#/organization` | Organization: show and rename the caller's organization (every logged-in, approved user; see [Organization screen](#organization-screen)). |
-| `#/smtp-connections` | SMTP connections: list the organization's connections, activate, deactivate, send a test email and delete (every logged-in, approved user; see [SMTP connections screens](#smtp-connections-screens)). |
-| `#/smtp-connections/new` | New SMTP connection: create form (see [SMTP connection form](#smtp-connection-form)). |
-| `#/smtp-connections/:id/edit` | Edit SMTP connection: edit form; the password is write-only (see [SMTP connection form](#smtp-connection-form)). |
+| `#/integrations` | Integrations list: enable, disable and delete (every logged-in, approved user; see [Integrations list](#integrations-list)). Page key `integrations`. |
+| `#/integrations/new` | New integration: create form (see [Integration create](#integration-create)). Page key `integration-new`. |
+| `#/integrations/:id` | Integration detail: rename, enable, disable, delete and its SMTP connections (see [Integration detail](#integration-detail)). Page key `integration`. |
+| `#/integrations/:integrationId/smtp-connections/new` | New SMTP connection in that integration (see [SMTP connection form](#smtp-connection-form)). Page key `smtp-connection-new`. |
+| `#/smtp-connections/:id/edit` | Edit SMTP connection: edit form; the password is write-only (see [SMTP connection form](#smtp-connection-form)). Page key `smtp-connection-edit`. |
 | `#/api-tokens` | API tokens: list the organization's tokens, including revoked ones, and revoke (every logged-in, approved user; see [API tokens screens](#api-tokens-screens)). |
 | `#/api-tokens/new` | New API token: create form, with the integrations to link, then the plain token shown **once** (see [API token create](#api-token-create)). |
 
-- Unknown routes fall back to home.
+- Unknown routes fall back to home. That includes `#/smtp-connections` and
+  `#/smtp-connections/new`, removed by #321 with no redirect: the admin UI is internal, so old
+  bookmarks do not need to keep working. The edit route kept its path because the connection
+  item carries its `integrationId`.
 - The header shows links according to the auth state:
   - logged out: Login, Register and Recover (opening the modal);
   - `pending`: none (the "awaiting approval" view owns logout);
@@ -102,8 +107,8 @@ so the web server only needs to serve `index.html`.
     **Organization** dropdown, the **My account** dropdown (authorizations, account) and
     Logout.
 - The **Organization** dropdown is shown to every logged-in, approved user, not only admins.
-  It lists, in this order, **Settings** → `#/organization`, **SMTP connections** →
-  `#/smtp-connections` and **API tokens** → `#/api-tokens`.
+  It lists, in this order, **Settings** → `#/organization`, **Integrations** →
+  `#/integrations` and **API tokens** → `#/api-tokens`.
 
 ### Organization screen
 
@@ -120,41 +125,127 @@ Uses `OrganizationClient` (`GET` and `PATCH /organization.json`,
   on the name field; any other error is shown as a submit error.
 - `createdAt` and `updatedAt` are not shown.
 
-### SMTP connections screens
+### Integrations screens
 
-Use `SmtpConnectionsClient` (the eight `/smtp-connections*.json` endpoints: list, create,
-get, update, delete, `activate`, `deactivate` and `test`,
-[api/endpoints/pidgey-admin/smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md)).
+Use `IntegrationsClient` (the seven `/integrations*.json` endpoints: list, create, get, rename,
+delete, `enable` and `disable`,
+[api/endpoints/pidgey-admin/integrations.md](../api/endpoints/pidgey-admin/integrations.md)).
 Every user of the organization has the same access; there is no admin check. In every load, a
 `401` goes through the usual refresh / login-modal flow (see [On `401` and `403`](#on-401-and-403));
 when the session ended, the screen stays idle.
 
+Sending is decided per integration and per token, so no screen speaks of an organization-wide
+active connection. An integration **cannot send** when it is disabled or has no active SMTP
+connection (`activeSmtpConnectionId` is `null`).
+
+**Not found:** a load by id (the detail, the new-connection form and the connection edit form)
+treats both a `404` (unknown id, or one of another organization) and the `400 BAD_REQUEST` of a
+malformed id
+([path id parameters](../api/endpoints/pidgey-admin.md#id-path-parameter)) as "not found". The
+UI does not validate the id of the route itself.
+
+#### Integrations list
+
+- **Load:** lists the integrations in the API order (id ascending), with a loading state while
+  the call runs and an error message when it fails. An empty list shows "No integrations yet.
+  Create one to start sending email.". A **New integration** button links to
+  `#/integrations/new`.
+- **Rows:** `name` (link to `#/integrations/{id}`), `slug`, an **Enabled** / **Disabled**
+  badge, a **Cannot send** badge when it cannot send, and **Active connection** ("Yes" or
+  "None").
+- **Row actions:** **Enable** or **Disable** (see [Enable and disable](#enable-and-disable);
+  on success the returned item replaces the row) and **Delete** (see
+  [Integration delete](#integration-delete)). Errors are shown as a list error.
+
+#### Integration create
+
+- **Fields:** **Name** and **Slug**. The form states the slug format (1 to 64 characters among
+  a–z, 0–9 and -) and that the slug cannot be changed after creation, because clients name the
+  integration by it.
+- **Client-side rules** (the API stays authoritative): `name`, after trimming, 1–255
+  characters; `slug` matches the format. A failing rule shows an inline error and no call is
+  made. The trimmed name and the slug are sent, and **Create** is disabled while the call runs.
+- **Errors:** `400 VALIDATION_FAILED` details are shown on the field they name (e.g. a slug
+  already used in the organization, on the slug field); anything unmatched and any other error
+  is shown as a submit error.
+- **Success:** goes to the new integration (`#/integrations/{id}`), whose notice says it cannot
+  send until a connection is activated. **Cancel** goes back to `#/integrations`.
+
+#### Integration detail
+
+One page, no tabs. The integration and its SMTP connections load **in parallel**.
+
+- **Content, in order:** the name, the read-only slug and the **Enabled** / **Disabled** badge;
+  the cannot-send notice; the rename form; the **Enable** / **Disable** and **Delete** buttons;
+  the [SMTP connections](#smtp-connections-of-an-integration) section.
+- **Load failures:** "not found" shows "Integration not found." with a link to
+  `#/integrations`; any other failure shows a load error. The connections section is hidden in
+  both cases.
+- **Cannot-send notice:** "This integration cannot send.", listing each reason that applies
+  (it is disabled; it has no active SMTP connection). It follows the actions of the page,
+  including those on the connections, without a reload.
+- **Rename:** there is no separate route. The name, after trimming, must be 1–255 characters,
+  otherwise an inline error is shown and no call is made. Only the name is sent, never the
+  slug. On success the returned item replaces the shown one; `400 VALIDATION_FAILED` details
+  are shown on the name field and any other error above the form.
+- **Enable / Disable:** on success the returned item replaces the shown one; errors are shown
+  above the form.
+
+#### Enable and disable
+
+- **Disable** asks for confirmation first, warning that API tokens linked to the integration
+  stop sending through it: a token with no other usable integration gets
+  `409 NO_SMTP_CONNECTION`, and a token with another usable one sends through that one.
+- **Enable** needs no confirmation. Neither changes which connection is active.
+
+#### Integration delete
+
+Offered on each list row and on the detail page. It asks for confirmation first, saying that the
+integration's SMTP connections are deleted with it and that this cannot be undone.
+
+| Answer | From the list | From the detail page |
+| --- | --- | --- |
+| `204` | The row is removed. | Goes to `#/integrations`. |
+| `409 INTEGRATION_IN_USE` | The row stays; `error.message` is shown with guidance: disable the integration, or revoke the API tokens linked to it first. | Stays on the page, with the same message and guidance. |
+| `404` | The list is reloaded and shows "This integration no longer exists.". | Goes to `#/integrations?missing=1`, where the list shows the same message. |
+
+Any other error is shown on the screen that started the delete.
+
+### SMTP connections of an integration
+
+Connections are only viewed and created inside their integration; no screen moves one to another
+integration. Use `SmtpConnectionsClient` (the eight endpoints: list and create under
+`/integrations/:integrationId/smtp-connections.json`; get, update, delete, `activate`,
+`deactivate` and `test` under `/smtp-connections/:id`,
+[api/endpoints/pidgey-admin/smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md)).
+
 #### SMTP connections list
 
-This screen and the create form still call `GET` and `POST /smtp-connections.json`, which the
-API no longer has (#320): they are replaced by the integration screens of #321, shipped in the
-same release (see [api-compatibility.md](api-compatibility.md#pidgey-admin)).
+A section of the [integration detail page](#integration-detail), holding only that integration's
+connections.
 
 - **Load:** lists the connections, with a loading state while the call runs and an error
-  message when it fails. An empty list shows an empty-state message.
+  message when it fails. An empty list shows "No SMTP connections yet. Create one and activate
+  it to send through this integration.".
 - **Rows:** name (link to `#/smtp-connections/{id}/edit`), `host:port`, encryption,
   `fromAddress`, credentials ("set" when a username is stored or `hasPassword` is true,
   otherwise "none"), and an **Active** badge on the active connection. A **New connection**
-  button links to `#/smtp-connections/new`.
-- **No active connection notice:** shown when no connection is active (including an empty
-  list): sending is disabled until one is activated.
-- **Row actions:**
+  button links to `#/integrations/{integrationId}/smtp-connections/new`.
+- **No active connection notice:** shown when none of the integration's connections is active
+  (including an empty list): the integration cannot send until one is activated.
+- **Row actions** (activating chooses the integration's one active connection; other
+  integrations are not affected):
   - **Activate** (hidden on the active row): activates the connection; on success the returned
-    item becomes the only active row. Errors are shown as a list error.
+    item becomes the only active row. It is allowed on a disabled integration, whose notice
+    stays. Errors are shown as a list error.
   - **Deactivate** (shown on the active row only): asks for confirmation first, warning that
-    sending stops (`POST /v1/messages` answers `409 NO_SMTP_CONNECTION`) until another
-    connection is activated. On confirmation it calls `SmtpConnectionsClient.deactivate(id)`
-    and, on success, refreshes the list (the no-active-connection notice then shows). Errors
-    are shown as a list error.
-  - **Delete:** asks for confirmation first. For the active connection, the message warns that
-    sending stops (`POST /v1/messages` answers `409 NO_SMTP_CONNECTION`) until another
-    connection is activated. On success the row is removed; errors are shown as a list error.
-  - **Send test email:** opens the test-email modal for that row.
+    this integration stops sending until another of its connections is activated (a token with
+    no other usable integration gets `409 NO_SMTP_CONNECTION`). On success the list is
+    reloaded. Errors are shown as a list error.
+  - **Delete:** asks for confirmation first; for the active connection, with the same warning
+    as Deactivate. On success the row is removed; errors are shown as a list error.
+  - **Send test email:** opens the test-email modal for that row, whatever the integration's
+    state.
 
 #### Test-email modal
 
@@ -185,13 +276,17 @@ same release (see [api-compatibility.md](api-compatibility.md#pidgey-admin)).
 
 #### SMTP connection form
 
-One form serves `#/smtp-connections/new` and `#/smtp-connections/:id/edit`, with the fields
-**Name**, **Host**, **Port**, **Encryption** (`none`, `tls`, `ssl`), **Username**, **Password**
-and **From address**.
+One form serves `#/integrations/:integrationId/smtp-connections/new` and
+`#/smtp-connections/:id/edit`, with the fields **Name**, **Host**, **Port**, **Encryption**
+(`none`, `tls`, `ssl`), **Username**, **Password** and **From address**.
 
+- **Create load:** loads the integration first and names it in the heading. When it is
+  [not found](#integrations-screens), "Integration not found." is shown with a link to
+  `#/integrations` and no form; any other failure shows a load error.
 - **Edit load:** fills every field except the password and shows "Password: set" / "not set"
-  from `hasPassword`. A `404` shows "SMTP connection not found" with a link back to the list;
-  any other failure shows a load error.
+  from `hasPassword`. When the connection is not found (it may have gone with its deleted
+  integration, so its integration is unknown), "SMTP connection not found." is shown with a
+  link to `#/integrations`; any other failure shows a load error.
 - **Write-only password:** the password is never shown, never put back into the form and is
   cleared from the input after a successful save. It is sent only when typed.
 - **Client-side rules** (the API stays authoritative; a failing rule shows an inline error and
@@ -224,9 +319,13 @@ and **From address**.
   stored) sends `username: ""` and `password: ""`. `active` is never sent.
 - **Errors:** `400 VALIDATION_FAILED` details are shown on the field they name; anything
   unmatched and any other error is shown as a submit error.
-- **Success:** create goes back to `#/smtp-connections`; edit shows a confirmation, refills
+- **Success:** create and **Save** go back to the connection's integration
+  (`#/integrations/{integrationId}`; on edit, the id comes from the connection item).
+  **Remove credentials** stays on the form instead: it shows "SMTP connection saved.", refills
   the fields from the returned item and refreshes "set" / "not set".
-- The create form states that new connections start inactive and are activated from the list.
+- **Cancel** goes back to the same integration.
+- The create form states that new connections start inactive and are activated on the
+  integration's page.
 
 ### API tokens screens
 

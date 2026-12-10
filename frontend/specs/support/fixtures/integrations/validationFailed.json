@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "slug is already used in this organization",
+    "details": [
+      "slug is already used in this organization"
+    ]
+  },
+  "statusCode": 400,
+  "timestamp": "2026-10-25T12:00:00.000Z"
+}

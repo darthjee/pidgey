@@ -88,7 +88,7 @@ describe('HeaderHelper', () => {
 
       expect(markup).not.toContain('organization-dropdown');
       expect(markup).not.toContain('href="#/organization"');
-      expect(markup).not.toContain('href="#/smtp-connections"');
+      expect(markup).not.toContain('href="#/integrations"');
       expect(markup).not.toContain('href="#/api-tokens"');
     });
   });
@@ -126,18 +126,25 @@ describe('HeaderHelper', () => {
       expect(markup).toContain('>Settings<');
     });
 
-    it('renders the SMTP connections item after Settings', () => {
+    it('renders the Integrations item after Settings', () => {
       const markup = markupOf(true, false);
 
-      expect(markup).toContain('href="#/smtp-connections"');
-      expect(markup.indexOf('>Settings<')).toBeLessThan(markup.indexOf('>SMTP connections<'));
+      expect(markup).toContain('href="#/integrations"');
+      expect(markup.indexOf('>Settings<')).toBeLessThan(markup.indexOf('>Integrations<'));
     });
 
-    it('renders the API tokens item after SMTP connections', () => {
+    it('renders no SMTP connections item', () => {
+      const markup = markupOf(true, false);
+
+      expect(markup).not.toContain('SMTP connections');
+      expect(markup).not.toContain('href="#/smtp-connections"');
+    });
+
+    it('renders the API tokens item after Integrations', () => {
       const markup = markupOf(true, false);
 
       expect(markup).toContain('href="#/api-tokens"');
-      expect(markup.indexOf('>SMTP connections<')).toBeLessThan(markup.indexOf('>API tokens<'));
+      expect(markup.indexOf('>Integrations<')).toBeLessThan(markup.indexOf('>API tokens<'));
     });
 
     it('renders the Organization dropdown with a Settings item for an admin', () => {
@@ -190,7 +197,7 @@ describe('HeaderHelper', () => {
       expect(markup).not.toContain('My account');
       expect(markup).not.toContain('organization-dropdown');
       expect(markup).not.toContain('href="#/organization"');
-      expect(markup).not.toContain('href="#/smtp-connections"');
+      expect(markup).not.toContain('href="#/integrations"');
       expect(markup).not.toContain('href="#/api-tokens"');
     });
   });

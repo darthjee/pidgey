@@ -17,7 +17,7 @@ export const redirectHome = () => {
  *
  * @description Sets `window.location.hash` to `path`. A no-op when `window` is undefined
  * (server-side rendering or Node-based specs). The global `window` is read at call time.
- * @param {string} path - The route path (e.g. `'/smtp-connections'`).
+ * @param {string} path - The route path (e.g. `'/integrations'`).
  * @returns {void}
  */
 export const redirectTo = (path) => {

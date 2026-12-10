@@ -3,12 +3,39 @@ import RemoveCredentialsButton from '../connections/RemoveCredentialsButton.jsx'
 import { ENCRYPTIONS } from '../controllers/SmtpConnectionFormRules.js';
 
 const ID_PREFIX = 'smtp-connection-';
-const LIST_HREF = '#/smtp-connections';
+const LIST_HREF = '#/integrations';
 
-const TITLES = new Map([
-  ['create', 'New SMTP connection'],
-  ['edit', 'Edit SMTP connection'],
+const NOT_FOUND_MESSAGES = new Map([
+  ['create', 'Integration not found.'],
+  ['edit', 'SMTP connection not found.'],
 ]);
+
+/**
+ * Build the page title: on create, naming the integration once it is loaded.
+ *
+ * @param {{mode: string, integrationName: (string|null)}} state - Page state.
+ * @returns {string} The title.
+ */
+function title(state) {
+  if (state.mode === 'edit') {
+    return 'Edit SMTP connection';
+  }
+
+  return state.integrationName ? `New SMTP connection in ${state.integrationName}` : 'New SMTP connection';
+}
+
+/**
+ * Build the link back to the connection's integration: the one of the route on create, of the
+ * loaded connection on edit.
+ *
+ * @param {{integrationId: (string|undefined), stored: (object|null)}} state - Page state.
+ * @returns {string} The integration's href, or the list's when the integration is unknown.
+ */
+function backHref(state) {
+  const id = state.integrationId ?? state.stored?.integrationId;
+
+  return id === undefined ? LIST_HREF : `${LIST_HREF}/${id}`;
+}
 
 /**
  * Render the page body: a loading indicator, the not-found message, the load error, or the
@@ -26,7 +53,7 @@ function renderBody(state, handlers) {
   if (state.notFound) {
     return (
       <div className="alert alert-warning">
-        SMTP connection not found. <a href={LIST_HREF}>Back to SMTP connections</a>
+        {NOT_FOUND_MESSAGES.get(state.mode)} <a href={LIST_HREF}>Back to integrations</a>
       </div>
     );
   }
@@ -51,7 +78,7 @@ function renderInactiveNotice(state) {
 
   return (
     <div className="alert alert-info">
-      New connections are created inactive; activate one from the SMTP connections list.
+      New connections are created inactive; activate one on the integration&apos;s page.
     </div>
   );
 }
@@ -178,7 +205,7 @@ function renderForm(state, handlers) {
       {renderPasswordField(state, handlers.onChange('password'))}
       {field('fromAddress', 'email', 'From address')}
       <button type="submit" className="btn btn-primary">Save</button>
-      <a href={LIST_HREF} className="btn btn-secondary ms-2">Cancel</a>
+      <a href={backHref(state)} className="btn btn-secondary ms-2">Cancel</a>
       <RemoveCredentialsButton stored={state.stored} onRemoveCredentials={handlers.onRemoveCredentials} />
     </form>
   );
@@ -192,7 +219,8 @@ const SmtpConnectionFormHelper = {
    * Render the form page: a heading per mode, then a loading indicator, the not-found
    * message, the load error, or the form.
    *
-   * @param {{mode: ('create'|'edit'), name: string, host: string, port: string,
+   * @param {{mode: ('create'|'edit'), integrationId: (string|undefined),
+   *   integrationName: (string|null), name: string, host: string, port: string,
    *   encryption: string, username: string, password: string, fromAddress: string,
    *   stored: (object|null), loading: boolean, loadError: (string|null), notFound: boolean,
    *   fieldErrors: object, submitError: (string|null), success: boolean}} state - Page state.
@@ -204,7 +232,7 @@ const SmtpConnectionFormHelper = {
   render(state, handlers) {
     return (
       <div className="container mt-4">
-        <h1>{TITLES.get(state.mode)}</h1>
+        <h1>{title(state)}</h1>
         {renderBody(state, handlers)}
       </div>
     );

@@ -1,5 +1,5 @@
 import React from 'react';
-import SmtpConnections, { buildLoadEffect } from '../../../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnections.jsx';
+import IntegrationSmtpConnections, { buildLoadEffect } from '../../../../../../../assets/js/components/resources/smtpConnections/pages/IntegrationSmtpConnections.jsx';
 import SmtpConnectionsHelper from '../../../../../../../assets/js/components/resources/smtpConnections/pages/helpers/SmtpConnectionsHelper.jsx';
 import SmtpConnectionsController from '../../../../../../../assets/js/components/resources/smtpConnections/pages/controllers/SmtpConnectionsController.js';
 import SmtpConnectionTestController, {
@@ -8,7 +8,7 @@ import SmtpConnectionTestController, {
 import { renderCapturingHandlers } from '../../../../../../support/renderCapturingHandlers.js';
 import { renderedOutput } from '../../../../../../support/renderedOutput.js';
 
-describe('SmtpConnections', () => {
+describe('IntegrationSmtpConnections', () => {
   const connection = { id: 3, name: 'Relay', active: false };
 
   beforeEach(() => {
@@ -18,12 +18,12 @@ describe('SmtpConnections', () => {
   it('passes the default state to the helper', () => {
     spyOn(SmtpConnectionsHelper, 'render').and.returnValue(React.createElement('div', null, 'connections'));
 
-    const page = renderedOutput(React.createElement(SmtpConnections));
+    const page = renderedOutput(React.createElement(IntegrationSmtpConnections, { integrationId: '3' }));
 
     expect(page.contains('connections')).toBeTrue();
     expect(SmtpConnectionsHelper.render).toHaveBeenCalledWith(
       {
-        connections: [], loading: true, loadError: null, listError: null, test: CLOSED_TEST_STATE,
+        integrationId: '3', connections: [], loading: true, loadError: null, listError: null, test: CLOSED_TEST_STATE,
       },
       jasmine.objectContaining({ onActivate: jasmine.any(Function), onSubmitTest: jasmine.any(Function) }),
     );
@@ -43,7 +43,7 @@ describe('SmtpConnections', () => {
   it('delegates activate and delete to the controller', () => {
     spyOn(SmtpConnectionsController.prototype, 'handleActivate').and.resolveTo();
     spyOn(SmtpConnectionsController.prototype, 'handleDelete').and.resolveTo();
-    const handlers = renderCapturingHandlers(SmtpConnections, SmtpConnectionsHelper);
+    const handlers = renderCapturingHandlers(IntegrationSmtpConnections, SmtpConnectionsHelper);
 
     handlers.onActivate(3)();
     handlers.onDelete(connection)();
@@ -54,7 +54,7 @@ describe('SmtpConnections', () => {
 
   it('delegates deactivate to the controller', () => {
     spyOn(SmtpConnectionsController.prototype, 'handleDeactivate').and.resolveTo();
-    const handlers = renderCapturingHandlers(SmtpConnections, SmtpConnectionsHelper);
+    const handlers = renderCapturingHandlers(IntegrationSmtpConnections, SmtpConnectionsHelper);
 
     handlers.onDeactivate(3)();
 
@@ -64,7 +64,7 @@ describe('SmtpConnections', () => {
   it('delegates opening and closing the test modal to the test controller', () => {
     spyOn(SmtpConnectionTestController.prototype, 'open');
     spyOn(SmtpConnectionTestController.prototype, 'close');
-    const handlers = renderCapturingHandlers(SmtpConnections, SmtpConnectionsHelper);
+    const handlers = renderCapturingHandlers(IntegrationSmtpConnections, SmtpConnectionsHelper);
 
     handlers.onOpenTest(connection)();
     handlers.onCloseTest();
@@ -75,7 +75,7 @@ describe('SmtpConnections', () => {
 
   it('submits the test email with the modal state, preventing default navigation', async () => {
     spyOn(SmtpConnectionTestController.prototype, 'submit').and.resolveTo();
-    const handlers = renderCapturingHandlers(SmtpConnections, SmtpConnectionsHelper);
+    const handlers = renderCapturingHandlers(IntegrationSmtpConnections, SmtpConnectionsHelper);
     const fakeEvent = { preventDefault: jasmine.createSpy('preventDefault') };
 
     await handlers.onSubmitTest(fakeEvent);
@@ -86,7 +86,7 @@ describe('SmtpConnections', () => {
 
   it('updates the recipient locally on change, without reaching the controller', () => {
     spyOn(SmtpConnectionTestController.prototype, 'submit').and.resolveTo();
-    const handlers = renderCapturingHandlers(SmtpConnections, SmtpConnectionsHelper);
+    const handlers = renderCapturingHandlers(IntegrationSmtpConnections, SmtpConnectionsHelper);
 
     expect(() => handlers.onRecipientChange({ target: { value: 'bob@example.com' } })).not.toThrow();
     expect(SmtpConnectionTestController.prototype.submit).not.toHaveBeenCalled();

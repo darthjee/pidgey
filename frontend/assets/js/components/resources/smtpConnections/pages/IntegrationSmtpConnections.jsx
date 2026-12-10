@@ -23,21 +23,27 @@ export function buildLoadEffect(controller) {
 }
 
 /**
- * SMTP connections page: lists the organization's SMTP connections, with per-row Activate,
- * Deactivate, Send test email and Delete actions. Open to any logged-in, approved user — there is no
- * client-side login or admin check; a `401` is handled by `ApiClient`.
+ * SMTP connections section of the integration detail page: lists the integration's
+ * connections, with per-row Activate, Deactivate, Send test email and Delete actions. A
+ * `401` is handled by `ApiClient`.
  *
- * @returns {React.ReactElement} The rendered SMTP connections page.
+ * @param {object} props - Component props.
+ * @param {(number|string)} props.integrationId - The integration id.
+ * @param {Function} props.onActiveConnectionChange - Called with the active connection id (or
+ *   `null`) when an action changes it; must keep the same identity across renders.
+ * @returns {React.ReactElement} The rendered section.
  */
-export default function SmtpConnections() {
+export default function IntegrationSmtpConnections({ integrationId, onActiveConnectionChange }) {
   const [connections, setConnections] = useState(INITIAL_CONNECTIONS);
   const [loadState, setLoadState] = useState(INITIAL_LOAD_STATE);
   const [listError, setListError] = useState(null);
   const [testState, setTestState] = useState(CLOSED_TEST_STATE);
 
   const controller = useMemo(
-    () => new SmtpConnectionsController({ setConnections, setLoadState, setListError }),
-    [],
+    () => new SmtpConnectionsController({
+      integrationId, onActiveConnectionChange, setConnections, setLoadState, setListError,
+    }),
+    [integrationId, onActiveConnectionChange],
   );
   const testController = useMemo(() => new SmtpConnectionTestController(setTestState), []);
 
@@ -50,7 +56,7 @@ export default function SmtpConnections() {
 
   return SmtpConnectionsHelper.render(
     {
-      connections, ...loadState, listError, test: testState,
+      integrationId, connections, ...loadState, listError, test: testState,
     },
     {
       onActivate: (id) => () => controller.handleActivate(id),

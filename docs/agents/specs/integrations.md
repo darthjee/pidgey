@@ -2,9 +2,9 @@
 
 Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317), S2
 (integration links on API token creation, #318), S3 (token-scoped send resolution, #319) and
-S4a (integration management API, #320) are built and described in the as-built docs; the other
-slices, including the S4b screens (#321), are not. Parent epic: #311 ("Group SMTP connections
-into integrations linked to API tokens").
+S4 (integration management: the API, #320, and the admin UI screens, #321) are built and
+described in the as-built docs; slices S5 and S6 are not. Parent epic: #311 ("Group SMTP
+connections into integrations linked to API tokens").
 
 The current behaviour is described as built in
 [email/smtp-connections.md](../email/smtp-connections.md),
@@ -152,7 +152,6 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | Question | File |
 | --- | --- |
 | Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
-| The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
 
 ## Fold-in map
 

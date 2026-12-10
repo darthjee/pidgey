@@ -6,6 +6,7 @@ describe('loadFixture', () => {
     expect(loadFixture('smtpConnections/item')).toEqual({
       smtpConnection: {
         id: 12,
+        integrationId: 3,
         name: 'Mailpit',
         host: 'mailpit',
         port: 1025,

@@ -11,6 +11,7 @@ describe('SmtpConnectionFormController', () => {
   let client;
   let navigate;
   let controller;
+  let integrationsClient;
 
   const item = loadFixture('smtpConnections/list').smtpConnections[1];
   const itemFields = {
@@ -18,16 +19,20 @@ describe('SmtpConnectionFormController', () => {
     username: 'relay-user', password: '', fromAddress: 'noreply@example.com',
   };
   const stored = {
-    username: 'relay-user', hasPassword: true, host: 'smtp.example.com', port: 587, encryption: 'tls',
+    integrationId: 3, username: 'relay-user', hasPassword: true, host: 'smtp.example.com', port: 587, encryption: 'tls',
   };
 
   beforeEach(() => {
     setters = jasmine.createSpyObj('setters', [
       'setFields', 'setStored', 'setLoadState', 'setFieldErrors', 'setSubmitError', 'setSuccess',
+      'setIntegrationName',
     ]);
+    integrationsClient = jasmine.createSpyObj('integrationsClient', ['get']);
     client = jasmine.createSpyObj('client', ['get', 'create', 'update']);
     navigate = jasmine.createSpy('navigate');
-    controller = new SmtpConnectionFormController({ ...setters, client, navigate });
+    controller = new SmtpConnectionFormController({
+      ...setters, integrationId: '3', integrationsClient, client, navigate,
+    });
   });
 
   describe('#load', () => {
@@ -42,7 +47,7 @@ describe('SmtpConnectionFormController', () => {
         username: '', password: '', fromAddress: 'noreply@example.com',
       });
       expect(setters.setStored).toHaveBeenCalledWith({
-        username: null, hasPassword: false, host: 'mailpit', port: 1025, encryption: 'none',
+        integrationId: 3, username: null, hasPassword: false, host: 'mailpit', port: 1025, encryption: 'none',
       });
       expect(setters.setLoadState).toHaveBeenCalledWith({ loading: false, loadError: null, notFound: false });
     });
@@ -73,6 +78,34 @@ describe('SmtpConnectionFormController', () => {
     });
   });
 
+  describe('#loadIntegration', () => {
+    it('stores the name of the route integration', async () => {
+      integrationsClient.get.and.resolveTo(loadFixture('integrations/item'));
+
+      await controller.loadIntegration();
+
+      expect(integrationsClient.get).toHaveBeenCalledWith('3');
+      expect(setters.setIntegrationName).toHaveBeenCalledWith('Invoices');
+      expect(setters.setLoadState).toHaveBeenCalledWith({ loading: false, loadError: null, notFound: false });
+    });
+
+    it('marks an unknown integration as not found', async () => {
+      integrationsClient.get.and.rejectWith(loadApiError('integrations/notFound'));
+
+      await controller.loadIntegration();
+
+      expect(setters.setLoadState).toHaveBeenCalledWith({ loading: false, loadError: null, notFound: true });
+    });
+
+    it('stays idle when the session ended', async () => {
+      integrationsClient.get.and.resolveTo(undefined);
+
+      await controller.loadIntegration();
+
+      expect(setters.setIntegrationName).not.toHaveBeenCalled();
+    });
+  });
+
   describe('#handleSubmit', () => {
     it('stops on validation errors, without calling the API', async () => {
       await controller.handleSubmit(undefined, { ...itemFields, name: '' }, null);
@@ -81,7 +114,7 @@ describe('SmtpConnectionFormController', () => {
       expect(client.create).not.toHaveBeenCalled();
     });
 
-    it('creates with the create payload, then goes back to the list', async () => {
+    it('creates inside the integration, then goes back to it', async () => {
       client.create.and.resolveTo({ smtpConnection: item });
       const fields = { ...itemFields, password: 's3cret' };
 
@@ -90,8 +123,8 @@ describe('SmtpConnectionFormController', () => {
       expect(setters.setSuccess).toHaveBeenCalledWith(false);
       expect(setters.setSubmitError).toHaveBeenCalledWith(null);
       expect(setters.setFieldErrors).toHaveBeenCalledWith({});
-      expect(client.create).toHaveBeenCalledWith(SmtpConnectionFormRules.buildCreatePayload(fields));
-      expect(navigate).toHaveBeenCalledWith('/smtp-connections');
+      expect(client.create).toHaveBeenCalledWith('3', SmtpConnectionFormRules.buildCreatePayload(fields));
+      expect(navigate).toHaveBeenCalledWith('/integrations/3');
     });
 
     it('stays on the form when the session ended during create', async () => {
@@ -102,16 +135,14 @@ describe('SmtpConnectionFormController', () => {
       expect(navigate).not.toHaveBeenCalled();
     });
 
-    it('updates with the update payload, refills the form and confirms', async () => {
+    it('updates with the update payload, then goes back to the loaded item integration', async () => {
       client.update.and.resolveTo({ smtpConnection: { ...item, port: 465 } });
       const fields = { ...itemFields, port: '465', password: 'n3w' };
 
       await controller.handleSubmit('5', fields, stored);
 
       expect(client.update).toHaveBeenCalledWith('5', SmtpConnectionFormRules.buildUpdatePayload(fields, stored));
-      expect(setters.setFields).toHaveBeenCalledWith({ ...itemFields, port: '465', password: '' });
-      expect(setters.setStored).toHaveBeenCalledWith({ ...stored, port: 465 });
-      expect(setters.setSuccess).toHaveBeenCalledWith(true);
+      expect(navigate).toHaveBeenCalledWith('/integrations/3');
     });
 
     it('changes nothing when the session ended during update', async () => {
@@ -119,7 +150,7 @@ describe('SmtpConnectionFormController', () => {
 
       await controller.handleSubmit('5', itemFields, stored);
 
-      expect(setters.setFields).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
       expect(setters.setSuccess).not.toHaveBeenCalledWith(true);
     });
 
@@ -187,6 +218,8 @@ describe('SmtpConnectionFormController', () => {
       expect(client.update).toHaveBeenCalledWith('5', { username: '', password: '' });
       expect(setters.setStored).toHaveBeenCalledWith({ ...stored, username: null, hasPassword: false });
       expect(setters.setSuccess).toHaveBeenCalledWith(true);
+      expect(setters.setFields).toHaveBeenCalledWith({ ...itemFields, username: '' });
+      expect(navigate).not.toHaveBeenCalled();
     });
 
     it('shows a failure as a submit error', async () => {
@@ -201,14 +234,14 @@ describe('SmtpConnectionFormController', () => {
   describe('default navigation', () => {
     afterEach(() => uninstallFakeWindow());
 
-    it('goes back to the list through the location hash', async () => {
-      const fake = installFakeWindow({ location: { hash: '#/smtp-connections/new' } });
+    it('goes back to the integration through the location hash', async () => {
+      const fake = installFakeWindow({ location: { hash: '#/integrations/3/smtp-connections/new' } });
       client.create.and.resolveTo({ smtpConnection: item });
-      const defaulted = new SmtpConnectionFormController({ ...setters, client });
+      const defaulted = new SmtpConnectionFormController({ ...setters, integrationId: '3', client });
 
       await defaulted.handleSubmit(undefined, { ...itemFields, password: 's3cret' }, null);
 
-      expect(fake.location.hash).toBe('/smtp-connections');
+      expect(fake.location.hash).toBe('/integrations/3');
     });
   });
 });

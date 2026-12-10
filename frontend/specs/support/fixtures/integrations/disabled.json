@@ -1,0 +1,11 @@
+{
+  "integration": {
+    "id": 3,
+    "slug": "invoices",
+    "name": "Invoices",
+    "enabled": false,
+    "activeSmtpConnectionId": 12,
+    "createdAt": "2026-10-17T12:00:00.000Z",
+    "updatedAt": "2026-10-25T12:00:00.000Z"
+  }
+}

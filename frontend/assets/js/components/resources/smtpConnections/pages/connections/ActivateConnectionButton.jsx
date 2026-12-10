@@ -1,7 +1,7 @@
 /**
  * Activate button for a row of the SMTP connections table.
  *
- * @description Hidden on the active connection, which is already the one used to send.
+ * @description Hidden on the active connection, which is already the one its integration sends through.
  * @param {object} props - Component props.
  * @param {{active: boolean}} props.connection - The row's connection.
  * @param {Function} props.onActivate - Click handler, already bound to the row's connection.

@@ -2,7 +2,7 @@ import Modal from 'react-bootstrap/cjs/Modal.js';
 import SmtpConnectionTestForm from './SmtpConnectionTestForm.jsx';
 
 /**
- * Test-email modal of the SMTP connections list: shown while a connection is selected for a
+ * Test-email modal of the SMTP connections table: shown while a connection is selected for a
  * test, with the {@link SmtpConnectionTestForm} as its content.
  *
  * @param {object} props - Component props.

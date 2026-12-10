@@ -1,11 +1,13 @@
 # Integrations: Frontend (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311). **Built** (S2, #318): [API token create](#api-token-create)
-and [API token list](#api-token-list), as built in
-[frontend/screens.md](../../frontend/screens.md#api-tokens-screens); the rest is not built. It
-describes what changes in the admin UI; authentication, routing, loading and error patterns
-stay as in [frontend/screens.md](../../frontend/screens.md). The endpoints are in
-[admin-api.md](admin-api.md).
+Part of the [integrations spec](../integrations.md) (epic #311). **Built**: the API token
+create and list changes (S2, #318) and the integration screens with their SMTP connections (S4b,
+#321). As built:
+[frontend/screens.md](../../frontend/screens.md#integrations-screens) and
+[its API tokens screens](../../frontend/screens.md#api-tokens-screens); where this file and
+those disagree, they win. It describes what changed in the admin UI; authentication, routing,
+loading and error patterns stay as in [frontend/screens.md](../../frontend/screens.md). The
+endpoints are in [admin-api.md](admin-api.md).
 
 Access is unchanged: every logged-in, approved user of the organization has these screens,
 with no admin check. As on the other screens, a load shows a loading state and an error message
@@ -19,15 +21,18 @@ error of an action is shown on the screen that started it.
 | `#/integrations` | [Integrations list](#integrations-list). |
 | `#/integrations/new` | [New integration](#integration-create). |
 | `#/integrations/:id` | [Integration detail](#integration-detail), with its SMTP connections. |
+| `#/integrations/:integrationId/smtp-connections/new` | New SMTP connection in that integration. |
+| `#/smtp-connections/:id/edit` | Edit SMTP connection (path unchanged). |
 | `#/api-tokens`, `#/api-tokens/new` | Existing screens, [extended](#api-token-create). |
 
 - The **Organization** dropdown lists **Integrations** in place of **SMTP connections**.
 - The organization-wide SMTP connection list (`#/smtp-connections`) goes away: connections are
   only viewed inside their integration.
 
-**Pending decision:** the final route paths, including those of the SMTP connection create and
-edit forms (today `#/smtp-connections/new` and `#/smtp-connections/:id/edit`; a create form
-needs to know its integration). The paths above follow the existing naming.
+**Decided** (#321): the paths above, following the API's shallow nesting. The create form takes
+its integration from the route; the edit path is unchanged because the connection item carries
+`integrationId`, enough for the way back. `#/smtp-connections` and `#/smtp-connections/new` are
+unregistered and fall back to home like any unknown route, with no redirect.
 
 ## Integrations list
 
@@ -78,7 +83,7 @@ needs to know its integration). The paths above follow the existing naming.
 
 The connections are managed here: create, edit, delete, send a test email, activate and
 deactivate. The rows, the form and the test-email modal behave as in the current
-[SMTP connections screens](../../frontend/screens.md#smtp-connections-screens), with these
+[SMTP connections screens](../../frontend/screens.md#smtp-connections-of-an-integration), with these
 differences:
 
 - the list holds only this integration's connections, and **New connection** creates inside it;

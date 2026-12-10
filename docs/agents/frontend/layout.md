@@ -14,7 +14,7 @@ frontend/
     components/             # React components (screens and shared UI)
       AppController.js
       common/ helpers/
-      resources/            # one folder per screen area (e.g. organization/, smtpConnections/, apiTokens/)
+      resources/            # one folder per screen area (e.g. organization/, integrations/, smtpConnections/, apiTokens/)
     utils/                  # pure helpers
       polling/ routing/ validation/
   specs/
@@ -44,8 +44,8 @@ make, and its status against the API docs, is in [api-compatibility.md](api-comp
 | `AccountsClient` | Auth, account, recovery and device-authorization calls (`register`, `login`, `refresh`, `logout`, `status`, `recover`, `resetPassword`, `updateAccount`, and the five authorization-request methods). Persists the refresh token through `AuthSession` when a call returns one; `logout` always clears it. |
 | `AdminClient` | Admin user calls (`searchUsers`, `editUser`, `approveUser`, `denyUser`, `generateRecoveryLink`, `sendRecoveryEmail`). A `403` means a non-admin session. |
 | `OrganizationClient` | The caller's own organization (#42): `get` (`GET /organization.json`) and `update({ name })` (`PATCH /organization.json`, only `name` sent). Both answer `{ organization }`. |
-| `SmtpConnectionsClient` | The organization's SMTP connections (#43): `list`, `create(attributes)`, `get(id)`, `update(id, attributes)`, `remove(id)`, `activate(id)`, `deactivate(id)` (both with no request body) and `test(id, { to })` on `/smtp-connections*.json` (`list` and `create` use routes removed by #320, replaced in #321). `create` and `update` send only the accepted fields that are defined (`name`, `host`, `port`, `encryption`, `username`, `password`, `fromAddress`); `active` and unknown keys are never sent. `test` sends `{ to }` only when `to` is a non-empty string, otherwise `{}`. |
-| `IntegrationsClient` | The organization's integrations, read-only (#318): `list` (`GET /integrations.json`), answering the array of items. |
+| `SmtpConnectionsClient` | The SMTP connections of the organization's integrations (#43, #321): `list(integrationId)` and `create(integrationId, attributes)` on `/integrations/:integrationId/smtp-connections.json`; `get(id)`, `update(id, attributes)`, `remove(id)`, `activate(id)`, `deactivate(id)` (both with no request body) and `test(id, { to })` on `/smtp-connections/:id*.json`. `create` and `update` send only the accepted fields that are defined (`name`, `host`, `port`, `encryption`, `username`, `password`, `fromAddress`); `active` and unknown keys are never sent. `test` sends `{ to }` only when `to` is a non-empty string, otherwise `{}`. |
+| `IntegrationsClient` | The organization's integrations (#318, #321): `list` (answering the array of items), `get(id)`, `create({ name, slug })`, `update(id, { name })` (`PATCH`, only `name` sent, never `slug`), `remove(id)`, and `enable(id)` / `disable(id)` (no request body), on `/integrations*.json`. |
 | `ApiTokensClient` | The organization's API tokens (#44): `list` (`GET /api-tokens.json`), `create({ name, scopes, integrationIds })` (`POST /api-tokens.json`, only those three sent, undefined ones dropped) and `revoke(id)` (`DELETE /api-tokens/:id.json`, no request body). The client never keeps a response, in particular the plain `token` returned by `create`. |
 | `AuthSession` | The stored refresh token: `localStorage` key `pidgey_refresh_token` (in-memory fallback in Node specs). |
 | `AuthStatus` | Runs `POST /auth/status.json` for the stored token and announces the result (logged in, admin, pending) on `AuthEvents`; clears a stale token. |
