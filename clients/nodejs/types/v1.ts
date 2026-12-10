@@ -154,7 +154,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `IDEMPOTENCY_KEY_IN_USE`: a request with the same `Idempotency-Key` is still in progress. Or the SMTP connection must be fixed before sending: `NO_SMTP_CONNECTION` (the organization has no active SMTP connection), `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED` or `SMTP_PASSWORD_UNREADABLE`. */
+        /** @description `IDEMPOTENCY_KEY_IN_USE`: a request with the same `Idempotency-Key` is still in progress. Or the SMTP connection must be fixed before sending: `NO_SMTP_CONNECTION` (no SMTP connection is available for this API token), `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED` or `SMTP_PASSWORD_UNREADABLE`. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -164,7 +164,7 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "NO_SMTP_CONNECTION",
-                 *         "message": "The organization has no active SMTP connection"
+                 *         "message": "No SMTP connection is available for this API token"
                  *       },
                  *       "statusCode": 409,
                  *       "timestamp": "2026-10-25T12:00:00.000Z"
