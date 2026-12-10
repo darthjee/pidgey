@@ -67,7 +67,7 @@ Content-Type: application/json
 | --- | --- |
 | `Idempotent-Replayed` | `true` on a replayed answer. Never sent on any other answer. |
 
-The replay is verbatim: a stored error comes back with its original `timestamp`. A stored answer is replayed even if the active SMTP connection of the organization was deleted in the meantime, so a replay is no proof that the connection still exists.
+The replay is verbatim: a stored error comes back with its original `timestamp`. A stored answer is replayed even if the SMTP connection that was used was deleted in the meantime, so a replay is no proof that the connection still exists.
 
 ## The same key with another payload
 

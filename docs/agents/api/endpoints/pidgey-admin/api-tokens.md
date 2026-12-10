@@ -185,8 +185,8 @@ Success: **`201`**, the item plus `token`, the **plain token, returned once**:
 
 There is **no token `PATCH`**: a token's integrations, like its scopes, are fixed at creation.
 To change what a token is linked to, create a new one and revoke the old one. A revoked token
-keeps its links. The links do not affect sending yet, which still uses the organization's
-active SMTP connection (see [specs/integrations.md](../../../specs/integrations.md)).
+keeps its links. The links decide which connection a send with the token uses (see
+[connection resolution](../sending.md#connection-resolution)).
 
 ## `DELETE /api-tokens/:id.json`
 

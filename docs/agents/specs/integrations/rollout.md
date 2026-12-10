@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; only S1 and S2 are built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; only S1 to S3 are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -17,8 +17,8 @@ The implementation sub-issues point at it.
   which ships in the same release (backend and frontend are uploaded and swapped together). A
   browser tab still running the old frontend may get a `404` until reloaded, which is
   acceptable.
-- **Clients:** `pidgey-client` and `pidgey-cli` need no release for S1–S4; only the specs and
-  fixtures asserting the old message text change. S5 brings the selector as a field of the message
+- **Clients:** `pidgey-client` and `pidgey-cli` need no release for S1–S4: no client spec or
+  fixture asserts the message text, and S3 only regenerates the Node types. S5 brings the selector as a field of the message
   (`pidgey-client`) and an `--integration` flag (`pidgey-cli`), a minor release of both: the CLI
   requires the new library version, and both changelogs state the minimum server version. A
   server or client without selector support silently ignores the field
@@ -48,7 +48,7 @@ The order is forced. Each slice ships on its own without breaking sending, and u
 | --- | --- | --- | --- |
 | S1 | Schema expand and backfill | First. Behaviour unchanged: sending still resolves per organization | backend |
 | S2 | Token links on creation | After S1; before S3, so tokens created once S3 is live always have links | backend, frontend |
-| S3 | Token-scoped send resolution | After S2. With only `default` integrations the result equals today's | backend, nodejs, cli |
+| S3 | Token-scoped send resolution | After S2. With only `default` integrations the result equals today's | backend, nodejs |
 | S4 | Integration management | After S3: once an organization can have several active connections, an organization-wide lookup breaks | backend, frontend |
 | S5 | Request selector on `/v1` | After S3 | backend, nodejs, cli, infra |
 | S6 | Contract migrations | In a release after S4 is live, because migrations run while the previous code is still serving | backend |
@@ -98,9 +98,13 @@ links is never widened. As built:
 
 ### S3 — Token-scoped send resolution
 
+**Built** (#319). The clients only regenerate types (`pidgey-client`); `pidgey-cli` is
+untouched. As built:
+[sending.md > Connection resolution](../../api/endpoints/sending.md#connection-resolution).
+
 - [Resolution](sending.md#resolution) in the send handler, first candidate by integration id.
 - The new `NO_SMTP_CONNECTION` message, with the docs, public guides, OpenAPI document and the
-  specs and fixtures of both clients
+  generated Node types
   ([where the text changes](sending.md#where-the-message-text-changes)).
 
 ### S4 — Integration management

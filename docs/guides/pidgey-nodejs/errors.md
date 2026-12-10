@@ -16,7 +16,7 @@ What each code of the server means is listed in [errors of the API guide](../pid
 
 ## Quick Start
 
-Catch `PidgeyError` and read `code`. Here the organization of the token has no active SMTP connection:
+Catch `PidgeyError` and read `code`. Here no SMTP connection is available for the token:
 
 ```js
 import { PidgeyClient, PidgeyError } from 'pidgey-client';
@@ -35,13 +35,13 @@ try {
 }
 ```
 
-Expected output (with `PIDGEY_TOKEN` holding a token of an organization without an active SMTP connection):
+Expected output (with `PIDGEY_TOKEN` holding a token with no SMTP connection available, for example of an organization without an active one):
 
 ```text
 409 NO_SMTP_CONNECTION false
-The organization has no active SMTP connection
-{"message":"The organization has no active SMTP connection","name":"PidgeyError","code":"NO_SMTP_CONNECTION","possiblySent":false,"statusCode":409}
-{"error":{"code":"NO_SMTP_CONNECTION","message":"The organization has no active SMTP connection"},"statusCode":409,"timestamp":"2026-12-02T22:55:58.845Z"}
+No SMTP connection is available for this API token
+{"message":"No SMTP connection is available for this API token","name":"PidgeyError","code":"NO_SMTP_CONNECTION","possiblySent":false,"statusCode":409}
+{"error":{"code":"NO_SMTP_CONNECTION","message":"No SMTP connection is available for this API token"},"statusCode":409,"timestamp":"2026-12-02T22:55:58.845Z"}
 false
 ```
 

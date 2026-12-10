@@ -234,8 +234,8 @@ final class Fixtures
      * none is given.
      *
      * Defaults: a unique name, Mailpit (`mailpit:1025`) without encryption, no credentials, an
-     * inactive connection. `$password` is stored as raw bytes (the ciphertext a service would
-     * produce).
+     * inactive connection held by no integration (`integration_id` null). `$password` is stored
+     * as raw bytes (the ciphertext a service would produce).
      */
     public function smtpConnection(
         ?int $organizationId = null,
@@ -247,6 +247,7 @@ final class Fixtures
         ?string $password = null,
         string $fromAddress = 'noreply@example.com',
         bool $active = false,
+        ?int $integrationId = null,
     ): int {
         return $this->insert('smtp_connections', [
             'organization_id' => $organizationId ?? $this->organization(),
@@ -258,6 +259,19 @@ final class Fixtures
             'password' => $password,
             'from_address' => $fromAddress,
             'active' => (int) $active,
+            'integration_id' => $integrationId,
+        ]);
+    }
+
+    /**
+     * Links an API token to an integration. Both rows must exist; nothing checks that they share
+     * an organization, so a test can build a corrupt link.
+     */
+    public function apiTokenIntegration(int $apiTokenId, int $integrationId): void
+    {
+        $this->insert('api_token_integrations', [
+            'api_token_id' => $apiTokenId,
+            'integration_id' => $integrationId,
         ]);
     }
 

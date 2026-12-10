@@ -40,7 +40,8 @@ Payload rules (fields, required ones, multipart building) are in
 [email/message-scope.md](../../email/message-scope.md). An empty-string `text` or `html`
 counts as **not sent**; when neither is sent the answer is `400 VALIDATION_FAILED` with the
 detail `text or html is required`. The `From:` header and envelope sender
-are the active connection's `fromAddress`.
+are the `fromAddress` of the connection picked by
+[connection resolution](#connection-resolution), never taken from the request.
 
 ### Size limits
 
@@ -60,8 +61,8 @@ bound on the rest of the payload.
 
 Steps: the synchronous [send flow](../../email/send-flow.md) — origin check, token
 authentication (below), scope check, payload validation, the
-[`Idempotency-Key` step](#idempotency-key) (only when the header is present), active
-connection resolution, SMTP transaction, answer, log.
+[`Idempotency-Key` step](#idempotency-key) (only when the header is present),
+[connection resolution](#connection-resolution), SMTP transaction, answer, log.
 
 Success **`200`**:
 
@@ -72,6 +73,38 @@ Success **`200`**:
 `smtp` is the SMTP server's final reply. The test email of an SMTP connection answers the
 same shape (with `201`, see
 [pidgey-admin/smtp-connections.md](pidgey-admin/smtp-connections.md#post-smtp-connectionsidtestjson)).
+
+### Connection resolution
+
+The **API token** decides which sender a request reaches. A candidate is an
+[integration](../../organizations/data-model/integrations.md) that is:
+
+- linked to the token
+  ([`api_token_integrations`](../../organizations/data-model/api-token-integrations.md));
+- of the token's organization, as read from the token's database row, never from the request;
+- **enabled**;
+- holding an **active** SMTP connection.
+
+The message goes through the active connection of the candidate with the **lowest integration
+id**, picked by one query. With no candidate the answer is `409 NO_SMTP_CONNECTION` with
+`No SMTP connection is available for this API token`.
+
+- **No fallback and no default integration:** an integration the token is not linked to is
+  never used, even when it is the only usable one of the organization. A token with no link has
+  no candidate.
+- **No detail:** the body is the same for every cause and never lists integrations or why each
+  was excluded.
+- **Picked once:** a send-time or SMTP failure does not make the endpoint try the next
+  candidate.
+- Resolution runs after authentication and the scope check, so it never produces or changes a
+  `401` or a `403`.
+
+The organization filter is applied even though links are only created within one organization,
+so a corrupt link can never send through another organization's connection.
+
+Today every organization has only the
+[`default` integration](../../organizations/data-model/integrations.md#the-default-integration),
+so every token sends through its organization's active connection.
 
 ### Idempotency-Key
 
@@ -96,7 +129,8 @@ Flow, after payload validation and only when the header is present:
 2. Look up the key of the organization, ignoring an expired row:
    - different payload hash (any state): `422 IDEMPOTENCY_KEY_REUSED`;
    - `completed`: replay the stored answer with `Idempotent-Replayed: true`; no send and no
-     `smtp-send-attempt` log line (independent of the current connection state);
+     `smtp-send-attempt` log line (a replay never resolves a connection again, so it is
+     independent of the current links, integrations and connections);
    - `in_flight` with the lease (**5 minutes**) in the future:
      `409 IDEMPOTENCY_KEY_IN_USE`;
    - `in_flight` with the lease passed: completed as the stored `504 SMTP_TIMEOUT` envelope
@@ -171,7 +205,7 @@ Then a valid token lacking scope `send` answers `403 FORBIDDEN`.
 | Invalid `Idempotency-Key` (empty, over 255 characters or a non-printable-ASCII character) | `400 VALIDATION_FAILED` — `details: ["Idempotency-Key must be 1 to 255 printable ASCII characters"]` |
 | `Idempotency-Key` already used with a different payload | `422 IDEMPOTENCY_KEY_REUSED` — `Idempotency-Key was already used with a different payload` |
 | `Idempotency-Key` of a request still in progress | `409 IDEMPOTENCY_KEY_IN_USE` — `A request with this Idempotency-Key is still in progress` |
-| No active SMTP connection | `409 NO_SMTP_CONNECTION` — `The organization has no active SMTP connection` |
+| No [candidate integration](#connection-resolution) for the token | `409 NO_SMTP_CONNECTION` — `No SMTP connection is available for this API token` |
 | Active connection with credentials and `encryption: none` | `409 SMTP_INSECURE_CREDENTIALS` |
 | Active connection's `host` resolves to a denied address (`SMTP_ALLOW_PRIVATE_HOSTS=false`) | `409 SMTP_HOST_NOT_ALLOWED` — `The SMTP host resolves to an address that is not allowed` ([email/send-flow.md](../../email/send-flow.md#host-check)) |
 | Stored password cannot be decrypted | `409 SMTP_PASSWORD_UNREADABLE` |
@@ -182,8 +216,11 @@ Then a valid token lacking scope `send` answers `403 FORBIDDEN`.
 
 - The organization's only user is `pending` or `denied` → `401` with a token that is not
   revoked; approving the user makes the same token work again.
-- The organization's active connection was deleted → `409 NO_SMTP_CONNECTION`
-  ([pidgey-admin/smtp-connections.md](pidgey-admin/smtp-connections.md#delete-smtp-connectionsidjson)).
+- No linked integration of the token's organization is usable (each one is disabled or has no
+  active connection, for example after the active connection was
+  [deleted](pidgey-admin/smtp-connections.md#delete-smtp-connectionsidjson) or deactivated), or
+  the token has no link → `409 NO_SMTP_CONNECTION`. The token is not revoked: it sends again
+  as soon as a linked integration is enabled and has an active connection.
 
 ## Testable rules
 
@@ -197,6 +234,10 @@ The implementation must cover at least:
   `400 VALIDATION_FAILED`; a body over 1 MiB answers `413 HTTP_413`;
 - the error envelope on every failure, including `409 NO_SMTP_CONNECTION` and the `SMTP_*`
   codes;
+- [connection resolution](#connection-resolution): only linked, same-organization, enabled
+  integrations with an active connection are used, the lowest id wins, there is no fallback to
+  an unlinked integration, and every no-candidate cause answers the same
+  `409 NO_SMTP_CONNECTION`;
 - idempotency (see [Idempotency-Key](#idempotency-key)):
   - no header: no stored row;
   - store and replay: the repeat answers the stored answer with `Idempotent-Replayed: true`
@@ -213,7 +254,8 @@ The implementation must cover at least:
   - an expired key sends again;
   - the lazy cleanup deletes at most the bounded batch (100 rows);
   - a `409 NO_SMTP_CONNECTION` answered before the SMTP transaction stores nothing;
-  - a replay still answers after the active connection was deleted;
+  - a replay still answers, without resolving again, after the links, the integration state or
+    the active connection changed;
   - `bin/check-config` rejects `SMTP_TOTAL_TIMEOUT=300`.
 
 ## Pending decisions

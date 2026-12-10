@@ -38,8 +38,9 @@ Indexes: `organization_id`; unique `active_organization_id`
   ([rollout.md](../../specs/integrations/rollout.md#s6--contract-migrations)): a connection
   created by the previous release between `bin/migrate` and the release swap has none, until
   slice S2 runs the backfill again.
-- `organization_id` is still written and is what every query, activation and sending use;
-  `integration_id` is not read yet.
+- `organization_id` is still written and is what the admin queries and activation use.
+  [Sending](../../api/endpoints/sending.md#connection-resolution) reaches a connection through
+  its integration (`active_integration_id`), so a connection without one is never used to send.
 
 ## At most one active connection
 
@@ -53,7 +54,8 @@ inactive row `NULL`, and a unique index allows any number of `NULL`s.
   operation; a violation is a bug and answers `500 INTERNAL_ERROR`.
 - Deactivate, create (always inactive) and update (never writes `active`) cannot violate it.
 - The unique index on `active_integration_id` also allows at most one active connection per
-  integration. The organization rule is the stricter one, so it is the one in effect.
+  integration, which sending relies on. The organization rule is the stricter one, so it is the
+  one in effect.
 
 ## Migrations
 

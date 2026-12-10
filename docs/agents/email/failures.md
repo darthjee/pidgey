@@ -9,7 +9,7 @@ API uses the same envelope as every other endpoint.
 | Code | When | HTTP status |
 | --- | --- | --- |
 | `VALIDATION_FAILED` | Payload invalid (missing fields, bad address). | 400 |
-| `NO_SMTP_CONNECTION` | Organization has no active SMTP connection. | 409 |
+| `NO_SMTP_CONNECTION` | No linked, enabled integration of the token's organization has an active SMTP connection (see [connection resolution](../api/endpoints/sending.md#connection-resolution)). | 409 |
 | `SMTP_INSECURE_CREDENTIALS` | The connection has credentials but `encryption: none`; checked before the password is decrypted, the server is never contacted. | 409 |
 | `SMTP_HOST_NOT_ALLOWED` | The connection's `host` resolves to (or is) an address in a denied range while `SMTP_ALLOW_PRIVATE_HOSTS` is `false` (see [send-flow.md](send-flow.md#host-check)); the server is never contacted. | 409 |
 | `SMTP_PASSWORD_UNREADABLE` | The stored SMTP password could not be decrypted (wrong or removed key, corrupt bytes, associated-data mismatch); the server is never contacted. | 409 |

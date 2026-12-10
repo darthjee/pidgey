@@ -36,7 +36,7 @@ Expected output (`200`):
 
 Unknown fields are silently dropped, not rejected. A request with `cc`, `bcc` or `from` still succeeds, and those values have no effect.
 
-The `From:` address (and the envelope sender) comes from the active SMTP connection of your organization, never from the request.
+The `From:` address (and the envelope sender) comes from the SMTP connection Pidgey picks for your token, never from the request: the active connection of an integration the token is linked to (with several usable ones, the one with the lowest id).
 
 **Do not:** assume an extra field worked because the answer was `200`.
 

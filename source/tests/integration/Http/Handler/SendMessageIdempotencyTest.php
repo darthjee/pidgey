@@ -289,10 +289,11 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
     {
         $account = $this->account();
         $other = ApiTokenValue::generate();
-        $this->fixtures->apiToken(
+        $otherId = $this->fixtures->apiToken(
             organizationId: $account['organizationId'],
             tokenHash: ApiTokenValue::hash($other),
         );
+        $this->fixtures->apiTokenIntegration($otherId, $this->integrationOf($account['organizationId']));
 
         $this->post($account['token'], headers: ['Idempotency-Key' => self::KEY]);
         $second = $this->post($other, headers: ['Idempotency-Key' => self::KEY]);
@@ -363,6 +364,23 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertSame(200, $second->status());
         $this->assertSame($first->body(), $second->body());
         $this->assertSame('true', self::replayed($second));
+    }
+
+    public function testAReplayStillAnswersAfterTheTokensIntegrationWasDisabled(): void
+    {
+        $account = $this->account();
+        $first = $this->post($account['token'], headers: ['Idempotency-Key' => self::KEY]);
+        $this->pdo->exec('UPDATE integrations SET enabled = FALSE');
+
+        $second = $this->post($account['token'], headers: ['Idempotency-Key' => self::KEY]);
+        $fresh = $this->post($account['token'], headers: ['Idempotency-Key' => 'key-0002']);
+
+        $this->assertSame(200, $second->status(), $second->body());
+        $this->assertSame($first->body(), $second->body());
+        $this->assertSame('true', self::replayed($second));
+        $this->assertError($fresh, 409, 'NO_SMTP_CONNECTION');
+        $this->assertSame(1, $this->sentCount());
+        $this->assertCount(1, $this->keyRows());
     }
 
     public function testAnAuthenticationFailureNeverTouchesTheStoredKeys(): void

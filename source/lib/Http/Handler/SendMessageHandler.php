@@ -31,9 +31,10 @@ use Throwable;
 
 /**
  * `POST /v1/messages`, authenticated by a Bearer API token with the `send` scope: sends one
- * message through the organization's active SMTP connection (see `api/endpoints/sending.md`).
+ * message through the active SMTP connection of one of the token's integrations (see
+ * `api/endpoints/sending.md` and `SmtpConnectionRepository::findSendableForToken()`).
  *
- * Order: the payload, the optional `Idempotency-Key`, the active connection (`409`), then the
+ * Order: the payload, the optional `Idempotency-Key`, the token's connection (`409`), then the
  * send. With a key, the answer is stored or released through `IdempotencyKeys::finish()`; the
  * error answers of a reserved key are rendered here, so the stored body is the body sent. Without
  * the header the idempotency storage is never touched.
@@ -46,7 +47,7 @@ final class SendMessageHandler extends RequestHandler
 
     public const NO_SMTP_CONNECTION_CODE = 'NO_SMTP_CONNECTION';
 
-    public const NO_SMTP_CONNECTION_MESSAGE = 'The organization has no active SMTP connection';
+    public const NO_SMTP_CONNECTION_MESSAGE = 'No SMTP connection is available for this API token';
 
     private bool $smtpStarted = false;
 
@@ -92,7 +93,7 @@ final class SendMessageHandler extends RequestHandler
      *
      * @throws ValidationFailedException    When the payload or the `Idempotency-Key` is invalid.
      * @throws IdempotencyConflictException When the key was used with another payload or is in use.
-     * @throws ConflictException            When the organization has no active connection (no key).
+     * @throws ConflictException            When the token has no usable connection (no key).
      * @throws SmtpFailureException         When the send failed (no key).
      * @throws JsonException                When the payload cannot be hashed.
      * @throws PDOException                 When a statement fails.
@@ -150,20 +151,20 @@ final class SendMessageHandler extends RequestHandler
     }
 
     /**
-     * Sends through the active connection.
+     * Sends through the connection of the token's integration.
      *
      * @param AuthenticatedApiToken $token   The caller.
      * @param Message               $message The validated message.
      *
      * @return Response `200` with the server's reply.
      *
-     * @throws ConflictException    When the organization has no active connection.
+     * @throws ConflictException    When the token has no usable connection.
      * @throws SmtpFailureException When the send failed.
      * @throws Throwable            When a step fails unexpectedly.
      */
     private function deliver(AuthenticatedApiToken $token, Message $message): Response
     {
-        $connection = $this->connections->findActiveInOrganization($token->organizationId())
+        $connection = $this->connections->findSendableForToken($token->id, $token->organizationId())
             ?? throw new ConflictException(self::NO_SMTP_CONNECTION_MESSAGE, self::NO_SMTP_CONNECTION_CODE);
 
         $this->smtpStarted = true;

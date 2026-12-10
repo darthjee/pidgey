@@ -206,8 +206,8 @@ subprocess), sharing `clients/scripts/integration_support.mjs`. Each sends a mes
 client and asserts, through Mailpit's HTTP API, that exactly one message arrived. The cases, in
 both specs: a successful send; the same `Idempotency-Key` and body as a replay (`replayed: true`,
 CLI exit `0`) with still one message; the same key with a different body as
-`422 IDEMPOTENCY_KEY_REUSED`; `409 NO_SMTP_CONNECTION` for an organization without an SMTP
-connection, with `possiblySent: false`; `401 UNAUTHORIZED` for a revoked token.
+`422 IDEMPOTENCY_KEY_REUSED`; `409 NO_SMTP_CONNECTION` for a token with no SMTP connection
+available (its organization has none), with `possiblySent: false`; `401 UNAUTHORIZED` for a revoked token.
 `409 IDEMPOTENCY_KEY_IN_USE` is not covered: it needs a send still in flight. The clients are
 built with `allowInsecureHttp` / `--allow-insecure-http`, because the stack is plain HTTP on a
 non-loopback host.

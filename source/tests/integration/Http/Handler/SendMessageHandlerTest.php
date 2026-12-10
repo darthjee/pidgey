@@ -12,8 +12,9 @@ use Pidgey\Tests\Support\SendMessageEndpointTestCase;
 
 /**
  * `POST /v1/messages` through the real routes, delivering to Mailpit: success, the guards and
- * their order, the payload and the connection. The failures of the SMTP server and the
- * `Idempotency-Key` have their own test classes.
+ * their order, the payload and the connection. How the connection is resolved from the token's
+ * integrations, the failures of the SMTP server and the `Idempotency-Key` have their own test
+ * classes.
  */
 #[CoversClass(SendMessageHandler::class)]
 final class SendMessageHandlerTest extends SendMessageEndpointTestCase
@@ -79,7 +80,12 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
     public function testOnlyTheActiveConnectionIsUsed(): void
     {
         $account = $this->account(connected: false);
-        $this->fixtures->smtpConnection(organizationId: $account['organizationId'], host: '127.0.0.1', port: 1);
+        $this->fixtures->smtpConnection(
+            organizationId: $account['organizationId'],
+            host: '127.0.0.1',
+            port: 1,
+            integrationId: $this->integrationOf($account['organizationId']),
+        );
         $this->connect($account['organizationId'], $this->mailpit->host(), $this->mailpit->smtpPort());
 
         $response = $this->post($account['token']);
@@ -278,7 +284,11 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
     public function testWithoutAnActiveConnectionItAnswers409(): void
     {
         $account = $this->account(connected: false);
-        $this->fixtures->smtpConnection(organizationId: $account['organizationId'], active: false);
+        $this->fixtures->smtpConnection(
+            organizationId: $account['organizationId'],
+            active: false,
+            integrationId: $this->integrationOf($account['organizationId']),
+        );
 
         $response = $this->post($account['token']);
 
@@ -286,7 +296,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
             $response,
             409,
             'NO_SMTP_CONNECTION',
-            'The organization has no active SMTP connection',
+            'No SMTP connection is available for this API token',
         );
         $this->assertSame([], $this->attempts());
     }
@@ -300,6 +310,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
             port: $this->mailpit->smtpPort(),
             username: 'mailer',
             active: true,
+            integrationId: $this->integrationOf($account['organizationId']),
         );
         $this->pdo->prepare('UPDATE smtp_connections SET password = :password WHERE id = :id')
             ->execute(['password' => 'not-a-valid-ciphertext', 'id' => $id]);

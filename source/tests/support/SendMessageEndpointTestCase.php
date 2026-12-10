@@ -59,6 +59,9 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
     /** @var list<FakeSmtpServer> */
     private array $servers = [];
 
+    /** @var array<int, int> The `default` integration id of each account(), by organization id. */
+    private array $integrations = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -101,8 +104,8 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
     }
 
     /**
-     * Creates an organization with an approved user, an API token and, optionally, an active
-     * connection to the plain Mailpit.
+     * Creates an organization with an approved user, a `default` integration, an API token
+     * linked to it and, optionally, an active connection of that integration to the plain Mailpit.
      *
      * @param list<string> $scopes
      *
@@ -118,6 +121,8 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
             tokenHash: ApiTokenValue::hash($token),
             scopes: $scopes,
         );
+        $this->integrations[$organizationId] = $this->fixtures->integration($organizationId, slug: 'default');
+        $this->fixtures->apiTokenIntegration($tokenId, $this->integrations[$organizationId]);
 
         if ($connected) {
             $this->connect($organizationId, $this->mailpit->host(), $this->mailpit->smtpPort());
@@ -127,7 +132,16 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
     }
 
     /**
-     * Inserts an active connection to a host and port, without credentials or encryption.
+     * The `default` integration of an organization created by account().
+     */
+    protected function integrationOf(int $organizationId): int
+    {
+        return $this->integrations[$organizationId];
+    }
+
+    /**
+     * Inserts an active connection of the organization's `default` integration to a host and
+     * port, without credentials or encryption.
      */
     protected function connect(int $organizationId, string $host, int $port): int
     {
@@ -137,6 +151,7 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
             port: $port,
             active: true,
             fromAddress: 'sender@pidgey.test',
+            integrationId: $this->integrationOf($organizationId),
         );
     }
 
