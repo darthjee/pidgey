@@ -27,8 +27,8 @@ Pidgey is a single PHP application served by Apache, backed by MySQL 9:
 - **Database:** MySQL 9 accessed only through raw PDO with prepared statements (no ORM),
   using forward-only plain SQL migrations.
 - **Email:** synchronous delivery. Each send request opens a connection to the
-  organization's active SMTP server and returns the outcome in the HTTP response.
-  There is no queue and no retry.
+  SMTP server resolved from the API token's integrations and returns the outcome in the
+  HTTP response. There is no queue and no retry.
 
 See [overview/components.md](overview/components.md) for the component map.
 
