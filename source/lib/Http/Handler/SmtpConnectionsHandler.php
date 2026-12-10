@@ -110,8 +110,8 @@ final class SmtpConnectionsHandler extends RequestHandler
     /**
      * Validates the body and creates the connection, inactive; answers `201` with the item.
      *
-     * Ordering, in one transaction: get or create the organization's `default` integration, insert
-     * in it with no password, encrypt with the new id, store the ciphertext, reload. Any failure
+     * Ordering, in one transaction: read the organization's `default` integration, insert in it
+     * with no password, encrypt with the new id, store the ciphertext, reload. Any failure
      * rolls the whole create back.
      *
      * @param ProcessingRequest $request The request being dispatched.
@@ -130,7 +130,7 @@ final class SmtpConnectionsHandler extends RequestHandler
         $connection = $this->transaction->run(function () use ($fields, $organizationId): SmtpConnection {
             $created = $this->connections->create(
                 $organizationId,
-                $this->integrations->findOrCreateDefault($organizationId)->id,
+                $this->integrations->requireDefault($organizationId)->id,
                 $fields['name'],
                 $fields['host'],
                 $fields['port'],
