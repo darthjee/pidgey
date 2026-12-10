@@ -59,6 +59,7 @@ function renderList(state, handlers) {
           <th>Name</th>
           <th>Prefix</th>
           <th>Scopes</th>
+          <th>Integrations</th>
           <th>Created</th>
           <th>Last used</th>
           <th>Status</th>

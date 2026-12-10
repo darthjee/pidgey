@@ -36,6 +36,14 @@
   fixture in the same PR.
 - The check against the real backend is the manual end-to-end check below.
 
+- Integrations and API tokens, copied from
+  [integrations.md](../api/endpoints/pidgey-admin/integrations.md) and
+  [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md):
+  - `integrations/list.json` — the integration list (`{ "integrations": [ … ] }`);
+  - `apiTokens/list.json` — the token list (`{ "apiTokens": [ … ] }`);
+  - `apiTokens/created.json` — the create answer, with the plain `token` placeholder;
+  - `apiTokens/validationFailed.json` — `400 VALIDATION_FAILED` for `integrationIds`.
+
 ## SMTP connections definition of done
 
 On top of the [definition of done](../contributing.md#definition-of-done-for-prs), the SMTP connection

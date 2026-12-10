@@ -22,8 +22,10 @@ final class ApiTokenRulesTest extends TestCase
     public function testTrimsTheNameAndKeepsTheScopes(): void
     {
         $this->assertSame(
-            ['name' => 'Moria', 'scopes' => ['send']],
-            ApiTokenRules::forCreate(['name' => ' Moria ', 'scopes' => ['send'], 'extra' => 1]),
+            ['name' => 'Moria', 'scopes' => ['send'], 'integrationIds' => [3, 7]],
+            ApiTokenRules::forCreate(
+                ['name' => ' Moria ', 'scopes' => ['send'], 'integrationIds' => [3, 7], 'extra' => 1],
+            ),
         );
     }
 
@@ -31,14 +33,70 @@ final class ApiTokenRulesTest extends TestCase
     {
         $name = str_repeat('é', 255);
 
-        $this->assertSame($name, ApiTokenRules::forCreate(['name' => $name, 'scopes' => ['send']])['name']);
+        $this->assertSame($name, ApiTokenRules::forCreate(self::body(['name' => $name]))['name']);
     }
 
     public function testDeduplicatesScopes(): void
     {
         $this->assertSame(
             ['send'],
-            ApiTokenRules::forCreate(['name' => 'a', 'scopes' => ['send', 'send']])['scopes'],
+            ApiTokenRules::forCreate(self::body(['scopes' => ['send', 'send']]))['scopes'],
+        );
+    }
+
+    public function testDeduplicatesIntegrationIdsKeepingTheirOrder(): void
+    {
+        $this->assertSame(
+            [7, 3],
+            ApiTokenRules::forCreate(self::body(['integrationIds' => [7, 3, 7]]))['integrationIds'],
+        );
+    }
+
+    public function testLeavesUnusableIntegrationIdsToTheExistenceCheck(): void
+    {
+        $this->assertSame(
+            [0, -1, PHP_INT_MAX],
+            ApiTokenRules::forCreate(self::body(['integrationIds' => [0, -1, PHP_INT_MAX]]))['integrationIds'],
+        );
+    }
+
+    #[DataProvider('invalidIntegrationIds')]
+    public function testRejectsInvalidIntegrationIds(mixed $integrationIds, string $message): void
+    {
+        $this->assertSame([$message], $this->detailsOf(self::body(['integrationIds' => $integrationIds])));
+    }
+
+    /**
+     * @return array<string, array{mixed, string}>
+     */
+    public static function invalidIntegrationIds(): array
+    {
+        $notArray = 'integrationIds must be an array';
+        $notInteger = 'each value in integrationIds must be an integer';
+
+        return [
+            'null' => [null, $notArray],
+            'integer' => [3, $notArray],
+            'string' => ['3', $notArray],
+            'boolean' => [true, $notArray],
+            'object' => [['x' => 3], $notArray],
+            'non-list' => [[1 => 3], $notArray],
+            'numeric string element' => [['3'], $notInteger],
+            'float without fraction' => [[3.0], $notInteger],
+            'huge number decoded as float' => [[1.0e30], $notInteger],
+            'boolean element' => [[true], $notInteger],
+            'null element' => [[null], $notInteger],
+            'nested element' => [[[3]], $notInteger],
+            'one bad element' => [[3, '7'], $notInteger],
+            'empty' => [[], "integrationIds must be a non-empty list of the organization's integrations"],
+        ];
+    }
+
+    public function testRejectsMissingIntegrationIds(): void
+    {
+        $this->assertSame(
+            [ApiTokenRules::INTEGRATION_IDS_NOT_ARRAY],
+            $this->detailsOf(['name' => 'a', 'scopes' => ['send']]),
         );
     }
 
@@ -50,7 +108,7 @@ final class ApiTokenRulesTest extends TestCase
     {
         $this->assertSame(
             [$this->messageOf($body)],
-            $this->detailsOf(['scopes' => ['send']] + $body),
+            $this->detailsOf($body + ['scopes' => ['send'], 'integrationIds' => [1]]),
         );
     }
 
@@ -72,12 +130,15 @@ final class ApiTokenRulesTest extends TestCase
     #[DataProvider('invalidScopes')]
     public function testRejectsInvalidScopes(mixed $scopes, string $message): void
     {
-        $this->assertSame([$message], $this->detailsOf(['name' => 'a', 'scopes' => $scopes]));
+        $this->assertSame([$message], $this->detailsOf(self::body(['scopes' => $scopes])));
     }
 
     public function testRejectsMissingScopes(): void
     {
-        $this->assertSame([ApiTokenRules::SCOPES_NOT_ARRAY], $this->detailsOf(['name' => 'a']));
+        $this->assertSame(
+            [ApiTokenRules::SCOPES_NOT_ARRAY],
+            $this->detailsOf(['name' => 'a', 'integrationIds' => [1]]),
+        );
     }
 
     /**
@@ -101,10 +162,38 @@ final class ApiTokenRulesTest extends TestCase
 
     public function testReportsNameAndScopesErrorsTogether(): void
     {
-        $details = $this->detailsOf(['name' => '', 'scopes' => []]);
+        $details = $this->detailsOf(self::body(['name' => '', 'scopes' => []]));
 
         $this->assertCount(2, $details);
         $this->assertSame(ApiTokenRules::SCOPES_EMPTY, $details[1]);
+    }
+
+    public function testReportsIntegrationIdsShapeErrorsAfterNameAndScopes(): void
+    {
+        $this->assertSame(
+            ['name should not be empty', ApiTokenRules::SCOPES_EMPTY, ApiTokenRules::INTEGRATION_IDS_NOT_INTEGER],
+            $this->detailsOf(['name' => '', 'scopes' => [], 'integrationIds' => ['1']]),
+        );
+    }
+
+    public function testAnEmptyIntegrationListIsOnlyReportedOnceTheRestOfTheShapeIsValid(): void
+    {
+        $this->assertSame(
+            ['name should not be empty'],
+            $this->detailsOf(self::body(['name' => '', 'integrationIds' => []])),
+        );
+    }
+
+    /**
+     * A valid create body with the given values replaced.
+     *
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
+    private static function body(array $overrides = []): array
+    {
+        return array_replace(['name' => 'a', 'scopes' => ['send'], 'integrationIds' => [1]], $overrides);
     }
 
     /**

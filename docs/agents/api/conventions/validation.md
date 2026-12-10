@@ -62,6 +62,8 @@ declares them, then each field's messages in the order its rules are declared.
 | hostname or IP literal | `<field> must be a hostname or an IP address` |
 | no control characters | `<field> must not contain control characters` |
 | no line breaks (CR or LF) | `<field> must not contain line breaks` |
+| array (a JSON array; missing and `null` included) | `<field> must be an array` |
+| integer elements (each a JSON integer, as above) | `each value in <field> must be an integer` |
 
 Endpoint docs list the rules for each field; the messages always follow these templates.
 

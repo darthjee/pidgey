@@ -1,0 +1,27 @@
+{
+  "apiTokens": [
+    {
+      "id": 2,
+      "name": "Legacy script",
+      "tokenPrefix": "pdg_",
+      "scopes": ["send"],
+      "integrations": [{ "id": 1, "slug": "default", "name": "Default" }],
+      "createdAt": "2026-10-10T08:00:00.000Z",
+      "lastUsedAt": "2026-10-18T07:45:00.000Z",
+      "revokedAt": "2026-10-19T16:00:00.000Z"
+    },
+    {
+      "id": 5,
+      "name": "Shop backend",
+      "tokenPrefix": "pdg_",
+      "scopes": ["send"],
+      "integrations": [
+        { "id": 3, "slug": "invoices", "name": "Invoices" },
+        { "id": 7, "slug": "newsletter", "name": "Newsletter" }
+      ],
+      "createdAt": "2026-10-22T14:00:00.000Z",
+      "lastUsedAt": "2026-10-23T09:30:00.000Z",
+      "revokedAt": null
+    }
+  ]
+}

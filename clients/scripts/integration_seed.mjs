@@ -112,16 +112,32 @@ async function register(baseUrl, label) {
 }
 
 /**
+ * Finds the organization's default integration.
+ * @param {string} baseUrl - Pidgey base URL
+ * @param {string} cookie - session cookie
+ * @returns {Promise<number>} the integration id
+ */
+async function defaultIntegrationId(baseUrl, cookie) {
+  const { body } = await call(baseUrl, 'GET', '/integrations.json', { cookie });
+  const integration = body?.integrations?.find(({ slug }) => slug === 'default');
+  if (!integration) {
+    return fail('GET /integrations.json listed no default integration');
+  }
+  return integration.id;
+}
+
+/**
  * Creates a send token.
  * @param {string} baseUrl - Pidgey base URL
  * @param {string} cookie - session cookie
  * @param {string} name - token name
+ * @param {number} integrationId - integration the token is linked to
  * @returns {Promise<{ id: number, token: string }>} the id and plain token
  */
-async function createToken(baseUrl, cookie, name) {
+async function createToken(baseUrl, cookie, name, integrationId) {
   const { body } = await call(baseUrl, 'POST', '/api-tokens.json', {
     cookie,
-    body: { name, scopes: ['send'] },
+    body: { name, scopes: ['send'], integrationIds: [integrationId] },
   });
   return { id: body.apiToken.id, token: body.apiToken.token };
 }
@@ -152,12 +168,14 @@ async function main() {
     cookie: cookieA,
   });
 
-  const active = await createToken(baseUrl, cookieA, 'integration active');
-  const revoked = await createToken(baseUrl, cookieA, 'integration revoked');
+  const integrationA = await defaultIntegrationId(baseUrl, cookieA);
+  const active = await createToken(baseUrl, cookieA, 'integration active', integrationA);
+  const revoked = await createToken(baseUrl, cookieA, 'integration revoked', integrationA);
   await call(baseUrl, 'DELETE', `/api-tokens/${revoked.id}.json`, { cookie: cookieA });
 
   const cookieB = await register(baseUrl, 'b');
-  const noConnection = await createToken(baseUrl, cookieB, 'integration no connection');
+  const integrationB = await defaultIntegrationId(baseUrl, cookieB);
+  const noConnection = await createToken(baseUrl, cookieB, 'integration no connection', integrationB);
 
   const lines = [
     `PIDGEY_INTEGRATION_TOKEN=${active.token}`,

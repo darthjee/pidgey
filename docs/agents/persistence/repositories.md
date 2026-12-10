@@ -4,7 +4,8 @@
 
 - One repository per table, named `<Entity>Repository` (`UserRepository`,
   `SmtpConnectionRepository`, …). The join table `api_token_integrations` has no repository of
-  its own: `ApiTokenRepository::linkIntegration()` writes it.
+  its own: `ApiTokenRepository` writes it (`linkIntegration()`) and reads it
+  (`integrationsByToken()`).
 - `final class`, constructed with the request's PDO only:
   `public function __construct(private readonly PDO $pdo)`.
 - Exposed through the container as typed, memoized getters, e.g.
@@ -76,14 +77,15 @@
 
 - `createDefault()`: inserts it for a new organization (registration);
 - `findDefault()`: returns it, or `null`;
-- `findOrCreateDefault()`: returns it, creating it if missing. A temporary fallback for SMTP
-  connection and API token creation, removed in slice S2. It is the exception to "`create()`
-  only inserts": it is safe under concurrency and never changes an existing row.
+- `requireDefault()`: returns it and throws when missing, for SMTP connection creation. No
+  method creates it on demand.
 
 ## Locking
 
 - `lock…()` methods add `FOR UPDATE` and must be called inside a transaction; their doc comment
-  says so. They do not check it themselves.
+  says so. They do not check it themselves. The exception to `FOR UPDATE` is
+  `IntegrationRepository::lockIdsInOrganization()`, a shared (`FOR SHARE`) lock that keeps the
+  integrations named by a new API token from being removed before the commit.
 - Which rows are locked, and in which order, is decided by the endpoint docs (e.g. the
   organization row before activating an SMTP connection).
 

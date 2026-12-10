@@ -56,6 +56,21 @@ final class RoutesSecurityTest extends TestCase
         );
     }
 
+    public function testTheOnlyIntegrationRouteIsAGatedRead(): void
+    {
+        /** @var Router $router */
+        $router = require __DIR__ . '/../../../config/routes.php';
+        $routes = [];
+
+        foreach ($router->routes() as $route) {
+            if (str_starts_with($route->pattern(), '/integrations')) {
+                $routes[$route->method() . ' ' . $route->pattern()] = $route->middlewares();
+            }
+        }
+
+        $this->assertSame(['GET /integrations.json' => [Gate::class]], $routes);
+    }
+
     public function testEveryApiTokenRouteListsTheGateAndNoAdminCheck(): void
     {
         /** @var Router $router */

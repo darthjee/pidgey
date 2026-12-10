@@ -8,6 +8,7 @@ use LogicException;
 use PDO;
 use PDOException;
 use Pidgey\Model\Integration;
+use Pidgey\Model\IntegrationOverview;
 
 /**
  * Reads and writes the `integrations` table. Every query is scoped by organization.
@@ -20,10 +21,13 @@ final class IntegrationRepository
     /** Display name the default integration is created with. */
     public const DEFAULT_NAME = 'Default';
 
-    private const COLUMNS = 'id, organization_id, slug, name, enabled, created_at, updated_at';
+    /**
+     * Most ids one lookup can take: MySQL binds at most 65,535 placeholders per statement, and
+     * one of them is the organization id.
+     */
+    public const MAX_LOOKUP_IDS = 65534;
 
-    private const INSERT_DEFAULT = 'INSERT INTO integrations (organization_id, slug, name, enabled)'
-        . ' VALUES (:organization_id, :slug, :name, TRUE)';
+    private const COLUMNS = 'id, organization_id, slug, name, enabled, created_at, updated_at';
 
     /**
      * Creates the repository on the request's connection.
@@ -46,9 +50,16 @@ final class IntegrationRepository
      */
     public function createDefault(int $organizationId): Integration
     {
-        $this->insertDefault(self::INSERT_DEFAULT, $organizationId);
+        $this->pdo->prepare(
+            'INSERT INTO integrations (organization_id, slug, name, enabled)'
+            . ' VALUES (:organization_id, :slug, :name, TRUE)',
+        )->execute([
+            'organization_id' => $organizationId,
+            'slug' => self::DEFAULT_SLUG,
+            'name' => self::DEFAULT_NAME,
+        ]);
 
-        return $this->readBackDefault($organizationId);
+        return $this->requireDefault($organizationId);
     }
 
     /**
@@ -73,47 +84,73 @@ final class IntegrationRepository
     }
 
     /**
-     * Returns the default integration of an organization, creating it when missing. Safe under
-     * concurrency through the unique `(organization_id, slug)`; an existing row is not changed.
+     * Lists the integrations of an organization in ascending id order, each with the id of its
+     * active SMTP connection (at most one, by the unique `active_integration_id`).
      *
-     * Temporary fallback for organizations registered by the previous release during the S1
-     * deploy window (epic #311); S2 removes it after its backfill re-run.
+     * @param integer $organizationId Organization the integrations belong to.
      *
-     * @param integer $organizationId Owning organization.
-     *
-     * @return Integration
-     *
-     * @throws PDOException   When a statement fails.
-     * @throws LogicException When the row cannot be read back.
-     */
-    public function findOrCreateDefault(int $organizationId): Integration
-    {
-        $this->insertDefault(self::INSERT_DEFAULT . ' ON DUPLICATE KEY UPDATE id = id', $organizationId);
-
-        return $this->readBackDefault($organizationId);
-    }
-
-    /**
-     * Runs one of the default integration inserts.
-     *
-     * @param string  $sql            Insert statement with the three named parameters.
-     * @param integer $organizationId Owning organization.
-     *
-     * @return void
+     * @return list<IntegrationOverview> Empty when the organization has none.
      *
      * @throws PDOException When the statement fails.
      */
-    private function insertDefault(string $sql, int $organizationId): void
+    public function listByOrganization(int $organizationId): array
     {
-        $this->pdo->prepare($sql)->execute([
-            'organization_id' => $organizationId,
-            'slug' => self::DEFAULT_SLUG,
-            'name' => self::DEFAULT_NAME,
-        ]);
+        $statement = $this->pdo->prepare(
+            'SELECT i.id, i.organization_id, i.slug, i.name, i.enabled, i.created_at, i.updated_at,'
+            . ' c.id AS active_smtp_connection_id FROM integrations i'
+            . ' LEFT JOIN smtp_connections c ON c.active_integration_id = i.id'
+            . ' WHERE i.organization_id = :organization_id ORDER BY i.id',
+        );
+        $statement->execute(['organization_id' => $organizationId]);
+
+        return array_map(
+            static fn (array $row): IntegrationOverview => IntegrationOverview::fromRow($row),
+            $statement->fetchAll(PDO::FETCH_ASSOC),
+        );
     }
 
     /**
-     * Reads the default integration that was just ensured.
+     * Returns which of the ids are integrations of the organization, locking those rows
+     * `FOR SHARE`, so they cannot be deleted before the caller's transaction ends; run it inside
+     * one.
+     *
+     * The organization index is forced, so rows of other organizations are neither read nor
+     * locked. `name` is selected although unused: a shared lock read answered by the index alone
+     * would leave the row itself unlocked.
+     *
+     * @param integer $organizationId Organization the integrations must belong to.
+     * @param int[]   $ids            Integration ids to look for, at most MAX_LOOKUP_IDS.
+     *
+     * @phpstan-param list<int> $ids
+     *
+     * @return list<int> The ids found, in ascending order.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function lockIdsInOrganization(int $organizationId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT id, name FROM integrations FORCE INDEX (ix_integrations_organization_id)'
+            . ' WHERE organization_id = ? AND id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+            . ' ORDER BY id FOR SHARE',
+        );
+
+        foreach ([$organizationId, ...$ids] as $position => $value) {
+            $statement->bindValue($position + 1, $value, PDO::PARAM_INT);
+        }
+
+        $statement->execute();
+
+        return array_map(intval(...), $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
+     * Returns the default integration of an organization that must have one: every organization
+     * gets it at registration (older ones by the backfill migrations), and none can be deleted.
      *
      * @param integer $organizationId Owning organization.
      *
@@ -122,10 +159,10 @@ final class IntegrationRepository
      * @throws PDOException   When the statement fails.
      * @throws LogicException When the organization has no default integration.
      */
-    private function readBackDefault(int $organizationId): Integration
+    public function requireDefault(int $organizationId): Integration
     {
         return $this->findDefault($organizationId) ?? throw new LogicException(
-            "The default integration of organization {$organizationId} cannot be read back.",
+            "Organization {$organizationId} has no default integration.",
         );
     }
 }

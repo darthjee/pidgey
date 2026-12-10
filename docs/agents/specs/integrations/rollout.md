@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; only S1 is built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; only S1 and S2 are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -79,6 +79,11 @@ so was registration alone (it leaves the migrate-to-swap gap uncovered). As buil
 [integrations.md](../../organizations/data-model/integrations.md#the-default-integration).
 
 ### S2 — Token links on creation
+
+**Built** (#318). The backfill re-run is `0020`–`0022`; `0022` is tightened compared with
+`0019`: it links only tokens with **no link at all** to `default`, so a token that already has
+links is never widened. As built:
+[api-token-integrations.md](../../organizations/data-model/api-token-integrations.md#migrations).
 
 - `integrationIds` on [`POST /api-tokens.json`](admin-api.md#post-api-tokensjson) and
   `integrations` on the token item.

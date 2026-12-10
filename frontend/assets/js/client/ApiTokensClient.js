@@ -30,16 +30,18 @@ const ApiTokensClient = {
   },
 
   /**
-   * Create an API token. Only `name` and `scopes` are sent; undefined keys are dropped.
+   * Create an API token. Only `name`, `scopes` and `integrationIds` are sent; undefined keys are
+   * dropped.
    *
    * @param {object} attributes - The token attributes.
    * @param {string} [attributes.name] - The token label.
    * @param {string[]} [attributes.scopes] - The scope names.
+   * @param {number[]} [attributes.integrationIds] - The ids of the integrations to link.
    * @returns {Promise<{apiToken: object}>} The created token, including the plain `token`
    *   (returned once); `undefined` when the session turned out to be expired.
    */
-  async create({ name, scopes } = {}) {
-    return ApiClient.postJson(COLLECTION_PATH, pickDefined({ name, scopes }));
+  async create({ name, scopes, integrationIds } = {}) {
+    return ApiClient.postJson(COLLECTION_PATH, pickDefined({ name, scopes, integrationIds }));
   },
 
   /**

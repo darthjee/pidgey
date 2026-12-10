@@ -58,6 +58,12 @@ Expand and backfill, compatible with the previous release's queries (only additi
 | `0017_backfill_default_integrations.sql` | Data: a `default` integration per organization. |
 | `0018_backfill_smtp_connections_integration_id.sql` | Data: connections into it. |
 | `0019_backfill_api_token_integrations.sql` | Data: tokens linked to it. |
+| `0020_rerun_backfill_default_integrations.sql` | Data: `0017` again. |
+| `0021_rerun_backfill_smtp_connections_integration_id.sql` | Data: `0018` again. |
+| `0022_rerun_backfill_api_token_integrations.sql` | Data: `0019` again, only for tokens with no link at all. |
+
+`0020`–`0022` catch the rows the previous release wrote after `0017`–`0019` ran and before it
+was swapped out. They are new files because a merged migration never runs twice.
 
 Table definitions are in [organizations/data-model.md](../organizations/data-model.md).
 

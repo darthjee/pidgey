@@ -9,6 +9,7 @@ use LogicException;
 use PDOException;
 use Pidgey\Auth\ApiTokens;
 use Pidgey\Auth\AuthenticatedUser;
+use Pidgey\Auth\ListedApiToken;
 use Pidgey\Container;
 use Pidgey\Http\ApiTokenPayload;
 use Pidgey\Http\ApiTokenRules;
@@ -18,7 +19,6 @@ use Pidgey\Http\ProcessingRequest;
 use Pidgey\Http\RequestHandler;
 use Pidgey\Http\Response;
 use Pidgey\Http\ValidationFailedException;
-use Pidgey\Model\ApiToken;
 use Random\RandomException;
 
 /**
@@ -61,7 +61,8 @@ final class ApiTokensHandler extends RequestHandler
      *
      * @return Response
      *
-     * @throws ValidationFailedException When the create body is invalid (every error at once).
+     * @throws ValidationFailedException When the create body is invalid (every shape error at
+     *                                   once) or names an unknown integration.
      * @throws LogicException            When the route's method is neither GET nor POST.
      * @throws RandomException           When no source of randomness is available.
      * @throws JsonException             When the scopes cannot be encoded.
@@ -88,7 +89,10 @@ final class ApiTokensHandler extends RequestHandler
     private function list(AuthenticatedUser $user): Response
     {
         $items = array_map(
-            static fn (ApiToken $token): ApiTokenPayload => new ApiTokenPayload($token),
+            static fn (ListedApiToken $listed): ApiTokenPayload => new ApiTokenPayload(
+                $listed->apiToken,
+                $listed->integrations,
+            ),
             $this->apiTokens->list($user->organizationId()),
         );
 
@@ -103,7 +107,7 @@ final class ApiTokensHandler extends RequestHandler
      *
      * @return Response
      *
-     * @throws ValidationFailedException When the body is invalid.
+     * @throws ValidationFailedException When the body is invalid or names an unknown integration.
      * @throws RandomException           When no source of randomness is available.
      * @throws JsonException             When the scopes cannot be encoded.
      * @throws PDOException              When a statement fails.
@@ -112,7 +116,12 @@ final class ApiTokensHandler extends RequestHandler
     {
         $fields = ApiTokenRules::forCreate($request->request()->json());
         $organizationId = $user->organizationId();
-        $created = $this->apiTokens->create($organizationId, $fields['name'], $fields['scopes']);
+        $created = $this->apiTokens->create(
+            $organizationId,
+            $fields['name'],
+            $fields['scopes'],
+            $fields['integrationIds'],
+        );
 
         $this->operatorLog->record(
             OperatorLog::API_TOKEN_CREATE,
@@ -121,6 +130,8 @@ final class ApiTokensHandler extends RequestHandler
             $created->apiToken->id,
         );
 
-        return new JsonResponse(['apiToken' => new ApiTokenPayload($created->apiToken, $created->token)], 201);
+        $item = new ApiTokenPayload($created->apiToken, $created->integrations, $created->token);
+
+        return new JsonResponse(['apiToken' => $item], 201);
     }
 }

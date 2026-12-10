@@ -216,7 +216,9 @@ non-loopback host.
 no published host port), with its own database `pidgey_integration`, `USER_APPROVAL_REQUIRED=false`
 and `SMTP_ALLOW_PRIVATE_HOSTS=true`, next to MySQL and the plain test Mailpit (`mailpit-plain`:
 SMTP on `2025`, HTTP API on `9025`). `clients/scripts/integration_seed.mjs` creates the fixtures
-through the admin JSON API, with fresh organizations per run, so reruns never collide.
+through the admin JSON API, with fresh organizations per run, so reruns never collide. Each
+token it creates is linked to its organization's `default` integration, found through
+[`GET /integrations.json`](api/endpoints/pidgey-admin/integrations.md).
 
 **Run.** `make clients-integration` boots the stack and runs `clients/scripts/integration.sh`;
 `make tests` runs it too, and so does the CircleCI job `clients_integration` (machine executor,

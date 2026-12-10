@@ -7,6 +7,8 @@ namespace Pidgey\Auth;
 use JsonException;
 use LogicException;
 use PDOException;
+use Pidgey\Http\ApiTokenRules;
+use Pidgey\Http\ValidationFailedException;
 use Pidgey\Infra\Transaction;
 use Pidgey\Model\ApiToken;
 use Pidgey\Repository\ApiTokenRepository;
@@ -27,7 +29,7 @@ final class ApiTokens
      *
      * @param ApiTokenRepository    $repository   The `api_tokens` repository.
      * @param IntegrationRepository $integrations The `integrations` repository.
-     * @param Transaction           $transaction  Writes a token and its link atomically.
+     * @param Transaction           $transaction  Writes a token and its links atomically.
      */
     public function __construct(
         private readonly ApiTokenRepository $repository,
@@ -37,53 +39,96 @@ final class ApiTokens
     }
 
     /**
-     * Lists the tokens of an organization, revoked ones included, ordered by id.
+     * Lists the tokens of an organization, revoked ones included, ordered by id, each with its
+     * linked integrations.
      *
      * @param integer $organizationId Organization the tokens belong to.
      *
-     * @return ApiToken[]
+     * @return ListedApiToken[]
      *
-     * @phpstan-return list<ApiToken>
+     * @phpstan-return list<ListedApiToken>
      *
-     * @throws PDOException When the statement fails.
+     * @throws PDOException When a statement fails.
      */
     public function list(int $organizationId): array
     {
-        return $this->repository->listByOrganization($organizationId);
+        $tokens = $this->repository->listByOrganization($organizationId);
+        $integrations = $this->repository->integrationsByToken(
+            $organizationId,
+            array_map(static fn (ApiToken $token): int => $token->id, $tokens),
+        );
+
+        return array_map(
+            static fn (ApiToken $token): ListedApiToken => new ListedApiToken(
+                $token,
+                $integrations[$token->id] ?? [],
+            ),
+            $tokens,
+        );
     }
 
     /**
-     * Creates a token from already validated input, linked to the organization's `default`
-     * integration (created when missing), all in one transaction.
+     * Creates a token linked to exactly the given integrations, all in one transaction. The
+     * integrations are locked `FOR SHARE` and must all belong to the organization.
+     *
+     * Name and scopes are already validated, and the integration ids de-duplicated; whether they
+     * exist is checked here.
      *
      * @param integer  $organizationId Organization the token belongs to.
      * @param string   $name           Label shown in the UI.
      * @param string[] $scopes         Scope names granted to the token.
+     * @param int[]    $integrationIds Distinct ids of the integrations to link.
      *
      * @phpstan-param list<string> $scopes
+     * @phpstan-param list<int>    $integrationIds
      *
      * @return CreatedApiToken
      *
-     * @throws RandomException When no source of randomness is available.
-     * @throws JsonException   When the scopes cannot be encoded as JSON.
-     * @throws PDOException    When a statement fails.
-     * @throws LogicException  When an inserted row cannot be read back or linked, or a
-     *                         transaction is already active.
-     * @throws Throwable       Whatever else a step throws; the create is rolled back.
+     * @throws ValidationFailedException When the list is empty, an id is not an integration of
+     *                                   the organization, or there are more ids than one lookup
+     *                                   can take; nothing is created.
+     * @throws RandomException           When no source of randomness is available.
+     * @throws JsonException             When the scopes cannot be encoded as JSON.
+     * @throws PDOException              When a statement fails.
+     * @throws LogicException            When an inserted row cannot be read back or linked, or a
+     *                                   transaction is already active.
+     * @throws Throwable                 Whatever else a step throws; the create is rolled back.
      */
-    public function create(int $organizationId, string $name, array $scopes): CreatedApiToken
-    {
+    public function create(
+        int $organizationId,
+        string $name,
+        array $scopes,
+        array $integrationIds,
+    ): CreatedApiToken {
+        // A technical bound, not a product cap: it answers like any unusable list, not with a 500.
+        if (count($integrationIds) > IntegrationRepository::MAX_LOOKUP_IDS) {
+            throw new ValidationFailedException([ApiTokenRules::INTEGRATION_IDS_INVALID]);
+        }
+
         $plain = ApiTokenValue::generate();
         $digest = ApiTokenValue::hash($plain);
-        $token = $this->transaction->run(function () use ($organizationId, $name, $digest, $scopes): ApiToken {
-            $integration = $this->integrations->findOrCreateDefault($organizationId);
-            $token = $this->repository->create($organizationId, $name, ApiTokenValue::PREFIX, $digest, $scopes);
-            $this->repository->linkIntegration($organizationId, $token->id, $integration->id);
+        $created = $this->transaction->run(
+            function () use ($organizationId, $name, $digest, $scopes, $integrationIds): ListedApiToken {
+                $found = $this->integrations->lockIdsInOrganization($organizationId, $integrationIds);
 
-            return $token;
-        });
+                if ($found === [] || count($found) !== count($integrationIds)) {
+                    throw new ValidationFailedException([ApiTokenRules::INTEGRATION_IDS_INVALID]);
+                }
 
-        return new CreatedApiToken($token, $plain);
+                $token = $this->repository->create($organizationId, $name, ApiTokenValue::PREFIX, $digest, $scopes);
+
+                foreach ($found as $integrationId) {
+                    $this->repository->linkIntegration($organizationId, $token->id, $integrationId);
+                }
+
+                return new ListedApiToken(
+                    $token,
+                    $this->repository->integrationsByToken($organizationId, [$token->id])[$token->id] ?? [],
+                );
+            },
+        );
+
+        return new CreatedApiToken($created->apiToken, $plain, $created->integrations);
     }
 
     /**

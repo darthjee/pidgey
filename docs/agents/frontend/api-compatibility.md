@@ -3,7 +3,8 @@
 ## How it was checked
 
 - **Frontend side:** the clients in `frontend/assets/js/client/` (`ApiClient`,
-  `AccountsClient`, `AdminClient`, `OrganizationClient`, `SmtpConnectionsClient`, `AuthStatus`) and the routes in
+  `AccountsClient`, `AdminClient`, `OrganizationClient`, `SmtpConnectionsClient`,
+  `IntegrationsClient`, `ApiTokensClient`, `AuthStatus`) and the routes in
   `frontend/assets/js/utils/routing/HashRouteResolver.js`. Components never call `fetch`
   directly (see [layout.md](layout.md#client-layer)), so the clients are the full list of calls.
 - **API side:** the endpoint docs in [api/endpoints](../api/endpoints.md) and the shared rules
@@ -66,7 +67,8 @@ right after Email. The `organizationId` field is ignored.
 The organization endpoints are called by `OrganizationClient` from the Organization screen
 (#42), the SMTP connection endpoints by `SmtpConnectionsClient` from the SMTP connections
 screens (#43), and the API token endpoints by `ApiTokensClient` from the API tokens screens
-(#44, see [screens.md](screens.md#api-tokens-screens)); `GET` requests go through
+(#44, see [screens.md](screens.md#api-tokens-screens)), whose create screen also reads the
+integrations through `IntegrationsClient` (#318); `GET` requests go through
 `ApiClient.getJson`.
 
 **SMTP connection rows:** they match the API docs since #167, which closed the mismatches
@@ -89,8 +91,9 @@ run by the owner once #166 (test-email endpoint) is merged.
 | `POST /smtp-connections/:id/activate.json` | `SmtpConnectionsClient.activate` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsidactivatejson) | `200` | ✅ (no request body; the returned item marks the active row) |
 | `POST /smtp-connections/:id/deactivate.json` | `SmtpConnectionsClient.deactivate` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsiddeactivatejson) | `200` | ✅ (no request body; **Deactivate** on the active row only, confirmation first; the list is reloaded) |
 | `POST /smtp-connections/:id/test.json` | `SmtpConnectionsClient.test` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsidtestjson) | `201` | ✅ (`{ to }` only when a recipient is typed, otherwise `{}`; `smtp.code` / `smtp.message` shown on success; `SMTP_*` failures show `error.smtp` when present; `429 TOO_MANY_REQUESTS` shown as `error.message`, `Retry-After` ignored in v1; `smtp.message` and `error.smtp.message` wrapped with `text-break`; help text says the recipient must be the email of a user of the organization) |
-| `GET /api-tokens.json` | `ApiTokensClient.list` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#get-api-tokensjson) | `200` | ✅ (`GET` with no body; `apiTokens` read in the API order, revoked ones flagged by `revokedAt`) |
-| `POST /api-tokens.json` | `ApiTokensClient.create` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson) | `201` | ✅ (only `name` (trimmed) and `scopes` sent; the plain `token` shown once and never stored; `VALIDATION_FAILED` details mapped to the name / scopes fields) |
+| `GET /integrations.json` | `IntegrationsClient.list` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#get-integrationsjson) | `200` | ✅ (`GET` with no body; `integrations` read in the API order for the token form; `id`, `slug`, `name`, `enabled` and `activeSmtpConnectionId` used) |
+| `GET /api-tokens.json` | `ApiTokensClient.list` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#get-api-tokensjson) | `200` | ✅ (`GET` with no body; `apiTokens` read in the API order, revoked ones flagged by `revokedAt`; the `integrations` names shown) |
+| `POST /api-tokens.json` | `ApiTokensClient.create` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson) | `201` | ✅ (only `name` (trimmed), `scopes` and `integrationIds` sent, the last one required by the API; the plain `token` shown once and never stored; `VALIDATION_FAILED` details mapped to the name / scopes / integrations fields) |
 | `DELETE /api-tokens/:id.json` | `ApiTokensClient.revoke` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#delete-api-tokensidjson) | `204` | ✅ (no request body; empty body parsed as `{}`; the list is reloaded) |
 
 ## Operational
@@ -104,7 +107,7 @@ run by the owner once #166 (test-email endpoint) is merged.
 
 | Method & path | Client method | Doc | Success | Status |
 | --- | --- | --- | --- | --- |
-| `POST /v1/messages` | not called by the frontend | [sending.md](../api/endpoints/sending.md#post-v1messages) | `200` | n/a (public API for integrations, Bearer token; the test email goes through `POST /smtp-connections/:id/test.json`) |
+| `POST /v1/messages` | not called by the frontend | [sending.md](../api/endpoints/sending.md#post-v1messages) | `200` | n/a (public API for client applications, Bearer token; the test email goes through `POST /smtp-connections/:id/test.json`) |
 
 ## Cross-cutting behaviour
 

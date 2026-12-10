@@ -110,6 +110,46 @@ final class ApiTokenRepository
     }
 
     /**
+     * Returns the integrations each of the tokens is linked to, in one query.
+     *
+     * @param integer $organizationId Organization the integrations must belong to.
+     * @param int[]   $apiTokenIds    Tokens to look up.
+     *
+     * @phpstan-param list<int> $apiTokenIds
+     *
+     * @return array<int, list<array{id: int, slug: string, name: string}>> Token id => its
+     *         integrations, ordered by integration id; a token with no link has no entry.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function integrationsByToken(int $organizationId, array $apiTokenIds): array
+    {
+        if ($apiTokenIds === []) {
+            return [];
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT l.api_token_id, i.id, i.slug, i.name FROM api_token_integrations l '
+            . 'JOIN integrations i ON i.id = l.integration_id '
+            . 'WHERE i.organization_id = ? AND l.api_token_id IN ('
+            . implode(', ', array_fill(0, count($apiTokenIds), '?')) . ') '
+            . 'ORDER BY l.api_token_id, i.id',
+        );
+        $statement->execute([$organizationId, ...$apiTokenIds]);
+        $integrations = [];
+
+        foreach ($statement->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $integrations[(int) $row['api_token_id']][] = [
+                'id' => (int) $row['id'],
+                'slug' => (string) $row['slug'],
+                'name' => (string) $row['name'],
+            ];
+        }
+
+        return $integrations;
+    }
+
+    /**
      * Finds an API token by id within one organization.
      *
      * @param integer $organizationId Organization the token must belong to.

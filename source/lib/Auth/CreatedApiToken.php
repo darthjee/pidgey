@@ -8,17 +8,22 @@ use Pidgey\Model\ApiToken;
 use SensitiveParameter;
 
 /**
- * Result of creating an API token: the stored row plus the plain token, shown only once.
+ * Result of creating an API token: the stored row and its linked integrations, plus the plain
+ * token, shown only once.
  */
 final readonly class CreatedApiToken
 {
     /**
-     * @param ApiToken $apiToken The stored token (digest and prefix only).
-     * @param string   $token    The plain token; never stored nor logged.
+     * @param ApiToken $apiToken     The stored token (digest and prefix only).
+     * @param string   $token        The plain token; never stored nor logged.
+     * @param array[]  $integrations Linked integrations, ordered by id.
+     *
+     * @phpstan-param list<array{id: int, slug: string, name: string}> $integrations
      */
     public function __construct(
         public ApiToken $apiToken,
         #[SensitiveParameter] public string $token,
+        public array $integrations,
     ) {
     }
 
@@ -29,6 +34,6 @@ final readonly class CreatedApiToken
      */
     public function __debugInfo(): array
     {
-        return ['apiToken' => $this->apiToken];
+        return ['apiToken' => $this->apiToken, 'integrations' => $this->integrations];
     }
 }

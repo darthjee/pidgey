@@ -13,14 +13,17 @@ use Pidgey\Infra\Migrations\MigrationLoader;
 use Pidgey\Tests\Support\RepositoryTestCase;
 
 /**
- * The integrations backfill (migrations `0017`-`0019`). The test database is already migrated,
- * so rows are seeded the way the previous release writes them (no `default` integration, no
- * `integration_id`, no link) and the migration files' SQL is executed again.
+ * The integrations backfill (migrations `0017`-`0019`) and its re-run (`0020`-`0022`). The test
+ * database is already migrated, so rows are seeded the way the previous release writes them (no
+ * `default` integration, no `integration_id`, no link) and the migration files' SQL is executed
+ * again.
  */
 #[CoversNothing]
 final class IntegrationsBackfillTest extends RepositoryTestCase
 {
     private const BACKFILL_VERSIONS = [17, 18, 19];
+
+    private const RERUN_VERSIONS = [20, 21, 22];
 
     private const OLD_TIME = '2020-01-02 03:04:05';
 
@@ -111,21 +114,63 @@ final class IntegrationsBackfillTest extends RepositoryTestCase
         $this->assertSame($password, $cipher->decrypt((string) $row['password'], $organizationId, $connection));
     }
 
+    public function testTheReRunPicksUpRowsInsertedAfterTheFirstRunWithoutDuplicating(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $token = $this->fixtures->apiToken(organizationId: $organizationId);
+        $this->backfill();
+        $integrationId = $this->defaultId($organizationId);
+
+        $newConnection = $this->connection($organizationId, true);
+        $newToken = $this->fixtures->apiToken(organizationId: $organizationId);
+        $newOrganization = $this->fixtures->organization();
+        $newOrganizationConnection = $this->connection($newOrganization, false);
+        $newOrganizationToken = $this->fixtures->apiToken(organizationId: $newOrganization);
+
+        $this->backfill(self::RERUN_VERSIONS);
+        $this->backfill(self::RERUN_VERSIONS);
+
+        $this->assertCount(1, $this->integrations($organizationId));
+        $this->assertCount(1, $this->integrations($newOrganization));
+        $this->assertMoved($organizationId, $newConnection, true);
+        $this->assertMoved($newOrganization, $newOrganizationConnection, false);
+        $this->assertSame([$integrationId], $this->links($token));
+        $this->assertSame([$integrationId], $this->links($newToken));
+        $this->assertSame([$this->defaultId($newOrganization)], $this->links($newOrganizationToken));
+    }
+
+    public function testTheReRunNeverWidensATokenLinkedToAnotherIntegration(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $other = $this->fixtures->integration($organizationId, 'invoices');
+        $token = $this->fixtures->apiToken(organizationId: $organizationId);
+        $this->pdo->prepare(
+            'INSERT INTO api_token_integrations (api_token_id, integration_id) VALUES (:token, :integration)',
+        )->execute(['token' => $token, 'integration' => $other]);
+
+        $this->backfill(self::RERUN_VERSIONS);
+
+        $this->assertCount(2, $this->integrations($organizationId));
+        $this->assertSame([$other], $this->links($token));
+    }
+
     /**
      * Executes the backfill migrations' statements, in order.
+     *
+     * @param list<int> $versions Migration versions to execute.
      */
-    private function backfill(): void
+    private function backfill(array $versions = self::BACKFILL_VERSIONS): void
     {
         $executed = [];
 
         foreach ((new MigrationLoader())->load(AppPath::resolve('migrations')) as $migration) {
-            if (in_array($migration->version, self::BACKFILL_VERSIONS, true)) {
+            if (in_array($migration->version, $versions, true)) {
                 $this->pdo->exec($migration->sql);
                 $executed[] = $migration->version;
             }
         }
 
-        $this->assertSame(self::BACKFILL_VERSIONS, $executed);
+        $this->assertSame($versions, $executed);
     }
 
     /**

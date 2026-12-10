@@ -1,7 +1,8 @@
 # Integrations (spec)
 
-Spec of a feature **partly built**: slice S1 (schema expand and backfill, #317) is built and
-described in the as-built docs; the other slices are not. Parent epic: #311 ("Group SMTP
+Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317) and S2
+(integration links on API token creation, #318) are built and described in the as-built docs;
+the other slices are not. Parent epic: #311 ("Group SMTP
 connections into integrations linked to API tokens").
 
 The current behaviour is described as built in
@@ -150,11 +151,10 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | Question | File |
 | --- | --- |
 | Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
-| The exact messages of the new validation rules (`slug`, `integrationIds`) | [admin-api.md > Field rules](integrations/admin-api.md#field-rules), [admin-api.md > `POST /api-tokens.json`](integrations/admin-api.md#post-api-tokensjson) |
+| The exact messages of the new `slug` validation rules | [admin-api.md > Field rules](integrations/admin-api.md#field-rules) |
 | Is `"slug": null` on integration `PATCH` rejected? | [admin-api.md > `PATCH`](integrations/admin-api.md#patch-integrationsidjson) |
 | Does an idempotent enable/disable repeat write a log line? | [admin-api.md > enable and disable](integrations/admin-api.md#post-integrationsidenablejson-and-disablejson) |
 | The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
-| Is anything preselected in the token form's integration multi-select? | [frontend.md > API token create](integrations/frontend.md#api-token-create) |
 | How does S4 create connections while the old `organization_id` column still exists? | [rollout.md > S4](integrations/rollout.md#s4--integration-management) |
 | What must a rollback from S4 to S3 preserve? | [rollout.md > Rollback](integrations/rollout.md#rollback) |
 

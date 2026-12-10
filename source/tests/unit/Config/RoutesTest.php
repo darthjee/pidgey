@@ -9,6 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Pidgey\Http\Handler\HashRedirectHandler;
 use Pidgey\Http\Handler\HealthHandler;
+use Pidgey\Http\Handler\IntegrationsHandler;
 use Pidgey\Http\Handler\LoginHandler;
 use Pidgey\Http\Handler\OpenApiHandler;
 use Pidgey\Http\Handler\RegisterHandler;
@@ -52,6 +53,12 @@ final class RoutesTest extends TestCase
                 '/auth/register.json',
             ],
             'POST /auth/login.json' => ['POST', '/auth/login.json', LoginHandler::class, '/auth/login.json'],
+            'GET /integrations.json' => [
+                'GET',
+                '/integrations.json',
+                IntegrationsHandler::class,
+                '/integrations.json',
+            ],
             'GET /smtp-connections.json' => [
                 'GET',
                 '/smtp-connections.json',

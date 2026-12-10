@@ -1,21 +1,18 @@
 import ApiClient from '../../../../assets/js/client/ApiClient.js';
 import ApiError from '../../../../assets/js/client/ApiError.js';
 import ApiTokensClient from '../../../../assets/js/client/ApiTokensClient.js';
+import loadFixture, { loadApiError } from '../../../support/loadFixture.js';
 
 describe('ApiTokensClient', () => {
-  const apiToken = {
-    id: 5, name: 'Shop backend', tokenPrefix: 'pdg_', scopes: ['send'],
-    createdAt: '2026-10-17T12:00:00.000Z', lastUsedAt: null, revokedAt: null,
-  };
 
   describe('.list', () => {
     it('gets the collection endpoint', async () => {
-      spyOn(ApiClient, 'getJson').and.resolveTo({ apiTokens: [apiToken] });
+      spyOn(ApiClient, 'getJson').and.resolveTo(loadFixture('apiTokens/list'));
 
       const response = await ApiTokensClient.list();
 
       expect(ApiClient.getJson).toHaveBeenCalledWith('/api-tokens.json');
-      expect(response).toEqual({ apiTokens: [apiToken] });
+      expect(response).toEqual(loadFixture('apiTokens/list'));
     });
 
     it('passes through an undefined result', async () => {
@@ -33,14 +30,15 @@ describe('ApiTokensClient', () => {
   });
 
   describe('.create', () => {
-    const created = { apiToken: { ...apiToken, token: 'pdg_secret' } };
+    const created = loadFixture('apiTokens/created');
 
-    it('posts name and scopes to the collection endpoint', async () => {
+    it('posts name, scopes and integrationIds to the collection endpoint', async () => {
       spyOn(ApiClient, 'postJson').and.resolveTo(created);
+      const attributes = { name: 'Shop backend', scopes: ['send'], integrationIds: [3, 7] };
 
-      const response = await ApiTokensClient.create({ name: 'Shop backend', scopes: ['send'] });
+      const response = await ApiTokensClient.create(attributes);
 
-      expect(ApiClient.postJson).toHaveBeenCalledWith('/api-tokens.json', { name: 'Shop backend', scopes: ['send'] });
+      expect(ApiClient.postJson).toHaveBeenCalledWith('/api-tokens.json', attributes);
       expect(response).toEqual(created);
     });
 
@@ -69,10 +67,10 @@ describe('ApiTokensClient', () => {
     });
 
     it('passes through an ApiError', async () => {
-      const error = new ApiError(400, 'Validation failed', 'VALIDATION_FAILED', ['name should not be empty']);
+      const error = loadApiError('apiTokens/validationFailed');
       spyOn(ApiClient, 'postJson').and.rejectWith(error);
 
-      await expectAsync(ApiTokensClient.create({ name: '' })).toBeRejectedWith(error);
+      await expectAsync(ApiTokensClient.create({ name: 'Shop', integrationIds: [99] })).toBeRejectedWith(error);
     });
 
     it('passes through an undefined result', async () => {

@@ -8,18 +8,22 @@ describe('ApiTokenFormRules', () => {
   });
 
   describe('.validate', () => {
-    it('accepts a name and one scope', () => {
-      expect(ApiTokenFormRules.validate({ name: ' Shop ', scopes: ['send'] })).toEqual({});
+    it('accepts a name, one scope and one integration', () => {
+      expect(ApiTokenFormRules.validate({ name: ' Shop ', scopes: ['send'], integrationIds: [3] })).toEqual({});
     });
 
-    it('flags a blank name and an empty scope selection', () => {
-      expect(ApiTokenFormRules.validate({ name: '  ', scopes: [] })).toEqual({
-        name: 'Name is required', scopes: 'Select at least one scope',
+    it('flags a blank name and empty selections', () => {
+      expect(ApiTokenFormRules.validate({ name: '  ', scopes: [], integrationIds: [] })).toEqual({
+        name: 'Name is required',
+        scopes: 'Select at least one scope',
+        integrationIds: 'Select at least one integration',
       });
     });
 
     it('flags a name longer than 255 characters', () => {
-      expect(ApiTokenFormRules.validate({ name: 'a'.repeat(256), scopes: ['send'] })).toEqual({
+      const fields = { name: 'a'.repeat(256), scopes: ['send'], integrationIds: [3] };
+
+      expect(ApiTokenFormRules.validate(fields)).toEqual({
         name: 'Name must be at most 255 characters',
       });
     });
@@ -40,6 +44,18 @@ describe('ApiTokenFormRules', () => {
           scopes: 'scopes should not be empty; each value in scopes must be one of the following values: send',
         },
         unmatched: [],
+      });
+    });
+
+    it('maps every integrationIds detail to its field', () => {
+      const details = [
+        'integrationIds must be an array',
+        'each value in integrationIds must be an integer',
+        'integrationIds must be a non-empty list of the organization\'s integrations',
+      ];
+
+      expect(ApiTokenFormRules.mapValidationDetails(details)).toEqual({
+        fieldErrors: { integrationIds: details.join('; ') }, unmatched: [],
       });
     });
 

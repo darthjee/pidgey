@@ -16,7 +16,7 @@ final class CreatedApiTokenTest extends TestCase
     public function testExposesBothValues(): void
     {
         $apiToken = $this->apiToken();
-        $created = new CreatedApiToken($apiToken, 'pdg_secret');
+        $created = new CreatedApiToken($apiToken, 'pdg_secret', []);
 
         $this->assertSame($apiToken, $created->apiToken);
         $this->assertSame('pdg_secret', $created->token);
@@ -24,7 +24,7 @@ final class CreatedApiTokenTest extends TestCase
 
     public function testDebugInfoOmitsThePlainToken(): void
     {
-        $created = new CreatedApiToken($this->apiToken(), 'pdg_secret');
+        $created = new CreatedApiToken($this->apiToken(), 'pdg_secret', []);
 
         $this->assertStringNotContainsString('pdg_secret', print_r($created, true));
         $this->assertArrayNotHasKey('token', $created->__debugInfo());

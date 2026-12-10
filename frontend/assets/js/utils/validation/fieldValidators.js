@@ -163,3 +163,16 @@ export function validateApiTokenName(name, field = 'name') {
 export function validateScopes(scopes, field = 'scopes') {
   return scopes?.length ? {} : { [field]: 'Select at least one scope' };
 }
+
+/**
+ * Check that at least one integration is selected.
+ *
+ * @description Returns an error map so the result can be spread into a controller's errors.
+ * @param {number[]} [ids] - The selected integration ids.
+ * @param {string} [field] - The field name the error is keyed under.
+ * @returns {object} `{ [field]: 'Select at least one integration' }` when none is selected,
+ *   otherwise `{}`.
+ */
+export function validateIntegrationIds(ids, field = 'integrationIds') {
+  return ids?.length ? {} : { [field]: 'Select at least one integration' };
+}

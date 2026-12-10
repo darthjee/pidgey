@@ -3,8 +3,10 @@
 Which integrations each API token is linked to (many-to-many). Conventions are in
 [conventions.md](conventions.md).
 
-Nothing reads the links yet and no endpoint exposes them: sending still resolves the
-organization's active connection (see [specs/integrations.md](../../specs/integrations.md)).
+The links are shown on the
+[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item). Sending does not
+read them yet: it still resolves the organization's active connection (see
+[specs/integrations.md](../../specs/integrations.md)).
 
 ## `api_token_integrations`
 
@@ -23,19 +25,21 @@ The table has no `id`, `created_at` or `updated_at`: the pair is the row's ident
 
 - **Same organization on both ends.** A foreign key cannot express it: a link is only inserted
   when the token and the integration share the same `organization_id`.
-- **Written at token creation.** A new token is linked to its organization's
-  [`default` integration](integrations.md#the-default-integration), in the same transaction as
-  the token insert: a token is never stored without its link, and a link that cannot be written
-  rolls the creation back.
+- **Written at token creation.** A new token is linked to exactly the integrations named by the
+  [request](../../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson), at least one,
+  in the same transaction as the token insert: a token is never stored without its links, and a
+  link that cannot be written rolls the creation back.
 - **Never changed afterwards.** Revoking a token keeps its links.
-- **Previous release.** A token created by the previous release between `bin/migrate` and the
-  release swap has no link; slice S2 runs the backfill again.
 
 ## Migrations
 
 - `0014_create_api_token_integrations.sql` creates the table.
 - `0019_backfill_api_token_integrations.sql` links every existing token, revoked ones included,
   to its organization's `default` integration (idempotent).
+- `0022_rerun_backfill_api_token_integrations.sql` runs the backfill again with a tighter
+  condition: only tokens with **no link at all** are linked to `default`, so a token that
+  already has links is never widened. It covers tokens written without a link by the release
+  before the links existed.
 
 ## Pending decisions
 

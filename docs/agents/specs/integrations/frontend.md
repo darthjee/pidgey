@@ -1,6 +1,8 @@
 # Integrations: Frontend (spec)
 
-Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). It
+Part of the [integrations spec](../integrations.md) (epic #311). **Built** (S2, #318): [API token create](#api-token-create)
+and [API token list](#api-token-list), as built in
+[frontend/screens.md](../../frontend/screens.md#api-tokens-screens); the rest is not built. It
 describes what changes in the admin UI; authentication, routing, loading and error patterns
 stay as in [frontend/screens.md](../../frontend/screens.md). The endpoints are in
 [admin-api.md](admin-api.md).
@@ -117,8 +119,8 @@ differences:
   them, create a new token and revoke this one.
 - The one-time token panel is unchanged.
 
-**Pending decision:** whether anything is preselected (for example the only integration of the
-organization).
+**Decided** (#318): when the organization has exactly one integration it is preselected;
+otherwise nothing is.
 
 ## API token list
 

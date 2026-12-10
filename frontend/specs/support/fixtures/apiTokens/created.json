@@ -1,0 +1,16 @@
+{
+  "apiToken": {
+    "id": 5,
+    "name": "Shop backend",
+    "tokenPrefix": "pdg_",
+    "scopes": ["send"],
+    "integrations": [
+      { "id": 3, "slug": "invoices", "name": "Invoices" },
+      { "id": 7, "slug": "newsletter", "name": "Newsletter" }
+    ],
+    "createdAt": "2026-10-22T14:00:00.000Z",
+    "lastUsedAt": null,
+    "revokedAt": null,
+    "token": "pdg_…"
+  }
+}

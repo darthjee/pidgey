@@ -17,6 +17,8 @@ use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\PdoFactory;
 use Pidgey\Repository\IntegrationRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
+use Pidgey\Model\User;
+use Pidgey\Model\UserStatus;
 use Pidgey\Tests\Support\SmtpConnectionEndpointTestCase;
 use RuntimeException;
 
@@ -36,6 +38,17 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         'active', 'createdAt', 'updatedAt'];
 
     private const TIMESTAMP = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/';
+
+    /**
+     * An account whose organization has its `default` integration, as registration leaves it.
+     */
+    protected function account(UserStatus $status = UserStatus::Approved, bool $isAdmin = false): User
+    {
+        $user = parent::account($status, $isAdmin);
+        $this->fixtures->integration($user->organizationId, IntegrationRepository::DEFAULT_SLUG);
+
+        return $user;
+    }
 
     public function testAnEmptyListAnswersAnEmptyArray(): void
     {
@@ -137,7 +150,7 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 
     public function testCreatesTheConnectionInTheDefaultIntegration(): void
     {
-        $user = $this->account();
+        $user = parent::account();
         $organizationId = $user->organizationId;
         $this->fixtures->integration($organizationId, 'other');
         $integrationId = $this->fixtures->integration($organizationId, 'default');
@@ -153,29 +166,16 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertSame(2, $this->rowCount('integrations'));
     }
 
-    public function testCreatesAMissingDefaultIntegrationOnce(): void
+    public function testAMissingDefaultIntegrationAnswers500AndStoresNothing(): void
     {
-        // As an organization registered by the previous release: no integration yet.
-        $user = $this->account();
+        $user = parent::account();
 
-        $first = $this->send($user, 'POST', self::PATH, self::credentialsBody());
-        $second = $this->send($user, 'POST', self::PATH, self::body());
+        $response = $this->send($user, 'POST', self::PATH, self::credentialsBody());
 
-        $this->assertSame(201, $first->status(), $first->body());
-        $this->assertSame(201, $second->status(), $second->body());
-        $this->assertSame(1, $this->rowCount('integrations'));
-        $integration = $this->row('integrations', 'organization_id', $user->organizationId);
-        $this->assertSame('default', $integration['slug']);
-
-        foreach ([self::item($first), self::item($second)] as $item) {
-            $this->assertFalse($item['active']);
-            $row = $this->row('smtp_connections', 'id', $item['id']);
-            $this->assertSame((int) $integration['id'], (int) $row['integration_id']);
-        }
-
-        $id = self::item($first)['id'];
-        $stored = (string) $this->storedPassword($id);
-        $this->assertSame(self::$canary, self::cipher()->decrypt($stored, $user->organizationId, $id));
+        $this->assertError($response, 500, 'INTERNAL_ERROR');
+        $this->assertSame(0, $this->rowCount('integrations'));
+        $this->assertSame(0, $this->rowCount('smtp_connections'));
+        $this->assertSame([], $this->operatorLines());
     }
 
     public function testAnUnusualPortEncryptionPairIsAccepted(): void
@@ -421,7 +421,6 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
 
         $this->assertError($response, 500, 'INTERNAL_ERROR');
         $this->assertSame(0, $this->rowCount('smtp_connections'));
-        $this->assertSame(0, $this->rowCount('integrations'));
         $this->assertSame([], $this->operatorLines());
     }
 

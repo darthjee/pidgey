@@ -68,6 +68,11 @@ describe('ApiTokensController', () => {
       client.list.and.resolveTo({ apiTokens: [active, revoked] });
     });
 
+    it('words the confirmation about the clients using the token', () => {
+      expect(REVOKE_CONFIRM_MESSAGE).toContain('Clients using it will stop being able to send');
+      expect(REVOKE_CONFIRM_MESSAGE).not.toContain('Integrations');
+    });
+
     it('asks for confirmation', async () => {
       client.revoke.and.resolveTo({});
 

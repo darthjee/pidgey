@@ -25,17 +25,19 @@ final class ApiTokenPayloadTest extends TestCase
                 'name' => 'Shop',
                 'tokenPrefix' => 'pdg_',
                 'scopes' => ['send'],
+                'integrations' => [['id' => 3, 'slug' => 'invoices', 'name' => 'Invoices']],
                 'createdAt' => '2026-10-17T12:00:00.000Z',
                 'lastUsedAt' => null,
                 'revokedAt' => null,
             ],
-            (new ApiTokenPayload($this->apiToken()))->jsonSerialize(),
+            (new ApiTokenPayload($this->apiToken(), [['id' => 3, 'slug' => 'invoices', 'name' => 'Invoices']]))
+                ->jsonSerialize(),
         );
     }
 
     public function testCreateShapeAddsTheToken(): void
     {
-        $item = (new ApiTokenPayload($this->apiToken(), 'pdg_secret'))->jsonSerialize();
+        $item = (new ApiTokenPayload($this->apiToken(), [], 'pdg_secret'))->jsonSerialize();
 
         $this->assertSame('pdg_secret', $item['token']);
         $this->assertArrayNotHasKey('tokenHash', $item);
@@ -45,7 +47,7 @@ final class ApiTokenPayloadTest extends TestCase
     public function testSerializesDates(): void
     {
         $date = new DateTimeImmutable('2026-10-20 09:30:00', new DateTimeZone('UTC'));
-        $item = (new ApiTokenPayload($this->apiToken($date, $date)))->jsonSerialize();
+        $item = (new ApiTokenPayload($this->apiToken($date, $date), []))->jsonSerialize();
 
         $this->assertSame('2026-10-20T09:30:00.000Z', $item['lastUsedAt']);
         $this->assertSame('2026-10-20T09:30:00.000Z', $item['revokedAt']);
@@ -53,7 +55,7 @@ final class ApiTokenPayloadTest extends TestCase
 
     public function testDebugInfoOmitsTheToken(): void
     {
-        $payload = new ApiTokenPayload($this->apiToken(), 'pdg_secret');
+        $payload = new ApiTokenPayload($this->apiToken(), [], 'pdg_secret');
 
         $this->assertArrayNotHasKey('token', $payload->__debugInfo());
         $this->assertStringNotContainsString('pdg_secret', print_r($payload, true));

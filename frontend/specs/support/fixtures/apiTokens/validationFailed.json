@@ -1,0 +1,11 @@
+{
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "message": "integrationIds must be a non-empty list of the organization's integrations",
+    "details": [
+      "integrationIds must be a non-empty list of the organization's integrations"
+    ]
+  },
+  "statusCode": 400,
+  "timestamp": "2026-10-25T12:00:00.000Z"
+}
