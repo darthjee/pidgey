@@ -12,6 +12,7 @@ describe('SmtpConnectionsController', () => {
   let client;
   let confirm;
   let controller;
+  let onActiveConnectionChange;
 
   const listResponse = loadFixture('smtpConnections/list');
   const [first, second] = listResponse.smtpConnections;
@@ -24,8 +25,9 @@ describe('SmtpConnectionsController', () => {
     setListError = jasmine.createSpy('setListError');
     client = jasmine.createSpyObj('client', ['list', 'activate', 'deactivate', 'remove']);
     confirm = jasmine.createSpy('confirm').and.returnValue(true);
+    onActiveConnectionChange = jasmine.createSpy('onActiveConnectionChange');
     controller = new SmtpConnectionsController({
-      setConnections, setLoadState, setListError, client, confirm,
+      integrationId: '3', onActiveConnectionChange, setConnections, setLoadState, setListError, client, confirm,
     });
   });
 
@@ -35,6 +37,7 @@ describe('SmtpConnectionsController', () => {
 
       await controller.load();
 
+      expect(client.list).toHaveBeenCalledWith('3');
       expect(setConnections).toHaveBeenCalledWith([first, second]);
       expect(setLoadState).toHaveBeenCalledWith({ loading: false, loadError: null });
     });
@@ -68,6 +71,7 @@ describe('SmtpConnectionsController', () => {
       expect(client.activate).toHaveBeenCalledWith(13);
       expect(setListError).toHaveBeenCalledWith(null);
       expect(applyUpdater([first, second])).toEqual([{ ...first, active: false }, activated]);
+      expect(onActiveConnectionChange).toHaveBeenCalledWith(13);
     });
 
     it('shows the error as a list error on failure', async () => {
@@ -95,7 +99,8 @@ describe('SmtpConnectionsController', () => {
       await controller.handleDeactivate(12);
 
       expect(confirm).toHaveBeenCalledWith(DEACTIVATE_CONFIRM_MESSAGE);
-      expect(DEACTIVATE_CONFIRM_MESSAGE).toContain('409 NO_SMTP_CONNECTION');
+      expect(DEACTIVATE_CONFIRM_MESSAGE).toContain('This integration stops sending until another of its connections');
+      expect(DEACTIVATE_CONFIRM_MESSAGE).not.toContain('organization');
     });
 
     it('sends nothing when the confirmation is declined', async () => {
@@ -118,6 +123,7 @@ describe('SmtpConnectionsController', () => {
       expect(setListError).toHaveBeenCalledWith(null);
       expect(client.list).toHaveBeenCalled();
       expect(setConnections).toHaveBeenCalledWith([deactivated, second]);
+      expect(onActiveConnectionChange).toHaveBeenCalledWith(null);
     });
 
     it('does not reload when the session ended', async () => {
@@ -154,7 +160,9 @@ describe('SmtpConnectionsController', () => {
       await controller.handleDelete(first);
 
       expect(confirm).toHaveBeenCalledWith(DELETE_ACTIVE_CONFIRM_MESSAGE);
-      expect(DELETE_ACTIVE_CONFIRM_MESSAGE).toContain('409 NO_SMTP_CONNECTION');
+      expect(DELETE_ACTIVE_CONFIRM_MESSAGE).toContain('This integration stops sending until another of its connections');
+      expect(DELETE_ACTIVE_CONFIRM_MESSAGE).not.toContain('organization');
+      expect(onActiveConnectionChange).toHaveBeenCalledWith(null);
     });
 
     it('sends nothing when the confirmation is declined', async () => {
@@ -173,6 +181,7 @@ describe('SmtpConnectionsController', () => {
 
       expect(client.remove).toHaveBeenCalledWith(13);
       expect(applyUpdater([first, second])).toEqual([first]);
+      expect(onActiveConnectionChange).not.toHaveBeenCalled();
     });
 
     it('shows the error as a list error on failure', async () => {
@@ -190,6 +199,17 @@ describe('SmtpConnectionsController', () => {
       await controller.handleDelete(second);
 
       expect(setConnections).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('without a change callback', () => {
+    it('still activates', async () => {
+      client.activate.and.resolveTo({ smtpConnection: second });
+      const bare = new SmtpConnectionsController({ setConnections, setLoadState, setListError, client });
+
+      await bare.handleActivate(13);
+
+      expect(setListError.calls.allArgs()).toEqual([[null]]);
     });
   });
 

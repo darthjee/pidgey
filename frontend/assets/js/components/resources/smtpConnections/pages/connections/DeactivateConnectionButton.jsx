@@ -1,7 +1,7 @@
 /**
  * Deactivate button for a row of the SMTP connections table.
  *
- * @description Shown only on the active connection, the one used to send.
+ * @description Shown only on the active connection, the one its integration sends through.
  * @param {object} props - Component props.
  * @param {{active: boolean}} props.connection - The row's connection.
  * @param {Function} props.onDeactivate - Click handler, already bound to the row's connection.

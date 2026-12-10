@@ -7,29 +7,31 @@ import SmtpConnectionsClient from '../../../../../client/SmtpConnectionsClient.j
  */
 export const DELETE_CONFIRM_MESSAGE = 'Delete this SMTP connection? This cannot be undone.';
 
-/**
- * Confirmation text shown before deleting the active SMTP connection: sending stops until
- * another connection is activated.
- *
- * @type {string}
- */
-export const DELETE_ACTIVE_CONFIRM_MESSAGE = 'Delete the active SMTP connection? Sending stops '
-  + '(POST /v1/messages answers 409 NO_SMTP_CONNECTION) until another connection is activated.';
+const STOPS_SENDING = 'This integration stops sending until another of its connections is '
+  + 'activated (a token with no other usable integration gets 409 NO_SMTP_CONNECTION).';
 
 /**
- * Confirmation text shown before deactivating the active SMTP connection: sending stops until
- * another connection is activated.
+ * Confirmation text shown before deleting the active SMTP connection: the integration stops
+ * sending until another of its connections is activated.
  *
  * @type {string}
  */
-export const DEACTIVATE_CONFIRM_MESSAGE = 'Deactivate the active SMTP connection? Sending stops '
-  + '(POST /v1/messages answers 409 NO_SMTP_CONNECTION) until another connection is activated.';
+export const DELETE_ACTIVE_CONFIRM_MESSAGE = `Delete the active SMTP connection? ${STOPS_SENDING}`;
+
+/**
+ * Confirmation text shown before deactivating the active SMTP connection: the integration
+ * stops sending until another of its connections is activated.
+ *
+ * @type {string}
+ */
+export const DEACTIVATE_CONFIRM_MESSAGE = `Deactivate the active SMTP connection? ${STOPS_SENDING}`;
 
 const defaultConfirm = (message) => window.confirm(message);
+const ignoreChange = () => undefined;
 
 /**
- * Controller for the SMTP connections list page: loads the organization's connections,
- * activates, deactivates or deletes one. Every method that reaches {@link SmtpConnectionsClient}
+ * Controller for the SMTP connections section of an integration: loads the integration's
+ * connections, activates, deactivates or deletes one. Every method that reaches {@link SmtpConnectionsClient}
  * treats an `undefined` result the same way: return without touching any further state —
  * `ApiClient` already opened the login modal itself on a session-expired `401`.
  */
@@ -38,6 +40,10 @@ export default class SmtpConnectionsController {
    * Create an SMTP connections controller.
    *
    * @param {object} options - Controller dependencies.
+   * @param {(number|string)} options.integrationId - The integration whose connections are
+   *   listed.
+   * @param {Function} [options.onActiveConnectionChange] - Called with the integration's
+   *   active connection id, or `null`, when an action changes it.
    * @param {Function} options.setConnections - React state setter for the listed connections.
    * @param {Function} options.setLoadState - React state setter for the load state,
    *   `{ loading: boolean, loadError: (string|null) }`.
@@ -49,9 +55,11 @@ export default class SmtpConnectionsController {
    *   and returns a boolean), for testability; defaults to `window.confirm`.
    */
   constructor({
-    setConnections, setLoadState, setListError,
-    client = SmtpConnectionsClient, confirm = defaultConfirm,
+    integrationId, setConnections, setLoadState, setListError,
+    onActiveConnectionChange = ignoreChange, client = SmtpConnectionsClient, confirm = defaultConfirm,
   }) {
+    this.integrationId = integrationId;
+    this.onActiveConnectionChange = onActiveConnectionChange;
     this.setConnections = setConnections;
     this.setLoadState = setLoadState;
     this.setListError = setListError;
@@ -60,14 +68,14 @@ export default class SmtpConnectionsController {
   }
 
   /**
-   * Load the organization's connections, or store the load error on failure. When the session
+   * Load the integration's connections, or store the load error on failure. When the session
    * ended (`undefined` result), the screen is left idle, without an error.
    *
    * @returns {Promise<void>} Resolves once the load finishes.
    */
   async load() {
     try {
-      const result = await this.client.list();
+      const result = await this.client.list(this.integrationId);
 
       if (result) {
         this.setConnections(result.smtpConnections);
@@ -80,8 +88,8 @@ export default class SmtpConnectionsController {
   }
 
   /**
-   * Activate a connection; on success it becomes the only active row (replaced by the
-   * returned item), on failure the error is shown above the list.
+   * Activate a connection; on success it becomes the only active row of the integration
+   * (replaced by the returned item) and the active connection change is reported, on failure the error is shown above the list.
    *
    * @param {number} id - The connection id.
    * @returns {Promise<void>} Resolves once the request finishes.
@@ -101,6 +109,7 @@ export default class SmtpConnectionsController {
       this.setConnections((current) => current.map(
         (connection) => (connection.id === activated.id ? activated : { ...connection, active: false }),
       ));
+      this.onActiveConnectionChange(activated.id);
     } catch (error) {
       this.setListError(error.message);
     }
@@ -128,6 +137,7 @@ export default class SmtpConnectionsController {
         return;
       }
 
+      this.onActiveConnectionChange(null);
       await this.load();
     } catch (error) {
       this.setListError(error.message);
@@ -159,6 +169,10 @@ export default class SmtpConnectionsController {
       }
 
       this.setConnections((current) => current.filter((item) => item.id !== connection.id));
+
+      if (connection.active) {
+        this.onActiveConnectionChange(null);
+      }
     } catch (error) {
       this.setListError(error.message);
     }

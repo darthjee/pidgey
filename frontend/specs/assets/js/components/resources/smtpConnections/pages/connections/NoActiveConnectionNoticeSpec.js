@@ -7,10 +7,10 @@ describe('NoActiveConnectionNotice', () => {
     React.createElement(NoActiveConnectionNotice, { connections }),
   );
 
-  it('warns that sending is disabled when no connection is active', () => {
+  it('warns that this integration cannot send when no connection is active', () => {
     const page = render([{ id: 1, active: false }]);
 
-    expect(page.contains('sending email is disabled until one is activated')).toBeTrue();
+    expect(page.contains('This integration has no active SMTP connection')).toBeTrue();
   });
 
   it('warns when there is no connection at all', () => {

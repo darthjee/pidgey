@@ -37,4 +37,13 @@ describe('Integration', () => {
     expect(prototype.handleDelete).toHaveBeenCalledWith('3');
     expect(() => handlers.onNameChange({ target: { value: 'x' } })).not.toThrow();
   });
+
+  it('records the active connection reported by the connections section', () => {
+    spyOn(prototype, 'setActiveConnection');
+    const handlers = renderCapturingHandlers(Integration, IntegrationHelper);
+
+    handlers.onActiveConnectionChange(13);
+
+    expect(prototype.setActiveConnection).toHaveBeenCalledWith(13);
+  });
 });

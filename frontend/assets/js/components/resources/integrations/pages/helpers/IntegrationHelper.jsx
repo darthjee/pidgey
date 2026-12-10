@@ -1,4 +1,5 @@
 import FormFieldsHelper from '../../../../common/forms/helpers/FormFieldsHelper.jsx';
+import IntegrationSmtpConnections from '../../../smtpConnections/pages/IntegrationSmtpConnections.jsx';
 import CannotSendNotice from '../items/CannotSendNotice.jsx';
 import IntegrationStateBadge from '../items/IntegrationStateBadge.jsx';
 import IntegrationToggleButton from '../items/IntegrationToggleButton.jsx';
@@ -85,23 +86,46 @@ function renderActionError(state) {
 }
 
 /**
+ * Render the connections section. It is shown while the integration is still loading, so both
+ * load in parallel, and left out when the integration cannot be shown.
+ *
+ * @param {object} state - Page state.
+ * @param {object} handlers - Event handlers.
+ * @returns {React.ReactElement|null} The section, or `null`.
+ */
+function renderConnections(state, handlers) {
+  if (state.notFound || state.loadError) {
+    return null;
+  }
+
+  return (
+    <IntegrationSmtpConnections
+      integrationId={state.id}
+      onActiveConnectionChange={handlers.onActiveConnectionChange}
+    />
+  );
+}
+
+/**
  * Rendering helper for the integration detail page.
  */
 const IntegrationHelper = {
   /**
-   * Render the detail page.
+   * Render the detail page: the integration, then its SMTP connections.
    *
-   * @param {{integration: (object|null), name: string, loading: boolean,
+   * @param {{id: string, integration: (object|null), name: string, loading: boolean,
    *   loadError: (string|null), notFound: boolean, fieldErrors: object,
    *   actionError: (string|null)}} state - Page state.
    * @param {{onNameChange: Function, onRename: Function, onEnable: Function,
-   *   onDisable: Function, onDelete: Function}} handlers - Event handlers.
+   *   onDisable: Function, onDelete: Function, onActiveConnectionChange: Function}} handlers -
+   *   Event handlers.
    * @returns {React.ReactElement} The rendered page.
    */
   render(state, handlers) {
     return (
       <div className="container mt-4">
         {renderDetails(state, handlers)}
+        {renderConnections(state, handlers)}
       </div>
     );
   },

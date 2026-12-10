@@ -6,10 +6,11 @@ describe('IntegrationHelper', () => {
   const noop = () => null;
   const handlers = {
     onNameChange: noop, onRename: noop, onEnable: noop, onDisable: noop, onDelete: noop,
+    onActiveConnectionChange: noop,
   };
   const { integration } = loadFixture('integrations/item');
   const render = (state) => renderedOutput(IntegrationHelper.render({
-    integration, name: 'Invoices', loading: false, loadError: null, notFound: false,
+    id: '3', integration, name: 'Invoices', loading: false, loadError: null, notFound: false,
     fieldErrors: {}, actionError: null, ...state,
   }, handlers));
 
@@ -38,6 +39,18 @@ describe('IntegrationHelper', () => {
     expect(page.containsInOrder('<h1>Invoices', 'invoices', 'Enabled', 'Oops', 'Bad name', 'Rename', 'Disable', 'Delete'))
       .toBeTrue();
     expect(page.contains('cannot send')).toBeFalse();
+  });
+
+  it('shows the connections section below the integration, also while it loads', () => {
+    const newHref = '#/integrations/3/smtp-connections/new';
+
+    expect(render({}).containsInOrder('Delete', 'SMTP connections', newHref)).toBeTrue();
+    expect(render({ integration: null, loading: true }).containsAttribute('href', newHref)).toBeTrue();
+  });
+
+  it('leaves the connections out when the integration cannot be shown', () => {
+    expect(render({ integration: null, notFound: true }).contains('SMTP connections')).toBeFalse();
+    expect(render({ integration: null, loadError: 'x' }).contains('SMTP connections')).toBeFalse();
   });
 
   it('shows the cannot-send notice', () => {

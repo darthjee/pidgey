@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Router from '../../../../utils/routing/Router.js';
 import IntegrationController from './controllers/IntegrationController.js';
 import IntegrationHelper from './helpers/IntegrationHelper.jsx';
@@ -21,7 +21,7 @@ export function buildLoadEffect(controller, id) {
 
 /**
  * Integration detail page (`#/integrations/:id`): rename, enable / disable and delete the
- * integration, with a notice when it cannot send.
+ * integration, with a notice when it cannot send, and manage its SMTP connections.
  *
  * @returns {React.ReactElement} The rendered detail page.
  */
@@ -45,19 +45,25 @@ export default function Integration() {
 
   useEffect(() => buildLoadEffect(controller, id)(), [controller, id]);
 
+  const onActiveConnectionChange = useCallback(
+    (activeId) => controller.setActiveConnection(activeId),
+    [controller],
+  );
+
   const onRename = (event) => {
     event.preventDefault();
     return controller.handleRename(id, name);
   };
 
   return IntegrationHelper.render(
-    { integration, name, ...loadState, fieldErrors, actionError },
+    { id, integration, name, ...loadState, fieldErrors, actionError },
     {
       onNameChange: (event) => setName(event.target.value),
       onRename,
       onEnable: () => controller.handleEnable(id),
       onDisable: () => controller.handleDisable(id),
       onDelete: () => controller.handleDelete(id),
+      onActiveConnectionChange,
     },
   );
 }

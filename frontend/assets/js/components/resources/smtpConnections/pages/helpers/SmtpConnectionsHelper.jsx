@@ -53,7 +53,7 @@ function renderListError(state) {
  */
 function renderList(state, handlers) {
   if (state.connections.length === 0) {
-    return <p>No SMTP connections yet. Create one to start sending email.</p>;
+    return <p>No SMTP connections yet. Create one and activate it to send through this integration.</p>;
   }
 
   return (
@@ -134,15 +134,15 @@ function renderRow(connection, handlers) {
 }
 
 /**
- * Rendering helper for the SMTP connections list page.
+ * Rendering helper for the SMTP connections section of an integration.
  */
 const SmtpConnectionsHelper = {
   /**
-   * Render the SMTP connections page: a heading with the New connection button, then a
+   * Render the SMTP connections section: a heading with the New connection button, then a
    * loading indicator, the load error, or the list (with the no-active notice and the last
    * row action's error), plus the test-email modal.
    *
-   * @param {{connections: Array<object>, loading: boolean, loadError: (string|null),
+   * @param {{integrationId: (number|string), connections: Array<object>, loading: boolean, loadError: (string|null),
    *   listError: (string|null), test: object}} state - Page state; `test` is the test-email
    *   modal state.
    * @param {{onActivate: Function, onDeactivate: Function, onDelete: Function,
@@ -150,14 +150,16 @@ const SmtpConnectionsHelper = {
    *   onSubmitTest: Function}} handlers - Event handlers; `onActivate` / `onDeactivate` take
    *   a connection id, `onDelete` / `onOpenTest` a
    *   connection, and each returns that row's click handler.
-   * @returns {React.ReactElement} The rendered SMTP connections page.
+   * @returns {React.ReactElement} The rendered section.
    */
   render(state, handlers) {
     return (
-      <div className="container mt-4">
+      <section>
         <div className="d-flex justify-content-between align-items-center mb-3">
-          <h1>SMTP connections</h1>
-          <a href="#/smtp-connections/new" className="btn btn-primary">New connection</a>
+          <h2>SMTP connections</h2>
+          <a href={`#/integrations/${state.integrationId}/smtp-connections/new`} className="btn btn-primary">
+            New connection
+          </a>
         </div>
         {renderBody(state, handlers)}
         <SmtpConnectionTestModal
@@ -166,7 +168,7 @@ const SmtpConnectionsHelper = {
           onRecipientChange={handlers.onRecipientChange}
           onSubmit={handlers.onSubmitTest}
         />
-      </div>
+      </section>
     );
   },
 };

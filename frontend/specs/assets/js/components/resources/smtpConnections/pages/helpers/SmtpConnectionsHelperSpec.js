@@ -17,7 +17,7 @@ describe('SmtpConnectionsHelper', () => {
     onSubmitTest: jasmine.createSpy('onSubmitTest'),
   });
   const buildState = (overrides = {}) => ({
-    connections: [], loading: false, loadError: null, listError: null, test: CLOSED_TEST_STATE, ...overrides,
+    integrationId: 3, connections: [], loading: false, loadError: null, listError: null, test: CLOSED_TEST_STATE, ...overrides,
   });
   const renderPage = (state, handlers = buildHandlers()) => renderedOutput(
     SmtpConnectionsHelper.render(state, handlers),
@@ -27,8 +27,8 @@ describe('SmtpConnectionsHelper', () => {
     it('renders the heading and the New connection button', () => {
       const page = renderPage(buildState());
 
-      expect(page.containsElement('h1', 'SMTP connections')).withContext('heading').toBeTrue();
-      expect(page.containsAttribute('href', '#/smtp-connections/new')).withContext('href').toBeTrue();
+      expect(page.containsElement('h2', 'SMTP connections')).withContext('heading').toBeTrue();
+      expect(page.containsAttribute('href', '#/integrations/3/smtp-connections/new')).withContext('href').toBeTrue();
       expect(page.containsElement('a', 'New connection')).withContext('label').toBeTrue();
     });
 
