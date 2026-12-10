@@ -6,12 +6,11 @@ const INITIAL_FIELDS = {
   name: '', host: '', port: '', encryption: '', username: '', password: '', fromAddress: '',
 };
 const LOADING_STATE = { loading: true, loadError: null, notFound: false };
-const LOADED_STATE = { loading: false, loadError: null, notFound: false };
 
 /**
- * Build the mount-time load effect: on edit (an `id` is given), triggers `controller.load(id)`
- * once; on create, does nothing. Extracted as a plain function so it can be exercised
- * directly in tests without a React renderer.
+ * Build the mount-time load effect: on edit (an `id` is given), triggers `controller.load(id)`;
+ * on create, `controller.loadIntegration()`. Extracted as a plain function so it can be
+ * exercised directly in tests without a React renderer.
  *
  * @param {SmtpConnectionFormController} controller - The page's controller.
  * @param {(number|string|undefined)} id - The connection id on edit.
@@ -19,7 +18,9 @@ const LOADED_STATE = { loading: false, loadError: null, notFound: false };
  */
 export function buildLoadEffect(controller, id) {
   return () => {
-    if (id !== undefined) {
+    if (id === undefined) {
+      controller.loadIntegration();
+    } else {
       controller.load(id);
     }
   };
@@ -38,28 +39,32 @@ export function buildFieldUpdate(field, value) {
 }
 
 /**
- * SMTP connection form page, shared by the create and edit routes: creates a connection when
- * no `id` is given, otherwise loads and edits that connection. The password is write-only: it
+ * SMTP connection form page, shared by the create and edit routes: creates a connection in the
+ * given integration when no `id` is given, otherwise loads and edits that connection. The password is write-only: it
  * is never loaded, and the input is cleared after a successful save.
  *
  * @param {object} props - Component props.
  * @param {(number|string)} [props.id] - The connection id on edit; omitted on create.
+ * @param {(number|string)} [props.integrationId] - The integration to create in; omitted on
+ *   edit, where it comes from the loaded connection.
  * @returns {React.ReactElement} The rendered form page.
  */
-export default function SmtpConnectionForm({ id }) {
+export default function SmtpConnectionForm({ id, integrationId }) {
   const mode = id === undefined ? 'create' : 'edit';
   const [fields, setFields] = useState(INITIAL_FIELDS);
   const [stored, setStored] = useState(null);
-  const [loadState, setLoadState] = useState(mode === 'edit' ? LOADING_STATE : LOADED_STATE);
+  const [integrationName, setIntegrationName] = useState(null);
+  const [loadState, setLoadState] = useState(LOADING_STATE);
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [success, setSuccess] = useState(false);
 
   const controller = useMemo(
     () => new SmtpConnectionFormController({
-      setFields, setStored, setLoadState, setFieldErrors, setSubmitError, setSuccess,
+      integrationId,
+      setIntegrationName, setFields, setStored, setLoadState, setFieldErrors, setSubmitError, setSuccess,
     }),
-    [],
+    [integrationId],
   );
 
   useEffect(() => buildLoadEffect(controller, id)(), [controller, id]);
@@ -71,7 +76,8 @@ export default function SmtpConnectionForm({ id }) {
 
   return SmtpConnectionFormHelper.render(
     {
-      mode, ...fields, stored, ...loadState, fieldErrors, submitError, success,
+      mode, integrationId, integrationName, ...fields, stored, ...loadState,
+      fieldErrors, submitError, success,
     },
     {
       onSubmit,

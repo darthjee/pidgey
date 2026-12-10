@@ -15,17 +15,19 @@ describe('SmtpConnectionForm', () => {
 
   beforeEach(() => {
     spyOn(SmtpConnectionFormController.prototype, 'load').and.resolveTo();
+    spyOn(SmtpConnectionFormController.prototype, 'loadIntegration').and.resolveTo();
   });
 
   it('passes the create state to the helper', () => {
     spyOn(SmtpConnectionFormHelper, 'render').and.returnValue(React.createElement('div', null, 'form'));
 
-    const page = renderedOutput(React.createElement(SmtpConnectionForm, {}));
+    const page = renderedOutput(React.createElement(SmtpConnectionForm, { integrationId: '3' }));
 
     expect(page.contains('form')).toBeTrue();
     expect(SmtpConnectionFormHelper.render).toHaveBeenCalledWith(
       {
-        mode: 'create', ...emptyFields, stored: null, loading: false, loadError: null, notFound: false,
+        mode: 'create', integrationId: '3', integrationName: null, ...emptyFields,
+        stored: null, loading: true, loadError: null, notFound: false,
         fieldErrors: {}, submitError: null, success: false,
       },
       {
@@ -54,11 +56,12 @@ describe('SmtpConnectionForm', () => {
       expect(controller.load).toHaveBeenCalledWith('5');
     });
 
-    it('loads nothing on create', () => {
-      const controller = jasmine.createSpyObj('controller', ['load']);
+    it('loads the integration on create', () => {
+      const controller = jasmine.createSpyObj('controller', ['load', 'loadIntegration']);
 
       buildLoadEffect(controller, undefined)();
 
+      expect(controller.loadIntegration).toHaveBeenCalled();
       expect(controller.load).not.toHaveBeenCalled();
     });
   });

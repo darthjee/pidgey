@@ -44,12 +44,33 @@ describe('SmtpConnectionFormHelper', () => {
       expect(page.containsTag('form')).withContext('form').toBeFalse();
     });
 
-    it('renders the not-found message with a link back to the list', () => {
+    it('renders the connection-not-found message with a link to the integrations', () => {
       const page = renderPage(buildState({ mode: 'edit', notFound: true }));
 
       expect(page.contains('SMTP connection not found.')).withContext('message').toBeTrue();
-      expect(page.containsAttribute('href', '#/smtp-connections')).withContext('link').toBeTrue();
+      expect(page.containsAttribute('href', '#/integrations')).withContext('link').toBeTrue();
       expect(page.containsTag('form')).withContext('form').toBeFalse();
+    });
+
+    it('renders Integration not found, without a form, on create', () => {
+      const page = renderPage(buildState({ integrationId: '9', notFound: true }));
+
+      expect(page.contains('Integration not found.')).withContext('message').toBeTrue();
+      expect(page.containsAttribute('href', '#/integrations')).withContext('link').toBeTrue();
+      expect(page.containsTag('form')).withContext('form').toBeFalse();
+    });
+
+    it('names the integration in the create heading', () => {
+      const page = renderPage(buildState({ integrationName: 'Invoices' }));
+
+      expect(page.containsElement('h1', 'New SMTP connection in Invoices')).toBeTrue();
+    });
+
+    it('cancels back to the route integration on create, the item one on edit', () => {
+      expect(renderPage(buildState({ integrationId: '3' })).containsAttribute('href', '#/integrations/3'))
+        .withContext('create').toBeTrue();
+      expect(renderPage(buildState({ mode: 'edit', stored: { ...stored, integrationId: 7 } }))
+        .containsAttribute('href', '#/integrations/7')).withContext('edit').toBeTrue();
     });
 
     it('renders the load error', () => {
@@ -123,11 +144,12 @@ describe('SmtpConnectionFormHelper', () => {
         .withContext('success').toBeTrue();
     });
 
-    it('renders the Save button and a Cancel link back to the list', () => {
+    it('renders the Save button and a Cancel link, to the list when the integration is unknown', () => {
       const page = renderPage(buildState());
 
       expect(page.containsElement('button', 'Save')).withContext('save').toBeTrue();
       expect(page.containsElement('a', 'Cancel')).withContext('cancel').toBeTrue();
+      expect(page.containsAttribute('href', '#/integrations')).withContext('href').toBeTrue();
     });
   });
 });

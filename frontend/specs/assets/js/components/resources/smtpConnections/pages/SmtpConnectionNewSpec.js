@@ -1,11 +1,21 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import SmtpConnectionNew from '../../../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnectionNew.jsx';
-import SmtpConnectionForm from '../../../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnectionForm.jsx';
+import SmtpConnectionFormHelper from '../../../../../../../assets/js/components/resources/smtpConnections/pages/helpers/SmtpConnectionFormHelper.jsx';
+import { installFakeWindow, uninstallFakeWindow } from '../../../../../../support/fakeWindow.js';
 
 describe('SmtpConnectionNew', () => {
-  it('renders the shared form without an id', () => {
-    const element = SmtpConnectionNew();
+  afterEach(() => uninstallFakeWindow());
 
-    expect(element.type).toBe(SmtpConnectionForm);
-    expect(element.props.id).toBeUndefined();
+  it('renders the form in create mode for the route integration', () => {
+    installFakeWindow({ location: { hash: '#/integrations/3/smtp-connections/new' } });
+    spyOn(SmtpConnectionFormHelper, 'render').and.returnValue(React.createElement('div'));
+
+    renderToStaticMarkup(React.createElement(SmtpConnectionNew));
+
+    expect(SmtpConnectionFormHelper.render).toHaveBeenCalledWith(
+      jasmine.objectContaining({ mode: 'create', integrationId: '3' }),
+      jasmine.any(Object),
+    );
   });
 });
