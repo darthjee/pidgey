@@ -96,6 +96,7 @@ final class SendMessageFailureTest extends SendMessageEndpointTestCase
             encryption: 'tls',
             username: Mailpit::AUTH_USER,
             active: true,
+            integrationId: $this->integrationOf($account['organizationId']),
         );
         $password = 'wrong-canary-password-0123';
         $cipher = new PasswordCipher(new EncryptionKeys(self::ENCRYPTION_KEY));
@@ -109,6 +110,45 @@ final class SendMessageFailureTest extends SendMessageEndpointTestCase
         $this->assertStringNotContainsString($password, $response->body());
         $this->log->assertNotLogged($password);
         $this->formatterLog->assertNotLogged($password);
+    }
+
+    public function testInsecureCredentialsOnAnotherIntegrationAnswer409(): void
+    {
+        $account = $this->account(connected: false);
+        $this->connectionOnAnotherIntegration($account, username: 'mailer', password: 'not-a-valid-ciphertext');
+
+        $response = $this->post($account['token']);
+
+        $this->assertError($response, 409, 'SMTP_INSECURE_CREDENTIALS');
+        $this->assertSame(0, $this->sentCount());
+    }
+
+    public function testAnUnreadablePasswordOnAnotherIntegrationAnswers409(): void
+    {
+        $account = $this->account(connected: false);
+        $this->connectionOnAnotherIntegration(
+            $account,
+            encryption: 'tls',
+            username: 'mailer',
+            password: 'not-a-valid-ciphertext',
+        );
+
+        $response = $this->post($account['token']);
+
+        $this->assertError($response, 409, 'SMTP_PASSWORD_UNREADABLE');
+        $this->assertSame(0, $this->sentCount());
+    }
+
+    public function testAForbiddenHostOnAnotherIntegrationAnswers409(): void
+    {
+        $account = $this->account(connected: false);
+        $this->connectionOnAnotherIntegration($account);
+        putenv('SMTP_ALLOW_PRIVATE_HOSTS=false');
+
+        $response = $this->post($account['token']);
+
+        $this->assertError($response, 409, 'SMTP_HOST_NOT_ALLOWED');
+        $this->assertSame(0, $this->sentCount());
     }
 
     public function testAnUnexpectedErrorAnswers500(): void
@@ -126,5 +166,31 @@ final class SendMessageFailureTest extends SendMessageEndpointTestCase
         $this->assertError($response, 500, 'INTERNAL_ERROR', 'Internal server error');
         $this->assertStringNotContainsString('resolver exploded', $response->body());
         $this->assertSame([], $this->keyRows());
+    }
+
+    /**
+     * Links the account's token to a second integration, the only one with an active connection
+     * (to the plain Mailpit).
+     *
+     * @param array{organizationId: int, token: string, tokenId: int} $account
+     */
+    private function connectionOnAnotherIntegration(
+        array $account,
+        string $encryption = 'none',
+        ?string $username = null,
+        ?string $password = null,
+    ): void {
+        $integrationId = $this->fixtures->integration($account['organizationId']);
+        $this->fixtures->apiTokenIntegration($account['tokenId'], $integrationId);
+        $this->fixtures->smtpConnection(
+            organizationId: $account['organizationId'],
+            host: $this->mailpit->host(),
+            port: $this->mailpit->smtpPort(),
+            encryption: $encryption,
+            username: $username,
+            password: $password,
+            active: true,
+            integrationId: $integrationId,
+        );
     }
 }
