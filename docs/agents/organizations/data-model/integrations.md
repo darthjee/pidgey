@@ -3,12 +3,13 @@
 An integration is a named sender of an organization: it groups SMTP connections and is what an
 API token is linked to. Conventions are in [conventions.md](conventions.md).
 
-Integrations are only exposed for reading
-([`GET /integrations.json`](../../api/endpoints/pidgey-admin/integrations.md) and the
-[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item)). Sending reads
+Integrations are managed through the
+[integration endpoints](../../api/endpoints/pidgey-admin/integrations.md) (create, read, rename,
+delete, enable, disable) and shown on the
+[API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item). Sending reads
 them to [resolve the connection](../../api/endpoints/sending.md#connection-resolution) of an API
-token. The rest of the
-feature is specified in [specs/integrations.md](../../specs/integrations.md).
+token. The rest of the feature is specified in
+[specs/integrations.md](../../specs/integrations.md).
 
 ## `integrations`
 
@@ -16,9 +17,9 @@ feature is specified in [specs/integrations.md](../../specs/integrations.md).
 | --- | --- | --- | --- | --- |
 | `id` | BIGINT | no | auto | PK |
 | `organization_id` | BIGINT | no | | FK → `organizations.id`; indexed |
-| `slug` | VARCHAR(64) | no | | Stable public name, unique in the organization |
+| `slug` | VARCHAR(64) | no | | Stable public name, unique in the organization (disabled ones included); `a`–`z`, `0`–`9`, `-`; never changes |
 | `name` | VARCHAR(255) | no | | Display name |
-| `enabled` | BOOLEAN | no | `true` | Integration-level on/off; a disabled integration is never used to send. Nothing changes it yet |
+| `enabled` | BOOLEAN | no | `true` | Integration-level on/off; a disabled integration is never used to send. Changed only by the enable and disable routes |
 | `created_at` | DATETIME | no | now | |
 | `updated_at` | DATETIME | no | now, on update | |
 
@@ -27,17 +28,27 @@ Indexes: `organization_id` (`ix_integrations_organization_id`); unique
 
 ## The `default` integration
 
-Every organization has one integration with slug `default`, name `Default`, enabled. It is the
-only integration that exists: nothing creates, renames, disables or deletes another one.
+Every organization starts with one integration with slug `default`, name `Default`, enabled.
+It is an ordinary integration afterwards: it can be renamed, disabled and deleted like any
+other (deletion rules in
+[the endpoint](../../api/endpoints/pidgey-admin/integrations.md#delete-integrationsidjson)), so
+an organization may have none.
 
 - **At registration:** it is inserted in the transaction that creates the organization and its
   first user, so a rolled back registration leaves none.
 - **Backfill:** a data migration created it for every existing organization, including those
   with no SMTP connection.
 
-It is created **only** at registration and by the backfill migrations: creating an SMTP
-connection reads it and never creates it, and creating an API token names its integrations
-explicitly.
+It is created automatically **only** at registration and by the backfill migrations: an SMTP
+connection is created in the integration named in the request, and creating an API token names
+its integrations explicitly.
+
+## Deletion
+
+Foreign keys are `ON DELETE RESTRICT`, so a delete removes, explicitly and in one transaction,
+the links of revoked tokens, then the integration's SMTP connections, then the integration. It
+is refused while a non-revoked token is linked. A slug is free again once its integration is
+deleted; no token gains the new integration.
 
 ## Migrations
 

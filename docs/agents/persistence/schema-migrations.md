@@ -65,6 +65,14 @@ Expand and backfill, compatible with the previous release's queries (only additi
 `0020`–`0022` catch the rows the previous release wrote after `0017`–`0019` ran and before it
 was swapped out. They are new files because a merged migration never runs twice.
 
+Integration management, compatible with the previous release's queries (which still write
+`organization_id`):
+
+| File | Change |
+| --- | --- |
+| `0023_make_smtp_connections_organization_id_nullable.sql` | `smtp_connections.organization_id` becomes nullable. |
+| `0024_drop_smtp_connections_active_organization_unique.sql` | Drops the one-active-connection-per-organization unique index. |
+
 Table definitions are in [organizations/data-model.md](../organizations/data-model.md).
 
 ## Example
@@ -95,7 +103,7 @@ CREATE TABLE users (
 ## Pending decisions
 
 None. The database-level "at most one active SMTP connection" constraint is a later
-migration (`0010`, see
+migration (`0010`, re-scoped to the integration by `0016` and `0024`, see
 [organizations/data-model/smtp-connections.md](../organizations/data-model/smtp-connections.md#migrations)),
 not a change to `0008`; `smtp_test_limits` is created by `0011` (see
 [organizations/data-model/smtp-test-limits.md](../organizations/data-model/smtp-test-limits.md));

@@ -1,9 +1,10 @@
 # SMTP Connections
 
 Pidgey speaks **generic SMTP** only; there are no provider-specific integrations.
-Connections are organization-scoped and managed in the admin UI, through the endpoints of
+Connections are organization-scoped, each belonging to one
+[integration](../organizations/data-model/integrations.md), and managed through the endpoints of
 [api/endpoints/pidgey-admin/smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md)
-(list, create, read, update, delete, activate, deactivate, test email); the API field is `fromAddress`.
+(list and create per integration; read, update, delete, activate, deactivate, test email); the API field is `fromAddress`.
 
 | Field | Description |
 | --- | --- |
@@ -13,26 +14,26 @@ Connections are organization-scoped and managed in the admin UI, through the end
 | `encryption` | `none` (plain), `tls` (STARTTLS upgrade), `ssl` (implicit TLS). |
 | `username`, `password` | Optional; when present, Pidgey authenticates (see [Authentication](#authentication)). Require `encryption` `tls` or `ssl`. |
 | `from_address` | Envelope sender and `From:` header for messages sent through this connection. |
-| `active` | Marks the connection used for sending. At most one active connection per organization. |
+| `active` | Marks the connection its integration sends through. At most one active connection per integration. |
 
 ## Active connection
 
-Each connection also belongs to an integration of its organization (today always the
-[`default` one](../organizations/data-model/integrations.md#the-default-integration)).
-Activation is still per organization, while sending picks among the integrations linked to the
-API token ([connection resolution](../api/endpoints/sending.md#connection-resolution)).
+Activation is per integration, and sending picks among the integrations linked to the API
+token ([connection resolution](../api/endpoints/sending.md#connection-resolution)). An
+organization can therefore have several active connections, one in each integration.
 
 - A new connection always starts **inactive**; it becomes active only through the activate
-  endpoint, which deactivates every other connection of the organization in the same locked
-  transaction.
-- The database enforces **at most one active connection per organization** as well, with
+  endpoint, which deactivates every other connection of the same integration in a transaction
+  that locks the integration row.
+- The database enforces **at most one active connection per integration** as well, with
   a unique index on a generated column (defense in depth, see
   [organizations/data-model/smtp-connections.md](../organizations/data-model/smtp-connections.md#at-most-one-active-connection)).
 - The deactivate endpoint sets `active = false` on one connection (idempotent), under the
-  same organization lock; the organization then has no active connection.
-- Deleting the active connection is allowed as well; the organization then has no active
+  same integration lock; the integration then has no active connection.
+- Deleting the active connection is allowed as well; the integration then has no active
   connection.
-- With no active connection, `POST /v1/messages` answers `409 NO_SMTP_CONNECTION`.
+- An integration with no active connection is not a candidate for sending. When a token has no
+  candidate, `POST /v1/messages` answers `409 NO_SMTP_CONNECTION`.
 - The test email can use any connection of the organization, active or not.
 
 ## Authentication

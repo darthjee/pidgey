@@ -1,6 +1,6 @@
 # Integrations: Data Model (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; only S1 to S3 are built). The shared
+Part of the [integrations spec](../integrations.md) (epic #311; S1 to S3 and S4a are built). The shared
 conventions (keys, `ON DELETE RESTRICT`, timestamps, charset) are in
 [organizations/data-model/conventions.md](../../organizations/data-model/conventions.md); the
 current tables in

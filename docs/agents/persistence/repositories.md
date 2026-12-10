@@ -60,12 +60,18 @@
 - Every method on an organization-scoped table (`users`, `api_tokens`, `smtp_connections`,
   `integrations`)
   takes `int $organizationId` and puts it in the `WHERE` clause
-  ([organizations/scope.md](../organizations/scope.md)).
+  ([organizations/scope.md](../organizations/scope.md)). For `smtp_connections` the filter is on
+  the joined `integrations.organization_id`; the table's own `organization_id` is never read.
+  A method taking only an integration id (`activate()`, `deactivate()`,
+  `deleteByIntegration()`, the token-link checks of a deletion) requires the caller to hold the
+  lock of an integration of its organization, and says so in its doc comment.
 - The only unscoped methods are those the docs require to cross organizations, and their
   doc comment names the doc that needs them:
   - lookups by a secret digest (`ApiTokenRepository::findByTokenHash()`), the token itself
     identifying the organization;
   - lookups by `username` / `email` / `id` on `users` for login, recovery and sessions;
+  - the password key rotation's listing of SMTP connections
+    ([email/password-encryption.md](../email/password-encryption.md#rotation));
   - the global admin's user management ([api/endpoints/admin-users.md](../api/endpoints/admin-users.md)).
 
 - A rule a foreign key cannot express, that both ends of a link share the organization, is part
@@ -77,18 +83,22 @@
 [`default` integration](../organizations/data-model/integrations.md#the-default-integration):
 
 - `createDefault()`: inserts it for a new organization (registration);
-- `findDefault()`: returns it, or `null`;
-- `requireDefault()`: returns it and throws when missing, for SMTP connection creation. No
-  method creates it on demand.
+- `findDefault()`: returns it, or `null`. No method creates it on demand.
+
+`create()` answers `null` when the organization already uses the slug: the unique index decides
+concurrent creations.
 
 ## Locking
 
-- `lock…()` methods add `FOR UPDATE` and must be called inside a transaction; their doc comment
-  says so. They do not check it themselves. The exception to `FOR UPDATE` is
-  `IntegrationRepository::lockIdsInOrganization()`, a shared (`FOR SHARE`) lock that keeps the
-  integrations named by a new API token from being removed before the commit.
-- Which rows are locked, and in which order, is decided by the endpoint docs (e.g. the
-  organization row before activating an SMTP connection).
+- `lock…()` methods lock the row and must be called inside a transaction; their doc comment
+  says so. They do not check it themselves. They use `FOR UPDATE`, except the shared
+  (`FOR SHARE`) ones: `IntegrationRepository::lockForShare()` and `lockIdsInOrganization()`,
+  which keep an integration from being removed before the commit.
+- Which rows are locked, and in which order, is decided by the endpoint docs. For SMTP
+  connections the integration row is always locked before the connection row (shared, or
+  exclusive for activation and deactivation), so writers of one integration cannot deadlock.
+- Locking reads of integration rows go through the organization index, so that deletion and
+  token creation take their locks in the same order.
 
 ## Time
 

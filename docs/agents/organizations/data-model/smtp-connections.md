@@ -9,8 +9,8 @@ Field meanings and security rules are defined in
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | BIGINT | no | auto | PK |
-| `organization_id` | BIGINT | no | | FK → `organizations.id`; indexed |
-| `integration_id` | BIGINT | yes | null | FK → `integrations.id`; indexed, not unique; the organization's `default` integration (see [Integration](#integration)); never exposed by the API |
+| `organization_id` | BIGINT | yes | null | FK → `organizations.id`; indexed. **Legacy:** neither read nor written by the application; `null` on new rows; dropped in slice S6 |
+| `integration_id` | BIGINT | yes | null | FK → `integrations.id`; indexed, not unique; the integration holding the connection (see [Integration](#integration)); never changes; exposed as `integrationId` |
 | `name` | VARCHAR(255) | no | | Label shown in the UI |
 | `host` | VARCHAR(255) | no | | SMTP server hostname |
 | `port` | INT | no | | SMTP port |
@@ -18,44 +18,43 @@ Field meanings and security rules are defined in
 | `username` | VARCHAR(255) | yes | null | SMTP auth username |
 | `password` | VARBINARY(2048) | yes | null | Encrypted at rest, see [email/password-encryption.md](../../email/password-encryption.md); never returned by the API |
 | `from_address` | VARCHAR(255) | no | | Envelope sender and `From:` header |
-| `active` | BOOLEAN | no | `false` | At most one active connection per organization |
-| `active_organization_id` | BIGINT | yes | generated | Generated **stored** column `IF(active, organization_id, NULL)`; never written by the application, never exposed by the API |
+| `active` | BOOLEAN | no | `false` | At most one active connection per integration |
+| `active_organization_id` | BIGINT | yes | generated | **Legacy:** generated **stored** column `IF(active, organization_id, NULL)`, no longer indexed or read; dropped in slice S6 |
 | `active_integration_id` | BIGINT | yes | generated | Generated **stored** column `IF(active, integration_id, NULL)`; never written by the application, never exposed by the API |
 | `created_at` | DATETIME | no | now | |
 | `updated_at` | DATETIME | no | now, on update | |
 
-Indexes: `organization_id`; unique `active_organization_id`
-(`uq_smtp_connections_active_organization_id`); `integration_id`
+Indexes: `organization_id`; `integration_id`
 (`ix_smtp_connections_integration_id`); unique `active_integration_id`
 (`uq_smtp_connections_active_integration_id`).
 
 ## Integration
 
-- A new connection is placed in its organization's
-  [`default` integration](integrations.md#the-default-integration), which belongs to the same
-  organization. An update never writes `integration_id`.
-- `integration_id` is nullable until slice S6
-  ([rollout.md](../../specs/integrations/rollout.md#s6--contract-migrations)): a connection
-  created by the previous release between `bin/migrate` and the release swap has none, until
-  slice S2 runs the backfill again.
-- `organization_id` is still written and is what the admin queries and activation use.
-  [Sending](../../api/endpoints/sending.md#connection-resolution) reaches a connection through
-  its integration (`active_integration_id`), so a connection without one is never used to send.
+- A connection belongs to the organization of its integration: every organization-scoped query
+  on this table joins [`integrations`](integrations.md) and filters on its `organization_id`,
+  and the same organization id is the one in the password's
+  [associated data](../../email/password-encryption.md#associated-data).
+- A connection is created inside the integration named in the request path and never moves:
+  an update never writes `integration_id`.
+- `integration_id` is still nullable in the schema until slice S6
+  ([rollout.md](../../specs/integrations/rollout.md#s6--contract-migrations)); the application
+  always writes it, and a row without one would belong to no organization and be unreachable.
+- Deleting an integration deletes its connections in the same transaction.
 
 ## At most one active connection
 
-The unique index on `active_organization_id` enforces **at most one active connection per
-organization** in the database: an active row carries its `organization_id` there, an
-inactive row `NULL`, and a unique index allows any number of `NULL`s.
+The unique index on `active_integration_id` enforces **at most one active connection per
+integration** in the database: an active row carries its `integration_id` there, an inactive
+row `NULL`, and a unique index allows any number of `NULL`s. An organization can therefore
+have one active connection in each of its integrations.
 
 - The index is **defense in depth**. The [activate endpoint](../../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsidactivatejson)
-  keeps its locked transaction and still deactivates every other connection of the
-  organization **before** activating the target, so the index is never hit in normal
-  operation; a violation is a bug and answers `500 INTERNAL_ERROR`.
+  locks the integration row and deactivates every other connection of the integration
+  **before** activating the target, so the index is never hit in normal operation; a violation
+  is a bug and answers `500 INTERNAL_ERROR`.
 - Deactivate, create (always inactive) and update (never writes `active`) cannot violate it.
-- The unique index on `active_integration_id` also allows at most one active connection per
-  integration, which sending relies on. The organization rule is the stricter one, so it is the
-  one in effect.
+- [Sending](../../api/endpoints/sending.md#connection-resolution) relies on it.
+- The former per-organization rule (the unique index on `active_organization_id`) is gone.
 
 ## Migrations
 
@@ -78,6 +77,13 @@ inactive row `NULL`, and a unique index allows any number of `NULL`s.
 - `0018_backfill_smtp_connections_integration_id.sql` moves every connection without an
   integration into its organization's `default` one, keeping `active` and `updated_at`
   (idempotent). Stored passwords are not touched.
+- `0021_rerun_backfill_smtp_connections_integration_id.sql` runs the same update again, for
+  rows written by the previous release after `0018` ran.
+- `0023_make_smtp_connections_organization_id_nullable.sql` makes `organization_id` nullable, so
+  the application can stop writing it while the previous release still does.
+- `0024_drop_smtp_connections_active_organization_unique.sql` drops
+  `uq_smtp_connections_active_organization_id`, since several connections of one organization
+  can now be active.
 
 ## Pending decisions
 

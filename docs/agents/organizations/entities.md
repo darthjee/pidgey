@@ -2,8 +2,9 @@
 
 ## Organization
 
-- Has many Users, many SMTP Connections, many API Tokens and its Integrations (today only the
-  [`default` one](data-model/integrations.md#the-default-integration)).
+- Has many Users, many API Tokens and many [Integrations](data-model/integrations.md), each
+  holding its SMTP Connections (at most one active per integration). It starts with the
+  [`default` integration](data-model/integrations.md#the-default-integration).
 - Created at registration, together with its `default` integration and its first user, in the
   same transaction (see [bootstrap.md](bootstrap.md)).
 - Never deleted in v1.
@@ -25,7 +26,7 @@
 - All users of an organization have the same permissions over that organization's data.
   There are no roles and no owner.
 - A user can see and manage only their own organization's data (see [scope.md](scope.md)):
-  the organization, its SMTP connections and its API tokens, through the
+  the organization, its integrations, SMTP connections and API tokens, through the
   [Pidgey admin endpoints](../api/endpoints/pidgey-admin.md), with no admin check.
 
 ## Admin

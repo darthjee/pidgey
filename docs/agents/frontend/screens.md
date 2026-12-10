@@ -131,6 +131,10 @@ when the session ended, the screen stays idle.
 
 #### SMTP connections list
 
+This screen and the create form still call `GET` and `POST /smtp-connections.json`, which the
+API no longer has (#320): they are replaced by the integration screens of #321, shipped in the
+same release (see [api-compatibility.md](api-compatibility.md#pidgey-admin)).
+
 - **Load:** lists the connections, with a loading state while the call runs and an error
   message when it fails. An empty list shows an empty-state message.
 - **Rows:** name (link to `#/smtp-connections/{id}/edit`), `host:port`, encryption,

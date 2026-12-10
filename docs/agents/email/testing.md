@@ -212,8 +212,8 @@ covered by automated tests.
   - every `SMTP_*` code of [failures.md](failures.md#codes), with its HTTP status, message
     and `error.smtp`, end to end through Mailpit or `FakeSmtpServer`.
 - **Concurrency:**
-  - concurrent `activate`: a child process holds the organization lock; the test proves the
-    second request waits and exactly one connection ends active;
+  - concurrent `activate`: a child process holds the integration lock; the test proves the
+    second request waits and exactly one connection of the integration ends active;
   - the unique index rejects a second active row inserted directly;
   - a `PATCH` racing an `activate` never changes `active`.
 - **Limits and host check:**

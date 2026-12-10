@@ -8,8 +8,8 @@ defined in [organizations/scope.md](../../organizations/scope.md). Errors use
 | File | Content |
 | --- | --- |
 | [organization.md](pidgey-admin/organization.md) | `GET /organization.json`, `PATCH /organization.json`. |
-| [smtp-connections.md](pidgey-admin/smtp-connections.md) | `/smtp-connections*.json`: list, create, read, update, delete, activate, deactivate, test email. |
-| [integrations.md](pidgey-admin/integrations.md) | `GET /integrations.json` (read-only list). |
+| [smtp-connections.md](pidgey-admin/smtp-connections.md) | SMTP connections: list and create under `/integrations/:integrationId/`, then read, update, delete, activate, deactivate and test email on `/smtp-connections/:id*.json`. |
+| [integrations.md](pidgey-admin/integrations.md) | `/integrations*.json`: list, create, read, rename, delete, enable, disable. |
 | [api-tokens.md](pidgey-admin/api-tokens.md) | `/api-tokens*.json`: list, create (plain token returned once), revoke. |
 
 ## Endpoints
@@ -18,15 +18,21 @@ defined in [organizations/scope.md](../../organizations/scope.md). Errors use
 | --- | --- | --- |
 | `GET /organization.json` | Read the caller's organization | `200` |
 | `PATCH /organization.json` | Update it | `200` |
-| `GET /smtp-connections.json` | List connections | `200` |
-| `POST /smtp-connections.json` | Create a connection | `201` |
+| `GET /integrations/:integrationId/smtp-connections.json` | List an integration's connections | `200` |
+| `POST /integrations/:integrationId/smtp-connections.json` | Create a connection in an integration | `201` |
 | `GET /smtp-connections/:id.json` | Read one | `200` |
 | `PATCH /smtp-connections/:id.json` | Update one | `200` |
 | `DELETE /smtp-connections/:id.json` | Delete one | `204` |
-| `POST /smtp-connections/:id/activate.json` | Make it the active connection | `200` |
+| `POST /smtp-connections/:id/activate.json` | Make it its integration's active connection | `200` |
 | `POST /smtp-connections/:id/deactivate.json` | Make it inactive | `200` |
 | `POST /smtp-connections/:id/test.json` | Send a test email through it | `201` |
 | `GET /integrations.json` | List integrations | `200` |
+| `POST /integrations.json` | Create an integration | `201` |
+| `GET /integrations/:id.json` | Read one | `200` |
+| `PATCH /integrations/:id.json` | Rename one | `200` |
+| `DELETE /integrations/:id.json` | Delete one, with its connections | `204` |
+| `POST /integrations/:id/enable.json` | Turn it on | `200` |
+| `POST /integrations/:id/disable.json` | Turn it off | `200` |
 | `GET /api-tokens.json` | List tokens | `200` |
 | `POST /api-tokens.json` | Create a token (plain token returned once) | `201` |
 | `DELETE /api-tokens/:id.json` | Revoke a token | `204` |
@@ -46,7 +52,7 @@ defined in [organizations/scope.md](../../organizations/scope.md). Errors use
   access policy of [organizations/entities.md](../../organizations/entities.md#equal-access-policy)).
 - An instance admin has this access over **their own organization only**, like any other
   member; there is no cross-organization access to organizations, SMTP connections or API
-  tokens (see [organizations/scope.md](../../organizations/scope.md)).
+  tokens or integrations (see [organizations/scope.md](../../organizations/scope.md)).
 - The organization is always the authenticated user's `organization_id`, **as read by the
   gate**, never request input. Every query filters by it.
 - Resources of another organization answer `404`, with the same body as an unknown id, as if
@@ -60,7 +66,7 @@ Every route goes through, in this order (see
 1. **Origin check** on `POST`, `PATCH` and `DELETE`
    ([conventions/origin-check.md](../conventions/origin-check.md)); `GET` routes skip it.
 2. **Gate** (above).
-3. **`:id` parsing** on the routes that take one (below).
+3. **Path id parsing** (`:id`, `:integrationId`) on the routes that take one (below).
 4. **Body validation** ([conventions/validation.md](../conventions/validation.md)).
 5. **Handler** (including the organization-scoped lookup).
 
@@ -68,16 +74,17 @@ An anonymous caller with an invalid `:id` or body gets the gate's `401`, never a
 
 ## `:id` path parameter
 
-The routes `/smtp-connections/:id…` and `/api-tokens/:id.json` take the resource id in the
-path.
+The routes `/smtp-connections/:id…`, `/integrations/:id…` and `/api-tokens/:id.json` take the
+resource id in the path; `/integrations/:integrationId/smtp-connections.json` takes the id of
+the integration, with the same rules.
 
-| `:id` | Answer |
+| `:id` / `:integrationId` | Answer |
 | --- | --- |
 | Does not match `^[1-9][0-9]*$` (e.g. `0`, `-1`, `01`, `1.5`, `abc`) | `400 BAD_REQUEST` — `Validation failed (numeric string is expected)` |
-| Well-formed but no such resource, out of range for the column (e.g. a huge number), or a resource of another organization | `404 NOT_FOUND` — `SMTP connection not found` / `API token not found` |
+| Well-formed but no such resource, out of range for the column (e.g. a huge number), or a resource of another organization | `404 NOT_FOUND` — `SMTP connection not found` / `Integration not found` / `API token not found` |
 
 The format check runs after the gate and before body validation; the lookup runs in the
-handler.
+handler, and an unknown id answers `404` before the field rules are checked.
 
 ## Shared rules
 
@@ -102,12 +109,17 @@ Every **successful** state change writes **one line** to the application (operat
 | Action | Route |
 | --- | --- |
 | `organization-update` | `PATCH /organization.json` |
-| `smtp-connection-create` | `POST /smtp-connections.json` |
+| `smtp-connection-create` | `POST /integrations/:integrationId/smtp-connections.json` |
 | `smtp-connection-update` | `PATCH /smtp-connections/:id.json` |
 | `smtp-connection-delete` | `DELETE /smtp-connections/:id.json` |
 | `smtp-connection-activate` | `POST /smtp-connections/:id/activate.json` |
 | `smtp-connection-deactivate` | `POST /smtp-connections/:id/deactivate.json` |
 | `smtp-connection-test` | `POST /smtp-connections/:id/test.json` |
+| `integration-create` | `POST /integrations.json` |
+| `integration-update` | `PATCH /integrations/:id.json` |
+| `integration-delete` | `DELETE /integrations/:id.json` |
+| `integration-enable` | `POST /integrations/:id/enable.json` |
+| `integration-disable` | `POST /integrations/:id/disable.json` |
 | `api-token-create` | `POST /api-tokens.json` |
 | `api-token-revoke` | `DELETE /api-tokens/:id.json` |
 
@@ -116,7 +128,7 @@ Each line holds:
 - the acting user's `users.id`;
 - the organization's `organizations.id`;
 - the action (above);
-- the resource id (the organization, connection or token id);
+- the resource id (the organization, connection, integration or token id);
 - for updates, the **names** of the changed fields (e.g. `host`, `password`), never their
   values.
 
@@ -130,7 +142,7 @@ name**; the data is a JSON context:
 | --- | --- |
 | `userId` | The acting user's id. |
 | `organizationId` | The organization's id. |
-| `connectionId` | The SMTP connection id (SMTP connection actions; the organization and API-token actions carry their own resource id). |
+| `connectionId` | The resource id, under this one key for every action: the SMTP connection, and for the organization, integration and API token actions their own resource's id. |
 | `fields` | For updates, the array of changed field **names**; absent otherwise. |
 
 The test email adds its outcome (`sent` or the `SMTP_*` code) to the context. Lines below
@@ -141,6 +153,12 @@ It **never** includes SMTP passwords, the plain API token or its hash. The test 
 outcome (sent, or the `SMTP_*` code), not the recipient's address beyond what the
 [send flow](../../email/send-flow.md) already logs. Reads (`GET`) write **no** operator log
 line.
+
+`integration-enable` and `integration-disable` are written on **every** successful call,
+repeats that change nothing included, like activate and deactivate: the log records the
+operator's action. An `integration-update` is written only when the name changed
+(`fields: ["name"]`). Deleting an integration writes its single line, none for the connections
+removed with it.
 
 The same rule applies to every `500` path of these endpoints: what is logged identifies the
 route, the acting user's id, the organization id and the error class or code, never request
