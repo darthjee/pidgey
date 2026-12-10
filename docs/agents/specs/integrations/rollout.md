@@ -165,7 +165,8 @@ The Python client is not part of S5 (follow-up #315).
 ## Rollback
 
 Migrations are forward-only. Up to S5 the schema changes keep the previous release working, so
-redeploying it is possible. **S6 is the point of no return.**
+redeploying it is possible (from S4 to S3, sending also needs the repair below). **S6 is the
+point of no return.**
 
 After a rollback to a server without the selector, the `integration` field is ignored and a
 retry of a selector request with the same `Idempotency-Key` finds a different hash and answers
@@ -177,39 +178,65 @@ activation do not know about.
 
 **Decided** (#320): a rollback from S4 to S3 preserves **all data**: integrations, token links
 and connections created by S4 stay, and redeploying S4 restores full management with no repair
-step.
+step (one exception: [activations made under S3 after the repair](#side-effect-of-the-repair)).
 
-**Sending is only partly preserved.** The winning connection of a token is the active connection
-of its lowest-id enabled linked integration that has one. When that connection was created by S4
-it has `organization_id = NULL`, which the S3 send path cannot read, so `/v1` sending answers
-`500` for that token. Tokens whose winning connection is a legacy row are unaffected. It fails
-closed: nothing is sent and no other organization's connection is exposed.
+**Decided** (#320): **sending is only partly preserved**, which is accepted as a rollback limit
+with an operator repair. The winning connection of a token is the active connection of its
+lowest-id enabled linked integration that has one. When that connection was created by S4 it has
+`organization_id = NULL`, which the S3 send path cannot read, so `/v1` sending answers `500` for
+that token until the repair is run. Tokens whose winning connection is a legacy row are
+unaffected. It fails closed: nothing is sent and no other organization's connection is exposed.
 
-**Pending decision:** how to handle this sending failure. The #320 rollback decision assumed
-sending was unaffected. Options:
+Two alternatives were not taken: fixing the S3 send query and releasing that before S4, and
+having S4 keep writing `organization_id`, which costs one extra release before S6.
 
-- **(a)** accept it as a rollback limit, with an operator repair (untested) that sets
-  `organization_id` from the connection's integration:
+This decision covers a rollback **to S3 only**. The latest release tag is 0.6.0, which predates
+S1 to S3: if S1 to S4 ship in one release, a rollback to 0.6.0 has not been analysed or tested.
 
-  ```sql
-  UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
-  SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
-  ```
+### Operator repair
 
-- **(b)** fix the S3 send query to read the integration's organization, and release that before
-  S4 (no release contains S1 to S3 yet; the latest is 0.6.0);
-- **(c)** have S4 keep writing `organization_id`, which costs one extra release before S6.
+Run once, **while S3 is serving**:
 
-Other limits accepted while S3 is serving again (there is no down migration):
+```sql
+UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
+SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
+```
 
-- connections created by S4 have `organization_id = NULL`, so the S3 admin screens do not show
-  them and S3 cannot edit, activate or delete them; legacy connections, all in `default`, stay
-  manageable;
+One run is enough for that rollback, since S3 writes the column on every insert.
+
+It was verified once, by hand, against a local MySQL, with the S4 and S3 applications on one
+database; **no automated test covers it**:
+
+- before it, S3 sending answered `500` for tokens whose winning connection was created by S4;
+- after it, S3 sending answered `200` for those tokens, including with an encrypted SMTP
+  password stored by S4, and the S3 connection list showed the rows;
+- redeploying S4 afterwards works: S4 ignores the column.
+
+#### Side effect of the repair
+
+After the repair, activating a connection under S3, whose activation is per organization, also
+deactivates the active connections of the organization's **other integrations**. Tokens linked
+only to such an integration then get `409 NO_SMTP_CONNECTION`. Redeploying S4 does **not**
+reactivate those connections: they must be activated again under S4.
+
+### Other limits while S3 is serving again
+
+There is no down migration.
+
+Before the repair:
+
+- connections created by S4 have `organization_id = NULL`, so the S3 admin API does not list
+  them and S3 cannot edit, activate or delete them (the S3 screens were not tested); legacy
+  connections, all in `default`, stay manageable;
 - S3 per-organization activation deactivates only legacy rows: when an S4-created connection is
   active in `default`, activating a legacy one hits
-  `uq_smtp_connections_active_integration_id` and answers `500`; nothing is corrupted;
+  `uq_smtp_connections_active_integration_id` and answers `500`; nothing is corrupted.
+
+Before and after the repair:
+
 - **do not rotate the password key while rolled back:** S3's rotation reads `organization_id`
-  and cannot rebuild the associated data of rows created by S4.
+  and cannot rebuild the associated data of rows created by S4. Rotation after the repair was
+  not tested, so the limit stays.
 
 ## Rollout tests
 

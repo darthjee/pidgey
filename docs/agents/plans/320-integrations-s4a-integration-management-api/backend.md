@@ -7,7 +7,7 @@ Issue: [320-integrations-s4a-integration-management-api.md](../../issues/320-int
 This plan builds the S4 admin API from [specs/integrations/admin-api.md](../../specs/integrations/admin-api.md) and the decisions recorded in the issue:
 
 - `organization_id` becomes nullable and is no longer written.
-- A rollback to S3 keeps sending working, with documented limits.
+- A rollback to S3 loses no data; sending from connections created by this release needs an operator repair (spec rollout.md, Rollback).
 - `"slug": null` on `PATCH` counts as "not given".
 - Enable and disable always write their log line.
 - New `slug` messages are added.

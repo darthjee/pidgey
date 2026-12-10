@@ -46,20 +46,11 @@ An S4 migration makes `smtp_connections.organization_id` nullable, and S4 code n
   - the key-rotation listing (`SmtpConnectionRepository` "ids only" query), which must join `integrations`.
 - Plan-time check: confirm MySQL accepts `MODIFY` on a base column that a stored generated column references. If it does not, the migration has to rebuild the generated column, still compatible with S3.
 
-#### 2. Rollback from S4 to S3: sending is preserved, managing new rows is degraded
+#### 2. Rollback from S4 to S3: data is preserved, sending needs an operator repair
 
-Migrations stay forward-only; there is no down migration. A rollback to S3 must preserve:
+Migrations stay forward-only; there is no down migration. A rollback to S3 preserves **all data**: integrations, token links and connections created by S4 stay in the database.
 
-- **Sending for every token, unchanged.** S3 resolution is token-scoped and joins `integrations`, so it already handles several integrations and several active connections per organization.
-- **All data.** Integrations, token links and connections created by S4 stay in the database. Redeploying S4 restores full management with no repair step.
-
-Accepted, documented limits while S3 is serving again:
-
-- Connections created by S4 have `organization_id = NULL`, so the S3 admin screens do not show them and S3 cannot edit, activate or delete them. Legacy connections, all in `default`, stay manageable.
-- S3 per-organization activation deactivates only legacy rows, all in `default`. If an S4-created connection is active in `default`, activating a legacy one hits `uq_smtp_connections_active_integration_id` and answers `500`. Nothing is corrupted.
-- **Do not rotate the password key while rolled back.** S3's rotation reads `organization_id` and cannot rebuild the associated data of rows created by S4.
-
-These limits go into rollout.md's Rollback section in place of the pending decision.
+Sending is only partly preserved: S3 answers `500` for a token whose winning connection was created by S4 (`organization_id = NULL`). This is accepted as a rollback limit with an operator repair. The repair, its side effect and the other limits are in [rollout.md > Rollback](../specs/integrations/rollout.md#rollback).
 
 #### 3. `"slug": null` on `PATCH`: counts as "not given"
 
@@ -119,4 +110,4 @@ The spec's edge-case list stands. Notes for the implementation:
 
 - Organizations can run several integrations, each with its own active sender, managed from the admin API.
 - The schema contract (S6) is unblocked for the very next release.
-- A rollback to S3 keeps every token sending and loses no data.
+- A rollback to S3 loses no data; sending through connections created by S4 needs the operator repair.
