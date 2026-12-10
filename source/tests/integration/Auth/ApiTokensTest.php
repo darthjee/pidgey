@@ -4,20 +4,24 @@ declare(strict_types=1);
 
 namespace Pidgey\Tests\Integration\Auth;
 
+use Closure;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\UsesClass;
 use Pidgey\Auth\ApiTokenRevokeOutcome;
 use Pidgey\Auth\ApiTokens;
 use Pidgey\Auth\ApiTokenValue;
 use Pidgey\Auth\CreatedApiToken;
+use Pidgey\Http\ApiTokenRules;
+use Pidgey\Http\HttpException;
+use Pidgey\Http\ValidationFailedException;
 use Pidgey\Infra\DatabaseConfig;
 use Pidgey\Infra\Env;
 use Pidgey\Infra\PdoFactory;
 use Pidgey\Infra\Transaction;
 use Pidgey\Model\ApiToken;
-use Pidgey\Model\Integration;
 use Pidgey\Model\Row;
 use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\IntegrationRepository;
@@ -30,10 +34,12 @@ use RuntimeException;
 #[CoversClass(ApiTokens::class)]
 #[UsesClass(ApiTokenRevokeOutcome::class)]
 #[UsesClass(ApiTokenValue::class)]
+#[UsesClass(ApiTokenRules::class)]
+#[UsesClass(HttpException::class)]
+#[UsesClass(ValidationFailedException::class)]
 #[UsesClass(CreatedApiToken::class)]
 #[UsesClass(ApiToken::class)]
 #[UsesClass(ApiTokenRepository::class)]
-#[UsesClass(Integration::class)]
 #[UsesClass(IntegrationRepository::class)]
 #[UsesClass(Transaction::class)]
 #[UsesClass(Row::class)]
@@ -69,8 +75,9 @@ final class ApiTokensTest extends IntegrationTestCase
     public function testCreateStoresPrefixAndDigestNeverThePlainToken(): void
     {
         $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
 
-        $created = $this->apiTokens()->create($organizationId, 'CI', ['send']);
+        $created = $this->apiTokens()->create($organizationId, 'CI', ['send'], [$integrationId]);
 
         $this->assertMatchesRegularExpression('/\Apdg_[0-9a-f]{64}\z/', $created->token);
         $this->assertSame('pdg_', $created->apiToken->tokenPrefix);
@@ -84,40 +91,74 @@ final class ApiTokensTest extends IntegrationTestCase
         }
     }
 
-    public function testCreateLinksTheTokenToTheDefaultIntegrationOnly(): void
+    public function testCreateLinksTheTokenToExactlyTheRequestedIntegrations(): void
     {
         $organizationId = $this->fixtures->organization();
-        $this->fixtures->integration($organizationId, 'other');
-        $integrationId = $this->fixtures->integration($organizationId, 'default');
-        $this->fixtures->integration(slug: 'default');
+        $this->fixtures->integration($organizationId, 'default');
+        $first = $this->fixtures->integration($organizationId, 'invoices');
+        $second = $this->fixtures->integration($organizationId, 'newsletter');
 
-        $created = $this->apiTokens()->create($organizationId, 'CI', ['send']);
+        $created = $this->apiTokens()->create($organizationId, 'CI', ['send'], [$second, $first]);
 
-        $this->assertSame([[$created->apiToken->id, $integrationId]], $this->links());
-    }
-
-    public function testCreateAddsAMissingDefaultIntegrationOnce(): void
-    {
-        $organizationId = $this->fixtures->organization();
-        $apiTokens = $this->apiTokens();
-
-        $first = $apiTokens->create($organizationId, 'First', ['send']);
-        $second = $apiTokens->create($organizationId, 'Second', ['send']);
-
-        $integrations = $this->pdo->query('SELECT id, organization_id, slug FROM integrations')
-            ?->fetchAll(PDO::FETCH_ASSOC) ?? [];
-        $this->assertCount(1, $integrations);
-        $this->assertSame($organizationId, $integrations[0]['organization_id']);
-        $this->assertSame('default', $integrations[0]['slug']);
         $this->assertSame(
-            [[$first->apiToken->id, $integrations[0]['id']], [$second->apiToken->id, $integrations[0]['id']]],
+            [[$created->apiToken->id, $first], [$created->apiToken->id, $second]],
             $this->links(),
         );
+    }
+
+    public function testCreateAcceptsADisabledIntegrationAndOneWithoutAnActiveConnection(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $disabled = $this->fixtures->integration($organizationId, enabled: false);
+        $unconnected = $this->fixtures->integration($organizationId);
+
+        $created = $this->apiTokens()->create($organizationId, 'CI', ['send'], [$disabled, $unconnected]);
+
+        $this->assertSame(
+            [[$created->apiToken->id, $disabled], [$created->apiToken->id, $unconnected]],
+            $this->links(),
+        );
+    }
+
+    #[DataProvider('unusableIds')]
+    public function testCreateRejectsAnEmptyListOrAnUnusableIdAndCreatesNothing(Closure $ids): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $own = $this->fixtures->integration($organizationId);
+        $foreign = $this->fixtures->integration();
+
+        try {
+            $this->apiTokens()->create($organizationId, 'CI', ['send'], $ids($own, $foreign));
+            $this->fail('Expected a ValidationFailedException.');
+        } catch (ValidationFailedException $exception) {
+            $this->assertSame([ApiTokenRules::INTEGRATION_IDS_INVALID], $exception->details());
+        }
+
+        $this->assertFalse($this->pdo->inTransaction());
+        $this->assertSame(0, $this->countTokens());
+        $this->assertSame([], $this->links());
+    }
+
+    /**
+     * @return array<string, array{Closure(int, int): list<int>}>
+     */
+    public static function unusableIds(): array
+    {
+        return [
+            'empty' => [static fn (): array => []],
+            'unknown' => [static fn (int $own, int $foreign): array => [$foreign + 1000000]],
+            'foreign' => [static fn (int $own, int $foreign): array => [$foreign]],
+            'own and foreign' => [static fn (int $own, int $foreign): array => [$own, $foreign]],
+            'zero' => [static fn (): array => [0]],
+            'negative' => [static fn (int $own): array => [-$own]],
+            'largest integer' => [static fn (): array => [PHP_INT_MAX]],
+        ];
     }
 
     public function testAFailureWhileLinkingRollsTheTokenBack(): void
     {
         $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
         $pdo = $this->hookedPdo();
         $pdo->beforeNext(
             'INSERT INTO api_token_integrations',
@@ -125,15 +166,14 @@ final class ApiTokensTest extends IntegrationTestCase
         );
 
         try {
-            $this->apiTokens($pdo)->create($organizationId, 'CI', ['send']);
+            $this->apiTokens($pdo)->create($organizationId, 'CI', ['send'], [$integrationId]);
             $this->fail('Expected a RuntimeException.');
         } catch (RuntimeException $exception) {
             $this->assertSame('Simulated failure while linking', $exception->getMessage());
         }
 
         $this->assertFalse($pdo->inTransaction());
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM api_tokens')?->fetchColumn());
-        $this->assertSame(0, (int) $this->pdo->query('SELECT COUNT(*) FROM integrations')?->fetchColumn());
+        $this->assertSame(0, $this->countTokens());
     }
 
     public function testListIsScopedToTheOrganizationAndOrderedById(): void
@@ -164,13 +204,20 @@ final class ApiTokensTest extends IntegrationTestCase
     public function testCreateFailureDoesNotLeakThePlainTokenInTheTrace(): void
     {
         $apiTokens = $this->apiTokens();
+        $organizationId = $this->fixtures->organization();
+        $integrationId = $this->fixtures->integration($organizationId);
 
         try {
-            $apiTokens->create($this->fixtures->organization() + 1000000, 'Orphan', ['send']);
+            $apiTokens->create($organizationId, str_repeat('a', 256), ['send'], [$integrationId]);
             $this->fail('Expected a PDOException.');
         } catch (PDOException $exception) {
             $this->assertDoesNotMatchRegularExpression('/pdg_[0-9a-f]{8}/', $exception->getTraceAsString());
         }
+    }
+
+    private function countTokens(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM api_tokens')?->fetchColumn();
     }
 
     private function apiTokens(?PDO $pdo = null): ApiTokens

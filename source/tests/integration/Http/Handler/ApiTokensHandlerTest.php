@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Pidgey\Tests\Integration\Http\Handler;
 
+use PDO;
 use Pidgey\Http\ApiTokenPayload;
 use Pidgey\Http\ApiTokenRules;
 use Pidgey\Http\Handler\ApiTokensHandler;
@@ -62,8 +63,14 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
     public function testCreatesATokenAndReturnsThePlainTokenOnce(): void
     {
         $user = $this->account();
+        $first = $this->fixtures->integration($user->organizationId);
+        $second = $this->fixtures->integration($user->organizationId);
 
-        $response = $this->send($user, 'POST', self::PATH, ['name' => ' Moria ', 'scopes' => ['send', 'send']]);
+        $response = $this->send($user, 'POST', self::PATH, [
+            'name' => ' Moria ',
+            'scopes' => ['send', 'send'],
+            'integrationIds' => [$second, $first, $second],
+        ]);
 
         $this->assertSame(201, $response->status(), $response->body());
         $item = self::json($response)['apiToken'];
@@ -75,9 +82,7 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
         $row = $this->row('api_tokens', 'id', $item['id']);
         $this->assertSame(hash('sha256', $item['token']), $row['token_hash']);
         $this->assertSame($user->organizationId, (int) $row['organization_id']);
-        $integration = $this->row('integrations', 'organization_id', $user->organizationId);
-        $link = $this->row('api_token_integrations', 'api_token_id', $item['id']);
-        $this->assertSame($integration['id'], $link['integration_id']);
+        $this->assertSame([$first, $second], $this->linkedIds($item['id']));
 
         $list = $this->send($user, 'GET', self::PATH);
         $this->assertStringNotContainsString($item['token'], $list->body());
@@ -94,20 +99,84 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
     {
         $response = $this->send($this->account(), 'POST', self::PATH, ['name' => '  ', 'scopes' => []]);
 
-        $this->assertValidationFailed($response, ['name should not be empty', ApiTokenRules::SCOPES_EMPTY]);
+        $this->assertValidationFailed($response, [
+            'name should not be empty',
+            ApiTokenRules::SCOPES_EMPTY,
+            ApiTokenRules::INTEGRATION_IDS_NOT_ARRAY,
+        ]);
         $this->assertSame([], $this->operatorLines());
     }
 
     public function testAnUnknownScopeIsRejected(): void
     {
-        $response = $this->send($this->account(), 'POST', self::PATH, ['name' => 'a', 'scopes' => ['admin']]);
+        $response = $this->send(
+            $this->account(),
+            'POST',
+            self::PATH,
+            ['name' => 'a', 'scopes' => ['admin'], 'integrationIds' => [1]],
+        );
 
         $this->assertValidationFailed($response, [ApiTokenRules::SCOPES_UNKNOWN]);
+    }
+
+    public function testEmptyUnknownAndForeignIdsAnswerTheSameMessageAndCreateNoToken(): void
+    {
+        $user = $this->account();
+        $own = $this->fixtures->integration($user->organizationId);
+        $foreign = $this->fixtures->integration();
+        $before = $this->countTokens();
+
+        foreach ([[], [$foreign + 1000000], [$foreign], [$own, $foreign], [0], [-1]] as $ids) {
+            $response = $this->send(
+                $user,
+                'POST',
+                self::PATH,
+                ['name' => 'a', 'scopes' => ['send'], 'integrationIds' => $ids],
+            );
+
+            $this->assertValidationFailed(
+                $response,
+                ["integrationIds must be a non-empty list of the organization's integrations"],
+            );
+        }
+
+        $this->assertSame($before, $this->countTokens());
+        $this->assertSame([], $this->operatorLines());
+    }
+
+    public function testAHugeJsonNumberGetsTheIntegerMessage(): void
+    {
+        $response = $this->send(
+            $this->account(),
+            'POST',
+            self::PATH,
+            '{"name":"a","scopes":["send"],"integrationIds":[99999999999999999999]}',
+        );
+
+        $this->assertValidationFailed($response, [ApiTokenRules::INTEGRATION_IDS_NOT_INTEGER]);
     }
 
     public function testAnonymousRequestsAreRejected(): void
     {
         $this->assertSame(401, $this->send(null, 'GET', self::PATH)->status());
         $this->assertSame(401, $this->send(null, 'POST', self::PATH, ['name' => 'a', 'scopes' => ['send']])->status());
+    }
+
+    private function countTokens(): int
+    {
+        return (int) $this->pdo->query('SELECT COUNT(*) FROM api_tokens')?->fetchColumn();
+    }
+
+    /**
+     * @return list<int> Integration ids the token is linked to, in ascending order.
+     */
+    private function linkedIds(int $apiTokenId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT integration_id FROM api_token_integrations WHERE api_token_id = ? ORDER BY integration_id',
+        );
+        $statement->execute([$apiTokenId]);
+
+        return array_map(intval(...), $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 }

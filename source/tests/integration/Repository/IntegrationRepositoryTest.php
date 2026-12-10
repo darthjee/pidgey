@@ -83,6 +83,27 @@ final class IntegrationRepositoryTest extends RepositoryTestCase
         $this->assertFalse($integration->enabled);
     }
 
+    public function testLockIdsInOrganizationReturnsOnlyTheOrganizationsOwnIds(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $first = $this->fixtures->integration($organizationId);
+        $second = $this->fixtures->integration($organizationId, enabled: false);
+        $this->fixtures->integration($organizationId);
+        $foreign = $this->fixtures->integration();
+
+        $found = $this->repository->lockIdsInOrganization(
+            $organizationId,
+            [$second, $foreign, 0, -1, PHP_INT_MAX, $first],
+        );
+
+        $this->assertSame([$first, $second], $found);
+    }
+
+    public function testLockIdsInOrganizationFindsNothingForNoIds(): void
+    {
+        $this->assertSame([], $this->repository->lockIdsInOrganization($this->fixtures->organization(), []));
+    }
+
     public function testTheSameSlugIsAcceptedInTwoOrganizations(): void
     {
         $first = $this->repository->createDefault($this->fixtures->organization());

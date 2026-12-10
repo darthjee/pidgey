@@ -61,7 +61,8 @@ final class ApiTokensHandler extends RequestHandler
      *
      * @return Response
      *
-     * @throws ValidationFailedException When the create body is invalid (every error at once).
+     * @throws ValidationFailedException When the create body is invalid (every shape error at
+     *                                   once) or names an unknown integration.
      * @throws LogicException            When the route's method is neither GET nor POST.
      * @throws RandomException           When no source of randomness is available.
      * @throws JsonException             When the scopes cannot be encoded.
@@ -103,7 +104,7 @@ final class ApiTokensHandler extends RequestHandler
      *
      * @return Response
      *
-     * @throws ValidationFailedException When the body is invalid.
+     * @throws ValidationFailedException When the body is invalid or names an unknown integration.
      * @throws RandomException           When no source of randomness is available.
      * @throws JsonException             When the scopes cannot be encoded.
      * @throws PDOException              When a statement fails.
@@ -112,7 +113,12 @@ final class ApiTokensHandler extends RequestHandler
     {
         $fields = ApiTokenRules::forCreate($request->request()->json());
         $organizationId = $user->organizationId();
-        $created = $this->apiTokens->create($organizationId, $fields['name'], $fields['scopes']);
+        $created = $this->apiTokens->create(
+            $organizationId,
+            $fields['name'],
+            $fields['scopes'],
+            $fields['integrationIds'],
+        );
 
         $this->operatorLog->record(
             OperatorLog::API_TOKEN_CREATE,

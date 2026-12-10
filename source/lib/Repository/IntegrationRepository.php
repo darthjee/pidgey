@@ -73,6 +73,45 @@ final class IntegrationRepository
     }
 
     /**
+     * Returns which of the ids are integrations of the organization, locking those rows
+     * `FOR SHARE`, so they cannot be deleted before the caller's transaction ends; run it inside
+     * one.
+     *
+     * The organization index is forced, so rows of other organizations are neither read nor
+     * locked. `name` is selected although unused: a shared lock read answered by the index alone
+     * would leave the row itself unlocked.
+     *
+     * @param integer $organizationId Organization the integrations must belong to.
+     * @param int[]   $ids            Integration ids to look for.
+     *
+     * @phpstan-param list<int> $ids
+     *
+     * @return list<int> The ids found, in ascending order.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function lockIdsInOrganization(int $organizationId, array $ids): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $statement = $this->pdo->prepare(
+            'SELECT id, name FROM integrations FORCE INDEX (ix_integrations_organization_id)'
+            . ' WHERE organization_id = ? AND id IN (' . implode(', ', array_fill(0, count($ids), '?')) . ')'
+            . ' ORDER BY id FOR SHARE',
+        );
+
+        foreach ([$organizationId, ...$ids] as $position => $value) {
+            $statement->bindValue($position + 1, $value, PDO::PARAM_INT);
+        }
+
+        $statement->execute();
+
+        return array_map(intval(...), $statement->fetchAll(PDO::FETCH_COLUMN));
+    }
+
+    /**
      * Returns the default integration of an organization, creating it when missing. Safe under
      * concurrency through the unique `(organization_id, slug)`; an existing row is not changed.
      *
