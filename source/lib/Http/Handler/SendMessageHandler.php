@@ -25,19 +25,24 @@ use Pidgey\Http\ProcessingRequest;
 use Pidgey\Http\RequestHandler;
 use Pidgey\Http\Response;
 use Pidgey\Http\SmtpFailureException;
+use Pidgey\Http\UnknownIntegrationException;
 use Pidgey\Http\ValidationFailedException;
+use Pidgey\Model\SmtpConnection;
+use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
 use Throwable;
 
 /**
  * `POST /v1/messages`, authenticated by a Bearer API token with the `send` scope: sends one
- * message through the active SMTP connection of one of the token's integrations (see
- * `api/endpoints/sending.md` and `SmtpConnectionRepository::findSendableForToken()`).
+ * message through the active SMTP connection of one of the token's integrations, optionally
+ * narrowed by the `integration` slug (see `api/endpoints/sending.md` and
+ * `SmtpConnectionRepository::findSendableForToken()`).
  *
- * Order: the payload, the optional `Idempotency-Key`, the token's connection (`409`), then the
- * send. With a key, the answer is stored or released through `IdempotencyKeys::finish()`; the
- * error answers of a reserved key are rendered here, so the stored body is the body sent. Without
- * the header the idempotency storage is never touched.
+ * Order: the payload, the optional `Idempotency-Key`, the token's connection (`422` for a slug
+ * that is not one of the token's, else `409`), then the send. With a key, the answer is stored or
+ * released through `IdempotencyKeys::finish()`; the error answers of a reserved key are rendered
+ * here, so the stored body is the body sent. Without the header the idempotency storage is never
+ * touched.
  */
 final class SendMessageHandler extends RequestHandler
 {
@@ -58,12 +63,14 @@ final class SendMessageHandler extends RequestHandler
      * @param SendFlow                 $sendFlow    The shared send flow.
      * @param IdempotencyKeys          $keys        The `Idempotency-Key` rules.
      * @param ErrorFormatter           $errors      Renders the error answers that get stored.
+     * @param ApiTokenRepository       $tokens      The token's integration links.
      */
     public function __construct(
         private readonly SmtpConnectionRepository $connections,
         private readonly SendFlow $sendFlow,
         private readonly IdempotencyKeys $keys,
         private readonly ErrorFormatter $errors,
+        private readonly ApiTokenRepository $tokens,
     ) {
     }
 
@@ -81,6 +88,7 @@ final class SendMessageHandler extends RequestHandler
             $container->sendFlow(),
             $container->idempotencyKeys(),
             $container->errorFormatter(),
+            $container->apiTokenRepository(),
         );
     }
 
@@ -93,6 +101,7 @@ final class SendMessageHandler extends RequestHandler
      *
      * @throws ValidationFailedException    When the payload or the `Idempotency-Key` is invalid.
      * @throws IdempotencyConflictException When the key was used with another payload or is in use.
+     * @throws UnknownIntegrationException  When the selector is not one of the token's (no key).
      * @throws ConflictException            When the token has no usable connection (no key).
      * @throws SmtpFailureException         When the send failed (no key).
      * @throws JsonException                When the payload cannot be hashed.
@@ -151,21 +160,21 @@ final class SendMessageHandler extends RequestHandler
     }
 
     /**
-     * Sends through the connection of the token's integration.
+     * Sends through the connection of one of the token's integrations.
      *
      * @param AuthenticatedApiToken $token   The caller.
      * @param Message               $message The validated message.
      *
      * @return Response `200` with the server's reply.
      *
-     * @throws ConflictException    When the token has no usable connection.
-     * @throws SmtpFailureException When the send failed.
-     * @throws Throwable            When a step fails unexpectedly.
+     * @throws UnknownIntegrationException When the selector is not one of the token's.
+     * @throws ConflictException           When the token has no usable connection.
+     * @throws SmtpFailureException        When the send failed.
+     * @throws Throwable                   When a step fails unexpectedly.
      */
     private function deliver(AuthenticatedApiToken $token, Message $message): Response
     {
-        $connection = $this->connections->findSendableForToken($token->id, $token->organizationId())
-            ?? throw new ConflictException(self::NO_SMTP_CONNECTION_MESSAGE, self::NO_SMTP_CONNECTION_CODE);
+        $connection = $this->connectionFor($token, $message->integration);
 
         $this->smtpStarted = true;
         $outcome = $this->sendFlow->send($connection, $message, SendActor::token($token->id));
@@ -178,5 +187,33 @@ final class SendMessageHandler extends RequestHandler
         $reply = ['code' => $outcome->replyCode(), 'message' => $outcome->replyMessage()];
 
         return new JsonResponse(['status' => 'sent', 'smtp' => $reply]);
+    }
+
+    /**
+     * Returns the connection to send through. The token's links are only read when a selector
+     * matched nothing, so a successful send stays at one query.
+     *
+     * @param AuthenticatedApiToken $token The caller.
+     * @param string|null           $slug  The integration selector, or null.
+     *
+     * @return SmtpConnection
+     *
+     * @throws UnknownIntegrationException When the selector is not one of the token's.
+     * @throws ConflictException           When the token has no usable connection.
+     * @throws PDOException                When a statement fails.
+     */
+    private function connectionFor(AuthenticatedApiToken $token, ?string $slug): SmtpConnection
+    {
+        $connection = $this->connections->findSendableForToken($token->id, $token->organizationId(), $slug);
+
+        if ($connection !== null) {
+            return $connection;
+        }
+
+        if ($slug !== null && !$this->tokens->hasLinkedIntegration($token->id, $token->organizationId(), $slug)) {
+            throw new UnknownIntegrationException();
+        }
+
+        throw new ConflictException(self::NO_SMTP_CONNECTION_MESSAGE, self::NO_SMTP_CONNECTION_CODE);
     }
 }

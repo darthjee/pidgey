@@ -396,6 +396,42 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertNull(self::replayed($second));
     }
 
+    /**
+     * @return array<string, array{string, int, string}>
+     */
+    public static function selectorFailures(): array
+    {
+        return [
+            'unknown integration' => ['billing', 422, 'UNKNOWN_INTEGRATION'],
+            'selection without a connection' => ['default', 409, 'NO_SMTP_CONNECTION'],
+        ];
+    }
+
+    #[DataProvider('selectorFailures')]
+    public function testASelectorFailureStoresNothingAndTheKeyWorksAfterwards(
+        string $slug,
+        int $status,
+        string $code,
+    ): void {
+        $account = $this->account(connected: false);
+        $body = [...self::MESSAGE, 'integration' => $slug];
+
+        $first = $this->post($account['token'], $body, ['Idempotency-Key' => self::KEY]);
+
+        $this->assertError($first, $status, $code);
+        $this->assertSame([], $this->keyRows());
+
+        $this->mailpitConnection($account['organizationId']);
+        $second = $this->post(
+            $account['token'],
+            [...self::MESSAGE, 'integration' => 'default'],
+            ['Idempotency-Key' => self::KEY],
+        );
+
+        $this->assertSame(200, $second->status(), $second->body());
+        $this->assertNull(self::replayed($second));
+    }
+
     public function testAReplayStillAnswersAfterTheActiveConnectionWasDeleted(): void
     {
         $account = $this->account();
