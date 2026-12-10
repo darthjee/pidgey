@@ -176,6 +176,20 @@ final class FieldRules
     }
 
     /**
+     * Requires only `a`–`z`, `0`–`9` and `-`. Upper case is rejected, not lowercased.
+     *
+     * @return self
+     */
+    public function slug(): self
+    {
+        return $this->rule(
+            static fn (string $value): ?string => preg_match('/^[a-z0-9-]*$/D', $value) === 1
+                ? null
+                : 'must contain only lowercase letters, digits and hyphens',
+        );
+    }
+
+    /**
      * Rejects a value containing a C0 control character (U+0000–U+001F) or DEL (U+007F).
      *
      * @return self

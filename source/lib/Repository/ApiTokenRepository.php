@@ -279,6 +279,46 @@ final class ApiTokenRepository
     }
 
     /**
+     * Tells whether a non-revoked token is linked to an integration.
+     *
+     * Run it in a transaction holding the integration row `FOR UPDATE` (and before any other
+     * plain read of it): a token creation naming the integration then cannot commit in between.
+     *
+     * @param integer $integrationId Integration of the caller's organization.
+     *
+     * @return boolean
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function hasActiveTokenLinked(int $integrationId): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT 1 FROM api_token_integrations l JOIN api_tokens t ON t.id = l.api_token_id '
+            . 'WHERE l.integration_id = :integration_id AND t.revoked_at IS NULL LIMIT 1',
+        );
+        $statement->execute(['integration_id' => $integrationId]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
+     * Removes every token link of an integration being deleted. Call it only once
+     * hasActiveTokenLinked() answered false, in the same transaction, so that only revoked
+     * tokens lose a link.
+     *
+     * @param integer $integrationId Integration of the caller's organization.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function deleteLinksOfIntegration(int $integrationId): void
+    {
+        $this->pdo->prepare('DELETE FROM api_token_integrations WHERE integration_id = :integration_id')
+            ->execute(['integration_id' => $integrationId]);
+    }
+
+    /**
      * Runs a single-row query and builds the API token, if any.
      *
      * @param string               $sql    Statement with named placeholders.
