@@ -112,22 +112,46 @@ final class SmtpConnectionRepository
     }
 
     /**
-     * Finds the organization's active SMTP connection, the one every send uses.
+     * Finds the SMTP connection a send authenticated by one API token uses.
      *
-     * At most one connection of an organization is active (a unique index guarantees it).
+     * A candidate is the active connection of an enabled integration that is linked to the token
+     * and belongs to the organization of the token (as read from the token row). Among the
+     * candidates, the one of the integration with the lowest id wins. The organization filter is
+     * applied even though links are only created within one organization, so that a corrupt link
+     * can never reach another organization's connection.
      *
-     * @param integer $organizationId Organization the connection must belong to.
+     * `$integrationSlug` narrows the candidates to that integration. Today's callers pass none:
+     * the request selector that would is not built yet.
      *
-     * @return SmtpConnection|null Null when the organization has no active connection.
+     * @param integer     $apiTokenId      API token whose links are followed.
+     * @param integer     $organizationId  Organization of that token.
+     * @param string|null $integrationSlug Slug of the only integration to consider, or null.
+     *
+     * @return SmtpConnection|null Null when the token has no candidate.
      *
      * @throws PDOException When the statement fails.
      */
-    public function findActiveInOrganization(int $organizationId): ?SmtpConnection
-    {
+    public function findSendableForToken(
+        int $apiTokenId,
+        int $organizationId,
+        ?string $integrationSlug = null,
+    ): ?SmtpConnection {
+        $params = ['api_token_id' => $apiTokenId, 'organization_id' => $organizationId];
+        $slugCondition = '';
+
+        if ($integrationSlug !== null) {
+            $params['slug'] = $integrationSlug;
+            $slugCondition = ' AND i.slug = :slug';
+        }
+
         return $this->fetchOne(
-            'SELECT ' . self::COLUMNS . ' FROM smtp_connections '
-            . 'WHERE organization_id = :organization_id AND active = TRUE',
-            ['organization_id' => $organizationId],
+            'SELECT c.' . str_replace(', ', ', c.', self::COLUMNS) . ' FROM api_token_integrations l '
+            . 'JOIN integrations i ON i.id = l.integration_id '
+            . 'JOIN smtp_connections c ON c.active_integration_id = i.id '
+            . 'WHERE l.api_token_id = :api_token_id AND i.organization_id = :organization_id '
+            . 'AND i.enabled = TRUE' . $slugCondition
+            . ' ORDER BY i.id LIMIT 1',
+            $params,
         );
     }
 
