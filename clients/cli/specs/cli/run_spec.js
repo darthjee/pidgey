@@ -109,6 +109,27 @@ describe('run', () => {
     );
   });
 
+  it('sends --integration as the integration of the message', async () => {
+    await run(['--to', 'a@example.com', '--subject', 'Hi', '--text', 'x', '--integration', 'billing'], io);
+
+    expect(client.send.calls.mostRecent().args[0]).toEqual({
+      to: 'a@example.com', subject: 'Hi', text: 'x', integration: 'billing',
+    });
+  });
+
+  it('sends no integration key without --integration, whatever the environment says', async () => {
+    io.env.PIDGEY_INTEGRATION = 'billing';
+    await run(['--to', 'a@example.com', '--subject', 'Hi', '--text', 'x'], io);
+
+    expect(Object.keys(client.send.calls.mostRecent().args[0])).toEqual(['to', 'subject', 'text']);
+  });
+
+  it('keeps an empty --integration as an empty string, for the server to reject', async () => {
+    await run(['--to', 'a@example.com', '--subject', 'Hi', '--text', 'x', '--integration', ''], io);
+
+    expect(client.send.calls.mostRecent().args[0].integration).toBe('');
+  });
+
   it('forwards --idempotency-key as given', async () => {
     await run(['--to', 'a@example.com', '--subject', 'Hi', '--text', 'x', '--idempotency-key', 'my key'], io);
 

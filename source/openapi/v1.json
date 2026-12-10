@@ -10,7 +10,7 @@
       "post": {
         "operationId": "sendMessage",
         "summary": "Send an email",
-        "description": "Sends one email synchronously through the SMTP connection that is active for the organization of the token. The request body is limited to 1 MiB. `text` and `html` are optional individually, but at least one must be a non-empty string. An empty-string `text` or `html` counts as not sent.\n\nWith the optional `Idempotency-Key` header a caller can retry after losing the response without sending the message twice. The key is scoped to the organization and kept for 24 hours; a replayed answer is returned verbatim with the header `Idempotent-Replayed: true`.",
+        "description": "Sends one email synchronously through the active SMTP connection of one of the integrations linked to the token; the optional `integration` field selects which one. The request body is limited to 1 MiB. `text` and `html` are optional individually, but at least one must be a non-empty string. An empty-string `text` or `html` counts as not sent.\n\nWith the optional `Idempotency-Key` header a caller can retry after losing the response without sending the message twice. The key is scoped to the organization and kept for 24 hours; a replayed answer is returned verbatim with the header `Idempotent-Replayed: true`.",
         "security": [
           {
             "bearerAuth": []
@@ -97,7 +97,7 @@
             "$ref": "#/components/responses/UnsupportedMediaType"
           },
           "422": {
-            "$ref": "#/components/responses/IdempotencyKeyReused"
+            "$ref": "#/components/responses/SendMessageUnprocessable"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -187,6 +187,14 @@
             "description": "HTML body. At least one of `text` and `html` must be a non-empty string.",
             "examples": [
               "<p>Hi!</p>"
+            ]
+          },
+          "integration": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]{1,64}$",
+            "description": "Slug of one of the token's linked integrations to send through. Optional; without it, the lowest-id candidate sends. Requires a server with selector support: older servers ignore it.",
+            "examples": [
+              "billing"
             ]
           }
         }
@@ -288,7 +296,7 @@
     },
     "responses": {
       "BadRequest": {
-        "description": "`BAD_REQUEST` for a malformed JSON body or a body that is not a JSON object, or `VALIDATION_FAILED` (with `error.details`) for an invalid payload (including a `subject` over 255 characters, neither `text` nor `html`, or an invalid `Idempotency-Key`).",
+        "description": "`BAD_REQUEST` for a malformed JSON body or a body that is not a JSON object, or `VALIDATION_FAILED` (with `error.details`) for an invalid payload (including a `subject` over 255 characters, neither `text` nor `html`, a malformed `integration`, or an invalid `Idempotency-Key`).",
         "content": {
           "application/json": {
             "schema": {
@@ -366,12 +374,34 @@
           }
         }
       },
-      "IdempotencyKeyReused": {
-        "description": "`IDEMPOTENCY_KEY_REUSED`: the `Idempotency-Key` was already used with a different payload.",
+      "SendMessageUnprocessable": {
+        "description": "`UNKNOWN_INTEGRATION`: no integration with the `integration` slug is available to this API token. Or `IDEMPOTENCY_KEY_REUSED`: the `Idempotency-Key` was already used with a different payload.",
         "content": {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/Error"
+            },
+            "examples": {
+              "UNKNOWN_INTEGRATION": {
+                "value": {
+                  "error": {
+                    "code": "UNKNOWN_INTEGRATION",
+                    "message": "No integration with this slug is available to this API token"
+                  },
+                  "statusCode": 422,
+                  "timestamp": "2026-10-25T12:00:00.000Z"
+                }
+              },
+              "IDEMPOTENCY_KEY_REUSED": {
+                "value": {
+                  "error": {
+                    "code": "IDEMPOTENCY_KEY_REUSED",
+                    "message": "Idempotency-Key was already used with a different payload"
+                  },
+                  "statusCode": 422,
+                  "timestamp": "2026-10-25T12:00:00.000Z"
+                }
+              }
             }
           }
         }

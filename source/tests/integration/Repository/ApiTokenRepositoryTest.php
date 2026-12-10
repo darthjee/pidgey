@@ -401,6 +401,37 @@ final class ApiTokenRepositoryTest extends RepositoryTestCase
         $this->assertTrue($repository->hasActiveTokenLinked($integrationId));
     }
 
+    public function testHasLinkedIntegrationIsTrueForALinkedSlugEvenWhenItCannotSend(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $token = $this->fixtures->apiToken(organizationId: $organizationId);
+        $disabled = $this->fixtures->integration($organizationId, slug: 'disabled', enabled: false);
+        $unconnected = $this->fixtures->integration($organizationId, slug: 'unconnected');
+        $this->fixtures->apiTokenIntegration($token, $disabled);
+        $this->fixtures->apiTokenIntegration($token, $unconnected);
+
+        $this->assertTrue($this->repository->hasLinkedIntegration($token, $organizationId, 'disabled'));
+        $this->assertTrue($this->repository->hasLinkedIntegration($token, $organizationId, 'unconnected'));
+    }
+
+    public function testHasLinkedIntegrationIsFalseForASlugThatIsNotTheTokens(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $token = $this->fixtures->apiToken(organizationId: $organizationId);
+        $this->fixtures->apiTokenIntegration($token, $this->fixtures->integration($organizationId, slug: 'linked'));
+        $this->fixtures->integration($organizationId, slug: 'unlinked');
+        $other = $this->fixtures->organization();
+        $foreign = $this->fixtures->integration($other, slug: 'foreign');
+
+        $this->assertFalse($this->repository->hasLinkedIntegration($token, $organizationId, 'unlinked'));
+        $this->assertFalse($this->repository->hasLinkedIntegration($token, $organizationId, 'foreign'));
+        $this->assertFalse($this->repository->hasLinkedIntegration($token, $organizationId, 'no-such-integration'));
+
+        $this->fixtures->apiTokenIntegration($token, $foreign);
+
+        $this->assertFalse($this->repository->hasLinkedIntegration($token, $organizationId, 'foreign'));
+    }
+
     public function testDeleteLinksOfIntegrationKeepsTheOtherLinks(): void
     {
         $repository = new ApiTokenRepository($this->pdo);

@@ -123,6 +123,17 @@ describe('PidgeyClient#send', () => {
       expect(error.body).toContain('NO_SMTP_CONNECTION');
     });
 
+    it('maps an unknown integration', async () => {
+      await start(errorReply('UNKNOWN_INTEGRATION', 422));
+      const error = await failureOf(clientFor().send({ ...MESSAGE, integration: 'no-such-integration' }));
+
+      expect(error).toBeInstanceOf(PidgeyError);
+      expect(error.code).toBe('UNKNOWN_INTEGRATION');
+      expect(error.statusCode).toBe(422);
+      expect(error.possiblySent).toBe(false);
+      expect(JSON.parse(server.requests[0].body).integration).toBe('no-such-integration');
+    });
+
     it('maps validation details', async () => {
       await start(errorReply('VALIDATION_FAILED', 400, { message: 'to must be an email', details: ['to must be an email'] }));
       const error = await failureOf(clientFor().send(MESSAGE));

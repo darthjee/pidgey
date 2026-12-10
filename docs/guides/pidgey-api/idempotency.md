@@ -33,7 +33,7 @@ Expected output (`200`):
 | Scope | Per **organization**, not per token. |
 | Lifetime | 24 hours (86400 seconds) from the first request. After that the key is treated as new. |
 | In-flight lease | 5 minutes while the first request is still being processed. |
-| Payload | `to`, `subject`, `text` and `html` are compared. Unknown fields and the order of the JSON keys do not matter. |
+| Payload | `to`, `subject`, `text`, `html` and, when present, `integration` are compared. Unknown fields and the order of the JSON keys do not matter. |
 
 Because keys belong to the organization, two tokens of the same organization using the same key refer to the same send: the second request gets the stored answer replayed, or `422` if its payload differs. Do not expect isolation between tokens; make keys unique across all your systems that share an organization. Different organizations never see each other's keys.
 
@@ -42,6 +42,8 @@ Because keys belong to the organization, two tokens of the same organization usi
 | `400` | `VALIDATION_FAILED` | The header is present but empty, over 255 characters or has a forbidden character; `error.details` holds `Idempotency-Key must be 1 to 255 printable ASCII characters`. | Fix the key. |
 | `409` | `IDEMPOTENCY_KEY_IN_USE` | A request with this key is still in progress. | Do not retry automatically, see [A request still in flight](#a-request-still-in-flight). |
 | `422` | `IDEMPOTENCY_KEY_REUSED` | The key was already used with a different payload. | Use a new key for a new message; never change a message under its key. |
+
+Adding, removing or changing [`integration`](./sending-a-message.md#choosing-the-integration) under a used key is a different payload, so it answers `422 IDEMPOTENCY_KEY_REUSED`. A `null` value counts as absent.
 
 **Do not:** generate a new key for a retry; a new key means a new message.
 
@@ -110,6 +112,7 @@ The first request may still deliver the message. Repeating the same key later re
 | `502 SMTP_PROTOCOL_ERROR` | Stored | Replays the `502`. Nothing is sent. |
 | `500 INTERNAL_ERROR` raised after the SMTP transaction started | Stored | Replays the `500`. Nothing is sent. |
 | `409 NO_SMTP_CONNECTION`, `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED`, `SMTP_PASSWORD_UNREADABLE` | Released | Really sends, once the connection is fixed. |
+| `422 UNKNOWN_INTEGRATION` | Released | Handled as a first request. |
 | `502 SMTP_CONNECTION_FAILED`, `SMTP_REJECTED`, `SMTP_AUTH_FAILED`, `SMTP_TLS_FAILED` | Released | Really sends. |
 | `503 SMTP_TEMPORARY_FAILURE` | Released | Really sends. |
 | Refused before the key was looked at (`400` payload, `401`, `403`, `413`, `415`) | Untouched | Behaves as if the refused request never happened. |

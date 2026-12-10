@@ -26,7 +26,7 @@ const result = await client.send({
   subject: 'Your order shipped',
   text: 'Your order #1042 is on its way.',
   html: '<p>Your order <strong>#1042</strong> is on its way.</p>',
-  cc: 'bob@example.com', // not one of the four fields: dropped
+  cc: 'bob@example.com', // not a field of a message: dropped
 });
 
 console.log(result);
@@ -58,8 +58,19 @@ Expected output:
 | `subject` | yes | The subject. |
 | `text` | one of `text` or `html` | The plain-text body. An empty string counts as absent. |
 | `html` | one of `text` or `html` | The HTML body. An empty string counts as absent. |
+| `integration` | no | The slug of one of your token's integrations to send through. Needs a release newer than `0.1.0`. |
 
-Only these four fields are sent; any other key of `message` is dropped without an error. The values are not validated by the library: the API is the only validator, and a refusal comes back as a [`PidgeyError`](./errors.md). The rules of the values, the size limits and the request headers are in [sending a message in the API guide](../pidgey-api/sending-a-message.md#sending-one-message).
+Only these five fields are sent; any other key of `message` is dropped without an error. The values are not validated by the library: the API is the only validator, and a refusal comes back as a [`PidgeyError`](./errors.md). The rules of the values, the size limits and the request headers are in [sending a message in the API guide](../pidgey-api/sending-a-message.md#sending-one-message).
+
+With `integration` you choose the sender, among the integrations linked to your token:
+
+```js
+await client.send({ to: 'alice@example.com', subject: 'Your invoice', text: 'Your invoice is ready.', integration: 'billing' });
+```
+
+The values it accepts and the answers it can get are in [choosing the integration](../pidgey-api/sending-a-message.md#choosing-the-integration).
+
+**Warning:** `pidgey-client` `0.1.0` drops the field, and a Pidgey that predates it ignores it. In both cases the message is still sent, through the usable integration with the lowest id.
 
 Without a body:
 
@@ -205,6 +216,7 @@ Connections are reused through the dispatcher of the global `fetch` of Node.js, 
 | Task | Code or option |
 | --- | --- |
 | Send | `await client.send({ to, subject, text, html })` |
+| Choose the sender | `send({ to, subject, text, integration })` |
 | Use your own key | `send(message, { idempotencyKey })` |
 | Bound one attempt | `timeoutMs` |
 | Bound the whole call | `send(message, { signal: AbortSignal.timeout(ms) })` |

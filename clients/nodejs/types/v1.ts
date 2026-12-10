@@ -15,7 +15,7 @@ export interface paths {
         put?: never;
         /**
          * Send an email
-         * @description Sends one email synchronously through the SMTP connection that is active for the organization of the token. The request body is limited to 1 MiB. `text` and `html` are optional individually, but at least one must be a non-empty string. An empty-string `text` or `html` counts as not sent.
+         * @description Sends one email synchronously through the active SMTP connection of one of the integrations linked to the token; the optional `integration` field selects which one. The request body is limited to 1 MiB. `text` and `html` are optional individually, but at least one must be a non-empty string. An empty-string `text` or `html` counts as not sent.
          *
          *     With the optional `Idempotency-Key` header a caller can retry after losing the response without sending the message twice. The key is scoped to the organization and kept for 24 hours; a replayed answer is returned verbatim with the header `Idempotent-Replayed: true`.
          */
@@ -75,6 +75,11 @@ export interface components {
              * @example <p>Hi!</p>
              */
             html?: string;
+            /**
+             * @description Slug of one of the token's linked integrations to send through. Optional; without it, the lowest-id candidate sends. Requires a server with selector support: older servers ignore it.
+             * @example billing
+             */
+            integration?: string;
         };
         SendMessageResponse: {
             /** @enum {string} */
@@ -114,7 +119,7 @@ export interface components {
         };
     };
     responses: {
-        /** @description `BAD_REQUEST` for a malformed JSON body or a body that is not a JSON object, or `VALIDATION_FAILED` (with `error.details`) for an invalid payload (including a `subject` over 255 characters, neither `text` nor `html`, or an invalid `Idempotency-Key`). */
+        /** @description `BAD_REQUEST` for a malformed JSON body or a body that is not a JSON object, or `VALIDATION_FAILED` (with `error.details`) for an invalid payload (including a `subject` over 255 characters, neither `text` nor `html`, a malformed `integration`, or an invalid `Idempotency-Key`). */
         BadRequest: {
             headers: {
                 [name: string]: unknown;
@@ -191,8 +196,8 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description `IDEMPOTENCY_KEY_REUSED`: the `Idempotency-Key` was already used with a different payload. */
-        IdempotencyKeyReused: {
+        /** @description `UNKNOWN_INTEGRATION`: no integration with the `integration` slug is available to this API token. Or `IDEMPOTENCY_KEY_REUSED`: the `Idempotency-Key` was already used with a different payload. */
+        SendMessageUnprocessable: {
             headers: {
                 [name: string]: unknown;
             };
@@ -317,7 +322,7 @@ export interface operations {
             409: components["responses"]["Conflict"];
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
-            422: components["responses"]["IdempotencyKeyReused"];
+            422: components["responses"]["SendMessageUnprocessable"];
             500: components["responses"]["InternalError"];
             502: components["responses"]["SmtpBadGateway"];
             503: components["responses"]["SmtpTemporaryFailure"];

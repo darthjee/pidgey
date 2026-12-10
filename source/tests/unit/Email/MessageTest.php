@@ -20,6 +20,14 @@ final class MessageTest extends TestCase
         $this->assertSame('Hello', $message->subject);
         $this->assertSame('text', $message->text);
         $this->assertSame('<p>html</p>', $message->html);
+        $this->assertNull($message->integration);
+    }
+
+    public function testKeepsItsIntegration(): void
+    {
+        $message = new Message('to@example.com', 'Hello', 'text', null, 'billing');
+
+        $this->assertSame('billing', $message->integration);
     }
 
     public function testAcceptsATextOnlyMessage(): void

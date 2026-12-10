@@ -10,7 +10,9 @@ use Pidgey\Email\Message;
  * Field rules of the `POST /v1/messages` body (see `email/message-scope.md#validation`).
  *
  * Every failed rule is reported at once, fields in the order `to`, `subject`, `text`, `html`,
- * then the "at least one body" rule. An empty `text` or `html` counts as not sent.
+ * then the "at least one body" rule, then the optional `integration` slug. An empty `text` or
+ * `html` counts as not sent; an empty `integration` is an error. `integration` is never trimmed
+ * or lowercased.
  */
 final class MessageRules
 {
@@ -22,9 +24,13 @@ final class MessageRules
 
     public const HTML = 'html';
 
+    public const INTEGRATION = 'integration';
+
     public const BODY_REQUIRED = 'text or html is required';
 
     private const MAX_CHARACTERS = 255;
+
+    private const MAX_SLUG_CHARACTERS = 64;
 
     /**
      * Validates a send body and builds the message. Extra keys are ignored.
@@ -50,6 +56,11 @@ final class MessageRules
             ->noControlCharacters();
         $text = (new FieldRules(self::TEXT))->optional();
         $html = (new FieldRules(self::HTML))->optional();
+        $integration = (new FieldRules(self::INTEGRATION))
+            ->optional()
+            ->notEmpty()
+            ->maxLength(self::MAX_SLUG_CHARACTERS)
+            ->slug();
 
         $errors = [];
 
@@ -64,13 +75,19 @@ final class MessageRules
             $bodyErrors[] = self::BODY_REQUIRED;
         }
 
-        array_push($errors, ...$bodyErrors);
+        array_push($errors, ...$bodyErrors, ...$integration->errors($body));
 
         if ($errors !== []) {
             throw new ValidationFailedException($errors);
         }
 
-        return new Message($to->value($body), $subject->value($body), $bodies[0], $bodies[1]);
+        return new Message(
+            $to->value($body),
+            $subject->value($body),
+            $bodies[0],
+            $bodies[1],
+            $integration->isOmitted($body) ? null : $integration->value($body),
+        );
     }
 
     /**

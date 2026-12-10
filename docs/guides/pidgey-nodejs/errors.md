@@ -45,6 +45,8 @@ No SMTP connection is available for this API token
 false
 ```
 
+A send that names an [`integration`](./sending.md#the-send-call) your token is not linked to rejects with `statusCode` `422` and the code `UNKNOWN_INTEGRATION`. It is never retried.
+
 **Do not:** branch on `error.message`; branch on `error.code`.
 
 ## The PidgeyError fields

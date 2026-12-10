@@ -150,6 +150,36 @@ final class ApiTokenRepository
     }
 
     /**
+     * Tells whether a slug names one of the integrations the token is linked to.
+     *
+     * Ignores `enabled` and active connections on purpose: it only separates a slug that is not
+     * the token's from a linked integration that cannot send.
+     *
+     * @param integer $apiTokenId     Token whose links are searched.
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param string  $slug           Validated integration slug.
+     *
+     * @return boolean
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function hasLinkedIntegration(int $apiTokenId, int $organizationId, string $slug): bool
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT 1 FROM api_token_integrations l JOIN integrations i ON i.id = l.integration_id '
+            . 'WHERE l.api_token_id = :api_token_id AND i.organization_id = :organization_id '
+            . 'AND i.slug = :slug LIMIT 1',
+        );
+        $statement->execute([
+            'api_token_id' => $apiTokenId,
+            'organization_id' => $organizationId,
+            'slug' => $slug,
+        ]);
+
+        return $statement->fetchColumn() !== false;
+    }
+
+    /**
      * Finds an API token by id within one organization.
      *
      * @param integer $organizationId Organization the token must belong to.

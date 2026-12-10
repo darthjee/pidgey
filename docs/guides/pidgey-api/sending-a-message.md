@@ -33,10 +33,11 @@ Expected output (`200`):
 | `subject` | string | yes | UTF-8 plain text, at most 255 characters, without control characters (CR, LF and TAB included). |
 | `text` | string | one of `text` or `html` | Plain-text body. An empty string counts as not sent. |
 | `html` | string | one of `text` or `html` | HTML body. An empty string counts as not sent. |
+| `integration` | string | no | The slug of one of your token's integrations to send through, see [Choosing the integration](#choosing-the-integration). |
 
 Unknown fields are silently dropped, not rejected. A request with `cc`, `bcc` or `from` still succeeds, and those values have no effect.
 
-The `From:` address (and the envelope sender) comes from the SMTP connection Pidgey picks for your token, never from the request: the active connection of an integration the token is linked to (with several usable ones, the one with the lowest id).
+The `From:` address (and the envelope sender) comes from the SMTP connection Pidgey picks for your token, never from the request: the active connection of an integration the token is linked to (with several usable ones and no `integration` field, the one with the lowest id).
 
 **Do not:** assume an extra field worked because the answer was `200`.
 
@@ -62,6 +63,32 @@ Success is `200` (not `201`).
 | `Idempotent-Replayed` | response header | `true` when the answer is a stored one and nothing was sent by this request, see [Idempotency](./idempotency.md#replaying-a-stored-answer). Absent otherwise. |
 
 A response may gain new fields at any time: ignore the ones you do not know.
+
+## Choosing the integration
+
+A token linked to several integrations sends through the usable one with the lowest id. To send through another of them, name its slug in `integration`. The slug of each integration is listed in [Finding the integration ids](./authentication.md#finding-the-integration-ids).
+
+```bash
+curl -sS -X POST https://pidgey.example.com/v1/messages -H "Authorization: Bearer $PIDGEY_TOKEN" -H 'Content-Type: application/json' -d '{"to":"alice@example.com","subject":"Your invoice","text":"Your invoice is ready.","integration":"billing"}'
+```
+
+The success answer is the same as without the field: it does not say which integration was used.
+
+| Value of `integration` | Answer |
+| --- | --- |
+| Absent or `null` | No choice: the usable integration with the lowest id sends. |
+| `""` | `400 VALIDATION_FAILED`, `integration should not be empty` |
+| Not a string | `400 VALIDATION_FAILED`, `integration must be a string` |
+| Over 64 characters | `400 VALIDATION_FAILED`, `integration must be shorter than or equal to 64 characters` |
+| Any character other than `a-z`, `0-9` and `-` | `400 VALIDATION_FAILED`, `integration must contain only lowercase letters, digits and hyphens` |
+| A slug that is not linked to your token | `422 UNKNOWN_INTEGRATION` |
+| A linked integration that is disabled or has no active SMTP connection | `409 NO_SMTP_CONNECTION`; no other integration is used instead |
+
+The value is neither trimmed nor lowercased. `422 UNKNOWN_INTEGRATION` is the same answer for a slug that does not exist, one your token is not linked to and one of another organization.
+
+**Warning:** a Pidgey that predates this field ignores it and sends through the usable integration with the lowest id, still answering `200`. The same happens when the field name is misspelled, or when a client library that does not know it drops it. Check that your server and your client support the field before you rely on it.
+
+**Do not:** send an empty string to mean "no choice"; omit the field.
 
 ## Choosing the body format
 

@@ -26,6 +26,8 @@ PIDGEY_URL=https://pidgey.example.com PIDGEY_TOKEN=pdg_example... \
 PIDGEY_URL=https://pidgey.example.com \
   pidgey --token-file /run/secrets/pidgey_token --to user@example.com --subject Hello --text 'Hi!'
 
+pidgey --integration billing --to user@example.com --subject Hello --text 'Hi!'
+
 pidgey --version   # pidgey-cli <version> (pidgey-client <version>)
 pidgey --help      # prints the usage
 ```
@@ -38,6 +40,7 @@ pidgey --help      # prints the usage
 | `--subject` | Subject (required). |
 | `--text` | Plain-text body. |
 | `--html` | HTML body. |
+| `--integration` | Slug of the integration to send through, one of the token's linked integrations. See [Integration](#integration). |
 | `--token-file` | Path to a file holding the API token. |
 | `--url` | Pidgey base URL. |
 | `--idempotency-key` | Idempotency key, 1 to 255 printable ASCII characters. Without it, the library generates one per call. |
@@ -50,6 +53,27 @@ pidgey --help      # prints the usage
 An unknown or repeated flag, a positional argument or a missing `--to` or `--subject` prints the
 reason and the usage on stderr and exits with `2`. Values are forwarded as given: `--text ''` is
 sent, and the API decides whether an empty body is valid.
+
+### Integration
+
+`--integration <slug>` names which of the token's linked integrations sends the message. Without
+it, the server picks one. The CLI forwards the value as given and the server validates it: a
+slug is 1 to 64 lowercase letters, digits and hyphens. There is no environment variable for it.
+
+- A slug that is not linked to the token exits `1` with `UNKNOWN_INTEGRATION`, and is not
+  retried.
+- A linked integration that is disabled or has no active connection exits `1` with
+  `NO_SMTP_CONNECTION`.
+- The selector is part of the idempotency fingerprint: reusing an `--idempotency-key` with
+  another `--integration` is rejected with `IDEMPOTENCY_KEY_REUSED`.
+
+> **Warning:** a Pidgey server or a `pidgey-client` that predates the selector **silently
+> ignores it**, and the message is sent through the token's candidate with the lowest id, with
+> no error. Check that both support it before relying on the flag to choose the sender.
+>
+> **Warning:** `--integration ""` (for example `--integration "$UNSET_VARIABLE"`) is not dropped:
+> it is sent as an empty string and the server answers `400` (`VALIDATION_FAILED`), so the
+> command exits `1` and nothing is sent.
 
 ### Token and URL
 

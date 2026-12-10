@@ -10,8 +10,8 @@ use Pidgey\Http\Handler\SendMessageHandler;
 use Pidgey\Tests\Support\SendMessageEndpointTestCase;
 
 /**
- * `POST /v1/messages`: which connection the token's integration links resolve to, and the `409`
- * answered when they resolve to none.
+ * `POST /v1/messages`: which connection the token's integration links (and the optional
+ * `integration` selector) resolve to, and the `409` or `422` answered when they resolve to none.
  */
 #[CoversClass(SendMessageHandler::class)]
 final class SendMessageResolutionTest extends SendMessageEndpointTestCase
@@ -47,6 +47,74 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['lower@pidgey.test'], $this->senders());
+    }
+
+    public function testTheSelectorPicksItsIntegrationOverTheLowestId(): void
+    {
+        $account = $this->account(connected: false);
+        $billing = $this->fixtures->integration($account['organizationId'], slug: 'billing');
+        $this->fixtures->apiTokenIntegration($account['tokenId'], $billing);
+        $this->connectionFrom('billing@pidgey.test', $billing);
+        $this->connectionFrom('default@pidgey.test', $this->integrationOf($account['organizationId']));
+
+        $response = $this->post($account['token'], [...self::PAYLOAD, 'integration' => 'billing']);
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertSame(['billing@pidgey.test'], $this->senders());
+    }
+
+    public function testASlugThatIsNotTheTokensAnswersTheSame422InEveryCase(): void
+    {
+        $account = $this->account();
+        $unlinked = $this->fixtures->integration($account['organizationId'], slug: 'unlinked');
+        $this->connectionFrom('unlinked@pidgey.test', $unlinked);
+        $foreign = $this->fixtures->integration($this->fixtures->organization(), slug: 'foreign');
+        $this->connectionFrom('foreign@pidgey.test', $foreign);
+        $bodies = [];
+
+        foreach (['no-such-integration', 'unlinked', 'foreign'] as $slug) {
+            $response = $this->post($account['token'], [...self::PAYLOAD, 'integration' => $slug]);
+
+            $this->assertError(
+                $response,
+                422,
+                'UNKNOWN_INTEGRATION',
+                'No integration with this slug is available to this API token',
+            );
+            $this->assertStringNotContainsString($slug, $response->body());
+            $bodies[] = self::withoutTimestamp($response);
+        }
+
+        $this->assertCount(1, array_unique($bodies));
+        $this->assertSame([], $this->attempts());
+        $this->assertSame(0, $this->sentCount());
+    }
+
+    /**
+     * @return array<string, array{bool, bool}> Whether the selected integration is enabled and
+     *         whether its connection is active.
+     */
+    public static function unusableSelections(): array
+    {
+        return [
+            'disabled' => [false, true],
+            'without an active connection' => [true, false],
+        ];
+    }
+
+    #[DataProvider('unusableSelections')]
+    public function testALinkedSelectionThatCannotSendAnswers409WithoutFallingBack(bool $enabled, bool $active): void
+    {
+        $account = $this->account();
+        $billing = $this->fixtures->integration($account['organizationId'], slug: 'billing', enabled: $enabled);
+        $this->fixtures->apiTokenIntegration($account['tokenId'], $billing);
+        $this->fixtures->smtpConnection(active: $active, integrationId: $billing);
+
+        $response = $this->post($account['token'], [...self::PAYLOAD, 'integration' => 'billing']);
+
+        $this->assertError($response, 409, 'NO_SMTP_CONNECTION', 'No SMTP connection is available for this API token');
+        $this->assertSame([], $this->attempts());
+        $this->assertSame(0, $this->sentCount());
     }
 
     /**

@@ -54,6 +54,7 @@ While the library is on `0.x`, a range such as `^0.1.0` stays within the `0.1` l
 | Capability | Needs |
 | --- | --- |
 | Sending | Any Pidgey that serves `POST /v1/messages`. |
+| Choosing the sender with `integration` | A Pidgey with support for the field. An older one ignores it and sends through the usable integration with the lowest id. |
 | Retries that cannot duplicate a message | A Pidgey that honours `Idempotency-Key`. The library always sends the header; an older Pidgey ignores it, so sending still works but a retried attempt may deliver twice. |
 | An old Pidgey with the default options | Only failures that delivered nothing are retried by default, see [Retries](./errors.md#retries). |
 
@@ -77,7 +78,7 @@ The library never calls `GET /v1/openapi.json` at runtime, so a Pidgey without t
 | Adds a field to the success body | Passes the body through, so you receive it. |
 | Adds an `SMTP_*` code | The code follows its status: it is retried only on `503` or `504`, and on `504` only with `retryAmbiguous: true`. |
 | Adds any other code | Surfaces it as received, and does not retry it. |
-| Adds a request field | Nothing: the body is a whitelist of four fields, so a new field needs a release of the library. |
+| Adds a request field | Nothing: the body is a whitelist of the message fields the release knows, so a new field needs a release of the library. |
 
 The server side of this is the additive-only guarantee of `/v1`, see [compatibility of v1](../pidgey-api/limits-and-compatibility.md#compatibility-of-v1).
 

@@ -247,6 +247,12 @@ describe('exitCodeFor', () => {
     expect(exitCodeFor(new PidgeyError('x', { code: 'SOMETHING_NEW' }), signal)).toBe(1);
   });
 
+  it('maps UNKNOWN_INTEGRATION to 1', () => {
+    const error = new PidgeyError('x', { code: 'UNKNOWN_INTEGRATION', statusCode: 422 });
+
+    expect(exitCodeFor(error, signal)).toBe(EXIT.FAILURE);
+  });
+
   it('maps a non-error to 1', () => {
     expect(exitCodeFor(undefined, signal)).toBe(1);
   });

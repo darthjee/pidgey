@@ -14,6 +14,7 @@ const NEVER_RETRIED = new Set([
   'SMTP_PROTOCOL_ERROR',
   'IDEMPOTENCY_KEY_IN_USE',
   'IDEMPOTENCY_KEY_REUSED',
+  'UNKNOWN_INTEGRATION',
 ]);
 
 /** Codes retried whenever the attempt was not ambiguous. */

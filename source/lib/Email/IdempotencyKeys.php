@@ -102,7 +102,8 @@ final class IdempotencyKeys
 
     /**
      * Returns the SHA-256 of the normalized payload, as lowercase hex: `to`, `subject`, `text`
-     * and `html` in this order, an absent field as null.
+     * and `html` in this order, an absent field as null. `integration` is appended after `html`
+     * only when the message has a selector, so a payload without one keeps the same hash.
      *
      * @param Message $message The validated message.
      *
@@ -112,8 +113,19 @@ final class IdempotencyKeys
      */
     public static function requestHash(Message $message): string
     {
+        $payload = [
+            'to' => $message->to,
+            'subject' => $message->subject,
+            'text' => $message->text,
+            'html' => $message->html,
+        ];
+
+        if ($message->integration !== null) {
+            $payload['integration'] = $message->integration;
+        }
+
         return hash('sha256', json_encode(
-            ['to' => $message->to, 'subject' => $message->subject, 'text' => $message->text, 'html' => $message->html],
+            $payload,
             JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR,
         ));
     }

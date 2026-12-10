@@ -60,9 +60,9 @@ export class PidgeyClient {
    * `possiblySent` `true` if any attempt was ambiguous. An abort is never retried and also
    * cancels the backoff wait.
    *
-   * Only `to`, `subject`, `text` and `html` are sent. The values are not validated here: the
-   * API is the only validator. Every call sends an `Idempotency-Key`: the caller's, or a
-   * `crypto.randomUUID()` generated once per call.
+   * Only `to`, `subject`, `text`, `html` and `integration` are sent. The values are not
+   * validated here: the API is the only validator. Every call sends an `Idempotency-Key`: the
+   * caller's, or a `crypto.randomUUID()` generated once per call.
    * @param {import('../types/v1.js').components['schemas']['SendMessageRequest']} message - The message.
    * @param {object} [options] - Per-call options.
    * @param {AbortSignal} [options.signal] - Aborts the call; it then rejects with `ABORTED`.

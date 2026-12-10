@@ -64,12 +64,15 @@ break tooling that reads the contract.
 - No `servers` entry with a real host (omitted, or the relative `/`).
 - `info.version` is the **contract** version (`1.0.0`), never the Pidgey release version, so
   the route does not fingerprint the running build.
-- `POST /v1/messages` describes its request body, the `200` body (`{ status, smtp }`), the
+- `POST /v1/messages` describes its request body (including the optional `integration` string,
+  pattern `^[a-z0-9-]{1,64}$`, see [sending.md](sending.md#request-selector)), the `200` body (`{ status, smtp }`), the
   `Idempotency-Key` request header and the `Idempotent-Replayed` response header, and each
   status of its own errors table ([sending.md](sending.md#errors)), including the body-parser
   answers `400`, `413` and `415`; all errors use the envelope of
   [conventions/errors.md](../conventions/errors.md#envelope) (`error.code`, `error.message`,
   optional `error.details` and `error.smtp`).
+- Its `422` response documents both codes it can carry, `UNKNOWN_INTEGRATION` and
+  `IDEMPOTENCY_KEY_REUSED`.
 - The routing `404` ([conventions/errors.md](../conventions/errors.md#generic-errors)) is **not**
   listed on each operation. `info.description` says instead that any unmatched path or method
   answers `404 NOT_FOUND` with the error envelope.

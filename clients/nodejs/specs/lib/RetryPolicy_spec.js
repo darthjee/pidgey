@@ -75,6 +75,7 @@ describe('Retry policy', () => {
       ['NO_SMTP_CONNECTION', 409, false],
       ['IDEMPOTENCY_KEY_IN_USE', 409, true],
       ['IDEMPOTENCY_KEY_REUSED', 422, false],
+      ['UNKNOWN_INTEGRATION', 422, false],
       ['UNPROCESSABLE', 422, false],
       ['TOO_MANY_REQUESTS', 429, false],
       ['INTERNAL_SERVER_ERROR', 500, false],

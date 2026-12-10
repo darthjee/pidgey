@@ -45,6 +45,20 @@ describe('request', () => {
       expect(JSON.parse(body)).toEqual({ to: 'a@b.c', subject: 's', text: 't', html: '<p>h</p>' });
     });
 
+    it('sends integration as given', () => {
+      const body = buildBody({ to: 'a@b.c', subject: 's', text: 't', integration: 'Not A Slug' });
+
+      expect(JSON.parse(body)).toEqual({ to: 'a@b.c', subject: 's', text: 't', integration: 'Not A Slug' });
+    });
+
+    it('leaves the body unchanged when integration is omitted or undefined', () => {
+      const expected = '{"to":"a@b.c","subject":"s","text":"t","html":"h"}';
+      const message = { to: 'a@b.c', subject: 's', text: 't', html: 'h' };
+
+      expect(buildBody(message)).toBe(expected);
+      expect(buildBody({ ...message, integration: undefined })).toBe(expected);
+    });
+
     it('omits undefined values but keeps null and empty ones for the API to judge', () => {
       const body = buildBody({ to: 'a@b.c', subject: undefined, text: null, html: '' });
 
@@ -60,7 +74,7 @@ describe('request', () => {
     });
 
     it('lists the v1 fields', () => {
-      expect(MESSAGE_FIELDS).toEqual(['to', 'subject', 'text', 'html']);
+      expect(MESSAGE_FIELDS).toEqual(['to', 'subject', 'text', 'html', 'integration']);
     });
 
     for (const message of [undefined, null, [], [{ to: 'a' }], 'text', 42, true]) {

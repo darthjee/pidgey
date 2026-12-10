@@ -117,5 +117,7 @@ internal addresses (server-side request forgery). The policy, defined in
 
 ## Pending decisions
 
-- Whether `POST /v1/messages` requests may select a non-active connection explicitly (the
-  test email already does, see the endpoints above).
+None. Decided (#313): `POST /v1/messages` cannot select a non-active connection. Its
+[request selector](../api/endpoints/sending.md#request-selector) names an integration, and only
+that integration's active connection is ever used (the test email alone sends through any
+connection, by id).

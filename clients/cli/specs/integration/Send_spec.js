@@ -69,6 +69,25 @@ describe('pidgey against a real Pidgey (integration)', () => {
     expect(message.To.map((address) => address.Address)).toEqual([RECIPIENT]);
   }, SPEC_TIMEOUT_MS);
 
+  it('sends through a linked integration named by --integration', async () => {
+    const result = await send(env.token, { extra: ['--integration', 'default'] });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toBe('');
+    expectNoToken(result, env.token);
+    expect((await waitForMessage(env.mailpitUrl, subject)).Subject).toBe(subject);
+  }, SPEC_TIMEOUT_MS);
+
+  it('exits 1 with UNKNOWN_INTEGRATION for an unknown --integration', async () => {
+    const result = await send(env.token, { extra: ['--integration', 'no-such-integration'] });
+
+    expect(result.code).toBe(1);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('UNKNOWN_INTEGRATION');
+    expectNoToken(result, env.token);
+    expect(await findMessages(env.mailpitUrl, subject)).toHaveSize(0);
+  }, SPEC_TIMEOUT_MS);
+
   it('replays the same idempotency key and body without sending twice', async () => {
     const key = randomUUID();
     const first = await send(env.token, { extra: ['--idempotency-key', key] });

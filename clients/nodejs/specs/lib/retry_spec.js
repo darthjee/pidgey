@@ -58,6 +58,7 @@ describe('retry', () => {
           'SMTP_PROTOCOL_ERROR',
           'IDEMPOTENCY_KEY_IN_USE',
           'IDEMPOTENCY_KEY_REUSED',
+          'UNKNOWN_INTEGRATION',
           'INVALID_RESPONSE',
           'ABORTED',
           'CLIENT_CONFIGURATION',

@@ -162,6 +162,35 @@ final class IdempotencyKeysTest extends RepositoryTestCase
         $this->assertNotSame($absent, $swapped);
     }
 
+    public function testRequestHashWithoutASelectorKeepsTheValueOfStoredKeys(): void
+    {
+        $this->assertSame(
+            '76b20c8ecbc74d4c45f796fcf1b8ee39970f280929a1bb5185d01604d57e3668',
+            IdempotencyKeys::requestHash(new Message('to@example.com', 'Subject', 'Body', null)),
+        );
+    }
+
+    public function testRequestHashAppendsTheSelectorAfterHtml(): void
+    {
+        $this->assertSame(
+            hash(
+                'sha256',
+                '{"to":"to@example.com","subject":"Subject","text":"Body","html":null,"integration":"billing"}',
+            ),
+            IdempotencyKeys::requestHash(new Message('to@example.com', 'Subject', 'Body', null, 'billing')),
+        );
+    }
+
+    public function testRequestHashDistinguishesTheSelectors(): void
+    {
+        $none = IdempotencyKeys::requestHash(new Message('a@example.com', 's', 't', null));
+        $billing = IdempotencyKeys::requestHash(new Message('a@example.com', 's', 't', null, 'billing'));
+        $default = IdempotencyKeys::requestHash(new Message('a@example.com', 's', 't', null, 'default'));
+
+        $this->assertNotSame($none, $billing);
+        $this->assertNotSame($billing, $default);
+    }
+
     public function testAnUnknownKeyIsReservedAsInFlightWithTheLeaseAndTheTtl(): void
     {
         $result = $this->keys->begin($this->organizationId, self::KEY, $this->message());
