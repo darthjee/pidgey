@@ -195,6 +195,7 @@ final class SmtpConnectionRules
         return new SmtpConnection(
             $stored->id,
             $stored->organizationId,
+            $stored->integrationId,
             (string) ($fields[self::NAME] ?? $stored->name),
             (string) ($fields[self::HOST] ?? $stored->host),
             (int) ($fields[self::PORT] ?? $stored->port),

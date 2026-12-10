@@ -178,7 +178,11 @@ final class IntegrationsBackfillTest extends RepositoryTestCase
      */
     private function connection(int $organizationId, bool $active): int
     {
-        $id = $this->fixtures->smtpConnection(organizationId: $organizationId, active: $active);
+        $id = $this->fixtures->smtpConnection(
+            organizationId: $organizationId,
+            active: $active,
+            integrationId: null,
+        );
         $this->pdo->prepare('UPDATE smtp_connections SET updated_at = :updated_at WHERE id = :id')
             ->execute(['updated_at' => self::OLD_TIME, 'id' => $id]);
 

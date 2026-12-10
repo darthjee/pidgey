@@ -18,14 +18,14 @@ final class SmtpConnectionDeactivateHandler extends SmtpConnectionStateHandler
     /**
      * Deactivates the target only.
      *
-     * @param integer $organizationId The caller's organization.
-     * @param integer $id             Connection id.
+     * @param integer $integrationId Integration holding the connection.
+     * @param integer $id            Connection id.
      *
      * @return void
      */
-    protected function apply(int $organizationId, int $id): void
+    protected function apply(int $integrationId, int $id): void
     {
-        $this->connections->deactivate($organizationId, $id);
+        $this->connections->deactivate($integrationId, $id);
     }
 
     /**

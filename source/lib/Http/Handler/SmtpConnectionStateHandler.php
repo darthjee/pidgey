@@ -91,11 +91,10 @@ abstract class SmtpConnectionStateHandler extends RequestHandler
                 throw new LogicException("Organization {$organizationId} of the authenticated user does not exist.");
             }
 
-            if ($this->connections->lockInOrganization($organizationId, $id) === null) {
-                throw new NotFoundException(SmtpConnectionHandler::NOT_FOUND);
-            }
+            $target = $this->connections->lockInOrganization($organizationId, $id)
+                ?? throw new NotFoundException(SmtpConnectionHandler::NOT_FOUND);
 
-            $this->apply($organizationId, $id);
+            $this->apply($target->integrationId, $id);
 
             return $this->connections->lockInOrganization($organizationId, $id)
                 ?? throw new LogicException("SMTP connection {$id} vanished while locked.");
@@ -109,12 +108,12 @@ abstract class SmtpConnectionStateHandler extends RequestHandler
     /**
      * Changes the `active` flag; runs under the organization lock.
      *
-     * @param integer $organizationId The caller's organization.
-     * @param integer $id             Connection id, known to belong to the organization.
+     * @param integer $integrationId Integration holding the connection.
+     * @param integer $id            Connection id, known to belong to the organization.
      *
      * @return void
      */
-    abstract protected function apply(int $organizationId, int $id): void;
+    abstract protected function apply(int $integrationId, int $id): void;
 
     /**
      * Returns the operator log action name.

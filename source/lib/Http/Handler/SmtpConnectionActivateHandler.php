@@ -18,16 +18,16 @@ use Pidgey\Http\OperatorLog;
 final class SmtpConnectionActivateHandler extends SmtpConnectionStateHandler
 {
     /**
-     * Deactivates every other connection of the organization, then activates the target.
+     * Deactivates every other connection of the integration, then activates the target.
      *
-     * @param integer $organizationId The caller's organization.
-     * @param integer $id             Connection id.
+     * @param integer $integrationId Integration holding the connection.
+     * @param integer $id            Connection id.
      *
      * @return void
      */
-    protected function apply(int $organizationId, int $id): void
+    protected function apply(int $integrationId, int $id): void
     {
-        $this->connections->activate($organizationId, $id);
+        $this->connections->activate($integrationId, $id);
     }
 
     /**

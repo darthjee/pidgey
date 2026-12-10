@@ -14,13 +14,26 @@ use SensitiveParameter;
 /**
  * Reads and writes the `smtp_connections` table.
  *
+ * A connection belongs to the organization of its integration: every organization-scoped query
+ * joins `integrations` and filters on its `organization_id`. The `organization_id` column of
+ * `smtp_connections` is neither read nor written.
+ *
+ * Wherever a transaction locks a connection, it locks the integration row first (shared, or
+ * exclusive by the caller), so that writers of one integration cannot deadlock.
+ *
  * Stores the SMTP password as ciphertext only, as opaque bytes: encrypting it happens in the
  * service, before the call. Bound values are never put in an exception message.
  */
 final class SmtpConnectionRepository
 {
-    private const COLUMNS = 'id, organization_id, name, host, port, encryption, username, '
-        . 'password, from_address, active, created_at, updated_at';
+    private const COLUMNS = 'c.id, i.organization_id, c.integration_id, c.name, c.host, c.port, '
+        . 'c.encryption, c.username, c.password, c.from_address, c.active, c.created_at, c.updated_at';
+
+    private const JOIN = 'JOIN integrations i ON i.id = c.integration_id';
+
+    private const SELECT = 'SELECT ' . self::COLUMNS . ' FROM smtp_connections c ' . self::JOIN;
+
+    private const IN_ORGANIZATION = ' WHERE i.organization_id = :organization_id AND c.id = :id';
 
     /**
      * Creates the repository on the request's connection.
@@ -37,10 +50,10 @@ final class SmtpConnectionRepository
      *
      * `$encryptedPassword` is the ciphertext produced by the service, stored as opaque bytes.
      * The rule that `username` and password are both set or both empty, and deciding which
-     * connection is active, are the callers' jobs, as is passing an integration of the same
+     * connection is active, are the callers' jobs, as is passing an integration of the given
      * organization.
      *
-     * @param integer        $organizationId    Organization the connection belongs to.
+     * @param integer        $organizationId    Organization of the integration.
      * @param integer        $integrationId     Integration of that organization holding it.
      * @param string         $name              Label shown in the UI.
      * @param string         $host              SMTP server hostname.
@@ -52,7 +65,7 @@ final class SmtpConnectionRepository
      *
      * @return SmtpConnection
      *
-     * @throws PDOException   When the statement fails (e.g. an unknown organization).
+     * @throws PDOException   When the statement fails (e.g. an unknown integration).
      * @throws LogicException When the inserted row cannot be read back.
      */
     public function create(
@@ -68,11 +81,9 @@ final class SmtpConnectionRepository
     ): SmtpConnection {
         $statement = $this->pdo->prepare(
             'INSERT INTO smtp_connections '
-            . '(organization_id, integration_id, name, host, port, encryption, username, password, from_address) '
-            . 'VALUES (:organization_id, :integration_id, :name, :host, :port, :encryption, :username, '
-            . ':password, :from_address)',
+            . '(integration_id, name, host, port, encryption, username, password, from_address) '
+            . 'VALUES (:integration_id, :name, :host, :port, :encryption, :username, :password, :from_address)',
         );
-        $statement->bindValue('organization_id', $organizationId, PDO::PARAM_INT);
         $statement->bindValue('integration_id', $integrationId, PDO::PARAM_INT);
         $statement->bindValue('name', $name, PDO::PARAM_STR);
         $statement->bindValue('host', $host, PDO::PARAM_STR);
@@ -105,8 +116,7 @@ final class SmtpConnectionRepository
     public function findInOrganization(int $organizationId, int $id): ?SmtpConnection
     {
         return $this->fetchOne(
-            'SELECT ' . self::COLUMNS . ' FROM smtp_connections '
-            . 'WHERE organization_id = :organization_id AND id = :id',
+            self::SELECT . self::IN_ORGANIZATION,
             ['organization_id' => $organizationId, 'id' => $id],
         );
     }
@@ -145,7 +155,7 @@ final class SmtpConnectionRepository
         }
 
         return $this->fetchOne(
-            'SELECT c.' . str_replace(', ', ', c.', self::COLUMNS) . ' FROM api_token_integrations l '
+            'SELECT ' . self::COLUMNS . ' FROM api_token_integrations l '
             . 'JOIN integrations i ON i.id = l.integration_id '
             . 'JOIN smtp_connections c ON c.active_integration_id = i.id '
             . 'WHERE l.api_token_id = :api_token_id AND i.organization_id = :organization_id '
@@ -156,21 +166,22 @@ final class SmtpConnectionRepository
     }
 
     /**
-     * Lists the SMTP connections of one organization, in ascending id order.
+     * Lists the SMTP connections of one integration of an organization, in ascending id order.
      *
-     * @param integer $organizationId Organization the connections belong to.
+     * @param integer $organizationId Organization the integration must belong to.
+     * @param integer $integrationId  Integration holding the connections.
      *
-     * @return list<SmtpConnection> Empty when the organization has none.
+     * @return list<SmtpConnection> Empty when it has none, or is not of this organization.
      *
      * @throws PDOException When the statement fails.
      */
-    public function listByOrganization(int $organizationId): array
+    public function listByIntegration(int $organizationId, int $integrationId): array
     {
         $statement = $this->pdo->prepare(
-            'SELECT ' . self::COLUMNS . ' FROM smtp_connections '
-            . 'WHERE organization_id = :organization_id ORDER BY id',
+            self::SELECT . ' WHERE i.organization_id = :organization_id AND c.integration_id = :integration_id'
+            . ' ORDER BY c.id',
         );
-        $statement->execute(['organization_id' => $organizationId]);
+        $statement->execute(['organization_id' => $organizationId, 'integration_id' => $integrationId]);
 
         return array_map(
             static fn (array $row): SmtpConnection => SmtpConnection::fromRow($row),
@@ -189,7 +200,8 @@ final class SmtpConnectionRepository
     public function listIdsWithPassword(): array
     {
         $statement = $this->pdo->query(
-            'SELECT id, organization_id FROM smtp_connections WHERE password IS NOT NULL ORDER BY id',
+            'SELECT c.id, i.organization_id FROM smtp_connections c ' . self::JOIN
+            . ' WHERE c.password IS NOT NULL ORDER BY c.id',
         );
 
         return array_map(
@@ -214,7 +226,7 @@ final class SmtpConnectionRepository
     public function findEncryptedPassword(int $organizationId, int $id): ?string
     {
         return $this->fetchPassword(
-            'SELECT password FROM smtp_connections WHERE organization_id = :organization_id AND id = :id',
+            'SELECT c.password FROM smtp_connections c ' . self::JOIN . self::IN_ORGANIZATION,
             $organizationId,
             $id,
         );
@@ -222,7 +234,8 @@ final class SmtpConnectionRepository
 
     /**
      * Locks one connection (`SELECT … FOR UPDATE`) and reads its stored password bytes; must run
-     * inside a transaction, which holds the lock until it ends.
+     * inside a transaction, which holds the lock until it ends. The integration row is locked
+     * shared first.
      *
      * @param integer $organizationId Organization the connection must belong to.
      * @param integer $id             Primary key.
@@ -233,9 +246,10 @@ final class SmtpConnectionRepository
      */
     public function lockEncryptedPassword(int $organizationId, int $id): ?string
     {
+        $this->lockIntegrationOf($organizationId, $id);
+
         return $this->fetchPassword(
-            'SELECT password FROM smtp_connections '
-            . 'WHERE organization_id = :organization_id AND id = :id FOR UPDATE',
+            'SELECT c.password FROM smtp_connections c ' . self::JOIN . self::IN_ORGANIZATION . ' FOR UPDATE OF c',
             $organizationId,
             $id,
         );
@@ -259,8 +273,8 @@ final class SmtpConnectionRepository
         #[SensitiveParameter] string $encryptedPassword,
     ): void {
         $statement = $this->pdo->prepare(
-            'UPDATE smtp_connections SET password = :password, updated_at = updated_at '
-            . 'WHERE organization_id = :organization_id AND id = :id',
+            'UPDATE smtp_connections c ' . self::JOIN . ' SET c.password = :password, c.updated_at = c.updated_at'
+            . self::IN_ORGANIZATION,
         );
         $statement->bindValue('password', $encryptedPassword, PDO::PARAM_LOB);
         $statement->bindValue('organization_id', $organizationId, PDO::PARAM_INT);
@@ -270,7 +284,8 @@ final class SmtpConnectionRepository
 
     /**
      * Locks one connection of an organization (`SELECT … FOR UPDATE`) and reads it; must run
-     * inside a transaction, which holds the row lock until it ends.
+     * inside a transaction, which holds the row lock until it ends. Its integration row is
+     * locked shared first (a no-op for a caller already holding it exclusively).
      *
      * @param integer $organizationId Organization the connection must belong to.
      * @param integer $id             Primary key.
@@ -281,9 +296,10 @@ final class SmtpConnectionRepository
      */
     public function lockInOrganization(int $organizationId, int $id): ?SmtpConnection
     {
+        $this->lockIntegrationOf($organizationId, $id);
+
         return $this->fetchOne(
-            'SELECT ' . self::COLUMNS . ' FROM smtp_connections '
-            . 'WHERE organization_id = :organization_id AND id = :id FOR UPDATE',
+            self::SELECT . self::IN_ORGANIZATION . ' FOR UPDATE OF c',
             ['organization_id' => $organizationId, 'id' => $id],
         );
     }
@@ -313,11 +329,11 @@ final class SmtpConnectionRepository
         bool $passwordChanged,
         #[SensitiveParameter] ?string $encryptedPassword,
     ): void {
-        $password = $passwordChanged ? ', password = :password' : '';
+        $password = $passwordChanged ? ', c.password = :password' : '';
         $statement = $this->pdo->prepare(
-            'UPDATE smtp_connections SET name = :name, host = :host, port = :port, '
-            . 'encryption = :encryption, username = :username, from_address = :from_address' . $password
-            . ' WHERE organization_id = :organization_id AND id = :id',
+            'UPDATE smtp_connections c ' . self::JOIN . ' SET c.name = :name, c.host = :host, c.port = :port, '
+            . 'c.encryption = :encryption, c.username = :username, c.from_address = :from_address' . $password
+            . self::IN_ORGANIZATION,
         );
         $statement->bindValue('name', $merged->name, PDO::PARAM_STR);
         $statement->bindValue('host', $merged->host, PDO::PARAM_STR);
@@ -356,7 +372,7 @@ final class SmtpConnectionRepository
     public function delete(int $organizationId, int $id): bool
     {
         $statement = $this->pdo->prepare(
-            'DELETE FROM smtp_connections WHERE organization_id = :organization_id AND id = :id',
+            'DELETE c FROM smtp_connections c ' . self::JOIN . self::IN_ORGANIZATION,
         );
         $statement->execute(['organization_id' => $organizationId, 'id' => $id]);
 
@@ -364,50 +380,89 @@ final class SmtpConnectionRepository
     }
 
     /**
-     * Makes one connection the organization's only active connection: first deactivates every
-     * other connection of the organization, then activates the target, so the unique index on
-     * `active_organization_id` is never hit.
+     * Deletes every connection of one integration, active or not.
      *
-     * Must run inside a transaction that already holds the organization row lock
-     * (OrganizationRepository::lockForUpdate()); this is documented, not checked.
+     * Must run inside a transaction that already holds the row lock of an integration of the
+     * caller's organization (IntegrationRepository::lockForUpdate()); this is documented, not
+     * checked.
      *
-     * @param integer $organizationId Organization the connection belongs to.
-     * @param integer $id             Primary key of the connection to activate.
+     * @param integer $integrationId Integration holding the connections.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function deleteByIntegration(int $integrationId): void
+    {
+        $this->pdo->prepare('DELETE FROM smtp_connections WHERE integration_id = :integration_id')
+            ->execute(['integration_id' => $integrationId]);
+    }
+
+    /**
+     * Makes one connection the only active connection of its integration: first deactivates every
+     * other connection of the integration, then activates the target, so the unique index on
+     * `active_integration_id` is never hit. Connections of other integrations are not touched.
+     *
+     * Must run inside a transaction that already holds the integration row lock
+     * (IntegrationRepository::lockForUpdate()); this is documented, not checked.
+     *
+     * @param integer $integrationId Integration of the caller's organization holding it.
+     * @param integer $id            Primary key of the connection to activate.
      *
      * @return void
      *
      * @throws PDOException When a statement fails.
      */
-    public function activate(int $organizationId, int $id): void
+    public function activate(int $integrationId, int $id): void
     {
-        $params = ['organization_id' => $organizationId, 'id' => $id];
+        $params = ['integration_id' => $integrationId, 'id' => $id];
         $this->pdo->prepare(
             'UPDATE smtp_connections SET active = FALSE '
-            . 'WHERE organization_id = :organization_id AND id <> :id AND active = TRUE',
+            . 'WHERE integration_id = :integration_id AND id <> :id AND active = TRUE',
         )->execute($params);
         $this->pdo->prepare(
-            'UPDATE smtp_connections SET active = TRUE WHERE organization_id = :organization_id AND id = :id',
+            'UPDATE smtp_connections SET active = TRUE WHERE integration_id = :integration_id AND id = :id',
         )->execute($params);
     }
 
     /**
      * Makes one connection inactive; other connections are never changed.
      *
-     * Must run inside a transaction that already holds the organization row lock
-     * (OrganizationRepository::lockForUpdate()); this is documented, not checked.
+     * Must run inside a transaction that already holds the integration row lock
+     * (IntegrationRepository::lockForUpdate()); this is documented, not checked.
      *
-     * @param integer $organizationId Organization the connection belongs to.
-     * @param integer $id             Primary key of the connection to deactivate.
+     * @param integer $integrationId Integration of the caller's organization holding it.
+     * @param integer $id            Primary key of the connection to deactivate.
      *
      * @return void
      *
      * @throws PDOException When the statement fails.
      */
-    public function deactivate(int $organizationId, int $id): void
+    public function deactivate(int $integrationId, int $id): void
     {
         $this->pdo->prepare(
-            'UPDATE smtp_connections SET active = FALSE WHERE organization_id = :organization_id AND id = :id',
-        )->execute(['organization_id' => $organizationId, 'id' => $id]);
+            'UPDATE smtp_connections SET active = FALSE WHERE integration_id = :integration_id AND id = :id',
+        )->execute(['integration_id' => $integrationId, 'id' => $id]);
+    }
+
+    /**
+     * Locks, shared, the integration row of one connection of an organization, if there is one.
+     * The connection row is read without a lock.
+     *
+     * @param integer $organizationId Organization the connection must belong to.
+     * @param integer $id             Primary key of the connection.
+     *
+     * @return void
+     *
+     * @throws PDOException When the statement fails.
+     */
+    private function lockIntegrationOf(int $organizationId, int $id): void
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT i.id, i.name FROM smtp_connections c ' . self::JOIN . self::IN_ORGANIZATION . ' FOR SHARE OF i',
+        );
+        $statement->execute(['organization_id' => $organizationId, 'id' => $id]);
+        $statement->closeCursor();
     }
 
     /**

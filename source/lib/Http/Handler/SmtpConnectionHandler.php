@@ -41,7 +41,7 @@ final class SmtpConnectionHandler extends RequestHandler
      * Builds the handler.
      *
      * @param SmtpConnectionRepository $connections The `smtp_connections` repository.
-     * @param Transaction              $transaction Runs the update atomically.
+     * @param Transaction              $transaction Runs the update and the delete atomically.
      * @param PasswordCipher           $cipher      Encrypts a new SMTP password.
      * @param OperatorLog              $operatorLog Writes the operator log line.
      */
@@ -172,7 +172,8 @@ final class SmtpConnectionHandler extends RequestHandler
     }
 
     /**
-     * Deletes the connection (active or not) and answers `204`.
+     * Deletes the connection (active or not) and answers `204`; deleting the active one leaves
+     * its integration with none.
      *
      * @param AuthenticatedUser $user The caller.
      * @param integer           $id   Connection id.
@@ -180,12 +181,20 @@ final class SmtpConnectionHandler extends RequestHandler
      * @return Response
      *
      * @throws NotFoundException When no connection of the organization has this id.
+     * @throws Throwable         When a step of the delete fails.
      */
     private function delete(AuthenticatedUser $user, int $id): Response
     {
-        if (!$this->connections->delete($user->organizationId(), $id)) {
-            throw new NotFoundException(self::NOT_FOUND);
-        }
+        $organizationId = $user->organizationId();
+
+        // The lock takes the integration row before the connection row, as every other writer.
+        $this->transaction->run(function () use ($organizationId, $id): void {
+            if ($this->connections->lockInOrganization($organizationId, $id) === null) {
+                throw new NotFoundException(self::NOT_FOUND);
+            }
+
+            $this->connections->delete($organizationId, $id);
+        });
 
         $this->operatorLog->record(OperatorLog::SMTP_CONNECTION_DELETE, $user->id, $user->organizationId(), $id);
 

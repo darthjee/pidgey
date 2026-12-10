@@ -101,7 +101,10 @@ final class SmtpConnectionsHandler extends RequestHandler
     {
         $items = array_map(
             static fn (SmtpConnection $connection): SmtpConnectionPayload => new SmtpConnectionPayload($connection),
-            $this->connections->listByOrganization($user->organizationId()),
+            $this->connections->listByIntegration(
+                $user->organizationId(),
+                $this->integrations->requireDefault($user->organizationId())->id,
+            ),
         );
 
         return new JsonResponse(['smtpConnections' => $items], 200);

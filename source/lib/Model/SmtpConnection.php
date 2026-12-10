@@ -9,7 +9,8 @@ use LogicException;
 use UnexpectedValueException;
 
 /**
- * A row of the `smtp_connections` table: one organization SMTP connection.
+ * A row of the `smtp_connections` table: one SMTP connection of an integration.
+ * `organizationId` is the integration's, read through a join.
  *
  * Holds the encrypted password bytes only, never a plain-text password; the bytes are kept out
  * of var_dump() / print_r() output (see __debugInfo()).
@@ -20,7 +21,8 @@ final readonly class SmtpConnection
      * Builds the entity from its column values.
      *
      * @param integer           $id                Primary key.
-     * @param integer           $organizationId    Organization the connection belongs to.
+     * @param integer           $organizationId    Organization of the connection's integration.
+     * @param integer           $integrationId     Integration holding the connection.
      * @param string            $name              Label shown in the UI.
      * @param string            $host              SMTP server hostname.
      * @param integer           $port              SMTP port.
@@ -30,7 +32,7 @@ final readonly class SmtpConnection
      *                                             stored in the `password` column (never plain
      *                                             text).
      * @param string            $fromAddress       Envelope sender and `From:` header.
-     * @param boolean           $active            Whether this is the organization's active
+     * @param boolean           $active            Whether this is the integration's active
      *                                             connection.
      * @param DateTimeImmutable $createdAt         Creation time, in UTC.
      * @param DateTimeImmutable $updatedAt         Last update time, in UTC.
@@ -38,6 +40,7 @@ final readonly class SmtpConnection
     public function __construct(
         public int $id,
         public int $organizationId,
+        public int $integrationId,
         public string $name,
         public string $host,
         public int $port,
@@ -54,7 +57,7 @@ final readonly class SmtpConnection
     /**
      * Builds the entity from a `FETCH_ASSOC` row keyed by column name.
      *
-     * @param array<string, mixed> $row Row holding every column of the table.
+     * @param array<string, mixed> $row Row holding every column the entity reads.
      *
      * @return self
      *
@@ -67,6 +70,7 @@ final readonly class SmtpConnection
         return new self(
             Row::int($row, 'id'),
             Row::int($row, 'organization_id'),
+            Row::int($row, 'integration_id'),
             Row::string($row, 'name'),
             Row::string($row, 'host'),
             Row::int($row, 'port'),
@@ -101,6 +105,7 @@ final readonly class SmtpConnection
         return [
             'id' => $this->id,
             'organizationId' => $this->organizationId,
+            'integrationId' => $this->integrationId,
             'name' => $this->name,
             'host' => $this->host,
             'port' => $this->port,
