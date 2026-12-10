@@ -57,12 +57,21 @@ describe('HashRouteResolver', () => {
     expect(new HashRouteResolver(() => '#/api-tokens/new').getPage()).toBe('api-token-new');
   });
 
-  it('resolves the smtp-connections route', () => {
-    expect(new HashRouteResolver(() => '#/smtp-connections').getPage()).toBe('smtp-connections');
+  [
+    ['#/integrations', 'integrations'],
+    ['#/integrations/new', 'integration-new'],
+    ['#/integrations/3', 'integration'],
+    ['#/integrations/3/smtp-connections/new', 'smtp-connection-new'],
+  ].forEach(([hash, page]) => {
+    it(`resolves ${hash} to ${page}`, () => {
+      expect(new HashRouteResolver(() => hash).getPage()).toBe(page);
+    });
   });
 
-  it('resolves the smtp-connection-new route before the list', () => {
-    expect(new HashRouteResolver(() => '#/smtp-connections/new').getPage()).toBe('smtp-connection-new');
+  ['#/smtp-connections', '#/smtp-connections/new'].forEach((hash) => {
+    it(`no longer resolves the removed ${hash} route, falling back to home`, () => {
+      expect(new HashRouteResolver(() => hash).getPage()).toBe('home');
+    });
   });
 
   it('resolves the smtp-connection-edit route with an id', () => {

@@ -5,7 +5,6 @@ import LoginModal from '../../../../../assets/js/components/common/loginModal/Lo
 import ModalRedirect from '../../../../../assets/js/components/common/ModalRedirect.jsx';
 import ResetPasswordLanding from '../../../../../assets/js/components/resources/accounts/pages/ResetPasswordLanding.jsx';
 import Organization from '../../../../../assets/js/components/resources/organization/pages/Organization.jsx';
-import SmtpConnections from '../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnections.jsx';
 import SmtpConnectionNew from '../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnectionNew.jsx';
 import SmtpConnectionEdit from '../../../../../assets/js/components/resources/smtpConnections/pages/SmtpConnectionEdit.jsx';
 import ApiTokens from '../../../../../assets/js/components/resources/apiTokens/pages/ApiTokens.jsx';
@@ -62,9 +61,12 @@ describe('AppHelper', () => {
   });
 
   it('renders the SMTP connection pages for their keys', () => {
-    expect(partsOf('smtp-connections').page.type).withContext('list').toBe(SmtpConnections);
     expect(partsOf('smtp-connection-new').page.type).withContext('new').toBe(SmtpConnectionNew);
     expect(partsOf('smtp-connection-edit').page.type).withContext('edit').toBe(SmtpConnectionEdit);
+  });
+
+  it('falls back to the home page for the removed smtp-connections key', () => {
+    expect(partsOf('smtp-connections').page.type).toBe(partsOf('home').page.type);
   });
 
   it('renders the organization page for the organization key', () => {
