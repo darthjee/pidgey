@@ -14,6 +14,7 @@ use Pidgey\Auth\RequireSendScope;
 use Pidgey\Container;
 use Pidgey\Http\Handler\ApiTokenHandler;
 use Pidgey\Http\Handler\ApiTokensHandler;
+use Pidgey\Http\Handler\IntegrationsHandler;
 use Pidgey\Http\HandlerFactory;
 use Pidgey\Http\Middleware;
 use Pidgey\Http\RequestHandler;
@@ -66,6 +67,21 @@ final class HandlerFactoryRoutesTest extends TestCase
         $this->assertInstanceOf($handlerClass, $handler);
         $this->assertInstanceOf(RequestHandler::class, $handler);
         $this->assertSame($middlewareClasses, array_map(static fn (Middleware $m): string => $m::class, $middlewares));
+    }
+
+    public function testTheIntegrationListRouteResolvesToItsHandler(): void
+    {
+        /** @var Router $router */
+        $router = require __DIR__ . '/../../../config/routes.php';
+        $handlers = [];
+
+        foreach ($router->routes() as $route) {
+            if (str_starts_with($route->pattern(), '/integrations')) {
+                $handlers[$route->method() . ' ' . $route->pattern()] = $route->handlerClass();
+            }
+        }
+
+        $this->assertSame(['GET /integrations.json' => IntegrationsHandler::class], $handlers);
     }
 
     public function testApiTokenRoutesResolveToTheirHandlers(): void

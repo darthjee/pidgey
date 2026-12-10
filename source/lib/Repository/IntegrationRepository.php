@@ -8,6 +8,7 @@ use LogicException;
 use PDO;
 use PDOException;
 use Pidgey\Model\Integration;
+use Pidgey\Model\IntegrationOverview;
 
 /**
  * Reads and writes the `integrations` table. Every query is scoped by organization.
@@ -70,6 +71,32 @@ final class IntegrationRepository
         $row = $statement->fetch(PDO::FETCH_ASSOC);
 
         return $row === false ? null : Integration::fromRow($row);
+    }
+
+    /**
+     * Lists the integrations of an organization in ascending id order, each with the id of its
+     * active SMTP connection (at most one, by the unique `active_integration_id`).
+     *
+     * @param integer $organizationId Organization the integrations belong to.
+     *
+     * @return list<IntegrationOverview> Empty when the organization has none.
+     *
+     * @throws PDOException When the statement fails.
+     */
+    public function listByOrganization(int $organizationId): array
+    {
+        $statement = $this->pdo->prepare(
+            'SELECT i.id, i.organization_id, i.slug, i.name, i.enabled, i.created_at, i.updated_at,'
+            . ' c.id AS active_smtp_connection_id FROM integrations i'
+            . ' LEFT JOIN smtp_connections c ON c.active_integration_id = i.id'
+            . ' WHERE i.organization_id = :organization_id ORDER BY i.id',
+        );
+        $statement->execute(['organization_id' => $organizationId]);
+
+        return array_map(
+            static fn (array $row): IntegrationOverview => IntegrationOverview::fromRow($row),
+            $statement->fetchAll(PDO::FETCH_ASSOC),
+        );
     }
 
     /**
