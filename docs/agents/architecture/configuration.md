@@ -207,9 +207,9 @@ Used by [api/endpoints/auth/recovery.md](../api/endpoints/auth/recovery.md) and
 | `ACCOUNT_EDIT_LOCK_TTL` | `300` (5 min) | Lock duration, in seconds: `locked_until = now + TTL` (see [account.md](../api/endpoints/auth/account.md#lockout)). |
 
 There is no mail-enabled flag and there are no `SYSTEM_SMTP_*` settings: system emails are
-sent through the system organization's active SMTP connection (see
-[recovery.md](../api/endpoints/auth/recovery.md#recovery-email)). How the system organization is
-marked is still a **Pending decision**
+sent through an SMTP connection of the system organization (see
+[recovery.md](../api/endpoints/auth/recovery.md#recovery-email)). Which connection, and how the
+system organization is marked, are still **Pending decisions**
 ([recovery.md](../api/endpoints/auth/recovery.md#pending-decisions)); until it is decided there
 is no system organization and no system email is sent.
 

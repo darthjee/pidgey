@@ -44,7 +44,7 @@ Layers, with dependencies flowing downward only (HTTP → Services → Repositor
 | --- | --- |
 | `Pidgey\Http\` | Request/Response, router, request handlers, middlewares (cookie-session gate, Bearer-token auth), JSON encoding. No SQL, no SMTP. See [request-handler.md](request-handler.md). |
 | `Pidgey\Service\` | Business logic (registration, login, token issuing/revocation, sending a message). Orchestrates repositories and transport. |
-| `Pidgey\Repository\` | All SQL, through PDO prepared statements. Every organization-scoped query filters by `organization_id`. |
+| `Pidgey\Repository\` | All SQL, through PDO prepared statements. Every organization-scoped query filters by `organization_id` (SMTP connections through `integrations.organization_id`). |
 | `Pidgey\Model\` | Entities and values: Organization, User, SmtpConnection, ApiToken, Message, SendOutcome. |
 | `Pidgey\Smtp\` | SMTP transport: connect, TLS/SSL, auth, send, map failures to the error taxonomy. |
 | `Pidgey\Infra\` | Configuration loading (env vars), PDO factory, logger factory (monolog), migrations runner. |
