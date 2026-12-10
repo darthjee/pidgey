@@ -11,6 +11,16 @@ function formatDate(value) {
 }
 
 /**
+ * Format the names of the token's linked integrations, in the API order.
+ *
+ * @param {{name: string}[]} integrations - The linked integrations.
+ * @returns {string} The names joined with `, `, or a dash when there is none.
+ */
+function formatIntegrations(integrations) {
+  return integrations.map((integration) => integration.name).join(', ') || '—';
+}
+
+/**
  * Render the status / action cell: the Revoked badge with the revocation date on a revoked
  * token, otherwise the Revoke button.
  *
@@ -38,9 +48,9 @@ function renderStatus(token, onRevoke) {
 /**
  * One row of the API tokens table.
  *
- * @description Shows the token's name, display prefix, scopes, creation and last-use dates
- * ("Never" when it was never used), and either the Revoked badge (revoked token) or the Revoke
- * button (active token).
+ * @description Shows the token's name, display prefix, scopes, linked integrations (read-only,
+ * revoked tokens included), creation and last-use dates ("Never" when it was never used), and
+ * either the Revoked badge (revoked token) or the Revoke button (active token).
  * @param {object} props - Component props.
  * @param {object} props.token - The row's API token item.
  * @param {Function} props.onRevoke - Click handler, already bound to the row's token.
@@ -52,6 +62,7 @@ export default function ApiTokenRow({ token, onRevoke }) {
       <td>{token.name}</td>
       <td><code>{token.tokenPrefix}</code>…</td>
       <td>{token.scopes.join(', ')}</td>
+      <td>{formatIntegrations(token.integrations)}</td>
       <td>{formatDate(token.createdAt)}</td>
       <td>{token.lastUsedAt === null ? 'Never' : formatDate(token.lastUsedAt)}</td>
       <td>{renderStatus(token, onRevoke)}</td>

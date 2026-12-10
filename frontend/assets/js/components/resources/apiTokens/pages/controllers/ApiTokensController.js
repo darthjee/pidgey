@@ -5,8 +5,8 @@ import ApiTokensClient from '../../../../../client/ApiTokensClient.js';
  *
  * @type {string}
  */
-export const REVOKE_CONFIRM_MESSAGE = 'Revoke this API token? Integrations using it stop working '
-  + 'immediately. This cannot be undone.';
+export const REVOKE_CONFIRM_MESSAGE = 'Revoke this API token? Clients using it will stop being '
+  + 'able to send immediately. This cannot be undone.';
 
 /**
  * List error shown when the token to revoke no longer exists (`404`).

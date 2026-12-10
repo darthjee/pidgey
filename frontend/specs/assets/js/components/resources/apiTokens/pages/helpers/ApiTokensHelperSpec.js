@@ -1,15 +1,9 @@
 import ApiTokensHelper from '../../../../../../../../assets/js/components/resources/apiTokens/pages/helpers/ApiTokensHelper.jsx';
 import { renderedOutput } from '../../../../../../../support/renderedOutput.js';
+import loadFixture from '../../../../../../../support/loadFixture.js';
 
 describe('ApiTokensHelper', () => {
-  const first = {
-    id: 1, name: 'First', tokenPrefix: 'pdg_', scopes: ['send'],
-    createdAt: '2026-10-17T12:00:00.000Z', lastUsedAt: null, revokedAt: null,
-  };
-  const second = {
-    id: 2, name: 'Second', tokenPrefix: 'pdg_', scopes: ['send'],
-    createdAt: '2026-10-18T12:00:00.000Z', lastUsedAt: null, revokedAt: '2026-10-19T12:00:00.000Z',
-  };
+  const [first, second] = loadFixture('apiTokens/list').apiTokens;
 
   const buildHandlers = () => ({
     onRevoke: jasmine.createSpy('onRevoke').and.returnValue(jasmine.createSpy('handler')),
@@ -61,7 +55,13 @@ describe('ApiTokensHelper', () => {
       const page = renderPage(buildState({ tokens: [first, second] }));
 
       expect(page.containsTag('table')).withContext('table').toBeTrue();
-      expect(page.containsInOrder('>First<', '>Second<')).withContext('order').toBeTrue();
+      expect(page.containsInOrder('>Legacy script<', '>Shop backend<')).withContext('order').toBeTrue();
+    });
+
+    it('renders the Integrations column header after Scopes', () => {
+      const page = renderPage(buildState({ tokens: [first] }));
+
+      expect(page.containsInOrder('>Scopes</th>', '>Integrations</th>', '>Created</th>')).toBeTrue();
     });
 
     it('binds the Revoke action of each row to its token', () => {
