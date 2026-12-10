@@ -200,7 +200,8 @@ Request:
   through [activate](#post-smtp-connectionsidactivatejson).
 - The connection is placed in the organization's
   [`default` integration](../../../organizations/data-model/integrations.md#the-default-integration)
-  (created if missing, in the create's transaction). The integration is neither accepted in the
+  (read in the create's transaction, never created here: an organization without one is a
+  data error and answers `500 INTERNAL_ERROR`). The integration is neither accepted in the
   request nor returned.
 - **Ordering**, in the create's transaction: `INSERT` the row with `password = NULL`, read
   the new id (`lastInsertId`), encrypt the password with the associated data built from the

@@ -92,7 +92,7 @@ so the web server only needs to serve `index.html`.
 | `#/smtp-connections/new` | New SMTP connection: create form (see [SMTP connection form](#smtp-connection-form)). |
 | `#/smtp-connections/:id/edit` | Edit SMTP connection: edit form; the password is write-only (see [SMTP connection form](#smtp-connection-form)). |
 | `#/api-tokens` | API tokens: list the organization's tokens, including revoked ones, and revoke (every logged-in, approved user; see [API tokens screens](#api-tokens-screens)). |
-| `#/api-tokens/new` | New API token: create form, then the plain token shown **once** (see [API token create](#api-token-create)). |
+| `#/api-tokens/new` | New API token: create form, with the integrations to link, then the plain token shown **once** (see [API token create](#api-token-create)). |
 
 - Unknown routes fall back to home.
 - The header shows links according to the auth state:
@@ -227,7 +227,9 @@ and **From address**.
 ### API tokens screens
 
 Use `ApiTokensClient` (the three `/api-tokens*.json` endpoints,
-[api/endpoints/pidgey-admin/api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md)).
+[api/endpoints/pidgey-admin/api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md)) and, on
+the create screen, `IntegrationsClient`
+([`GET /integrations.json`](../api/endpoints/pidgey-admin/integrations.md)).
 Every user of the organization has the same access; there is no admin check. A `401` goes
 through the usual refresh / login-modal flow (see [On `401` and `403`](#on-401-and-403)); when
 the session ended, the screen stays idle.
@@ -238,22 +240,38 @@ the session ended, the screen stays idle.
   when it fails. An empty list shows "No API tokens yet.". A **New token** button links to
   `#/api-tokens/new`.
 - **Rows:** in the API order (id ascending): `name`, `tokenPrefix` (followed by "…"), `scopes`,
-  `createdAt` and `lastUsedAt` ("Never" when `null`), dates in the user's locale.
+  **Integrations** (the names of the linked integrations, in the API order, joined by ", ";
+  "—" when there is none; read-only), `createdAt` and `lastUsedAt` ("Never" when `null`), dates
+  in the user's locale.
 - **Revoked tokens** (`revokedAt` set) stay in the list with a **Revoked** badge and their
   `revokedAt` date, and have no Revoke button.
-- **Revoke** (active tokens only): asks for confirmation first (integrations using the token
-  stop working immediately; there is no un-revoke). On success the list is reloaded, so
+- **Revoke** (active tokens only): asks for confirmation first ("Revoke this API token? Clients
+  using it will stop being able to send immediately. This cannot be undone."). On success the list is reloaded, so
   `revokedAt` comes from the API. A `404` reloads the list and shows "This API token no longer
   exists."; any other error is shown as a list error.
 
 #### API token create
 
-- **Fields:** **Name** and one **Scopes** checkbox per known scope; only `send` exists today and
-  it is checked by default.
-- **Validation:** the name, after trimming, must be 1–255 characters and at least one scope
-  must be checked; otherwise inline errors are shown and no call is made. The trimmed name is
-  sent. A `400 VALIDATION_FAILED` shows its details on the name / scopes fields; any other
-  error (or a detail matching no field) is shown as a submit error.
+- **Fields:** **Name**, one **Scopes** checkbox per known scope (only `send` exists today and
+  it is checked by default) and **Integrations**.
+- **Integrations:** a mandatory multi-select (one checkbox per integration, loaded with
+  `GET /integrations.json`), each option showing `Name (slug)`.
+  - An integration that is disabled or has no active connection is marked "(cannot send now)"
+    and can still be selected, since the API accepts it and its state may change.
+  - When the organization has exactly one integration it is **preselected**; with two or more,
+    none is.
+  - The field states: "A token's integrations cannot be changed later. To change them, create a
+    new token and revoke this one."
+- **Integrations load:** the field shows a spinner while loading and an error message when the
+  load fails. With no integration at all it says "An integration is needed before a token can be
+  created.". **Create** is disabled while loading, after a failed load, after the session ended
+  and when there is no integration.
+- **Validation:** the name, after trimming, must be 1–255 characters, and at least one scope and
+  one integration must be checked ("Select at least one integration"); otherwise inline errors
+  are shown and no call is made. The trimmed name, the scopes and the selected ids
+  (`integrationIds`) are sent. A `400 VALIDATION_FAILED` shows its details on the name, scopes
+  or integrations field (e.g. when a selected integration no longer exists); any other error
+  (or a detail matching no field) is shown as a submit error.
 - **One-time token panel:** on success the form is replaced by a panel with a warning ("Copy
   this token now. It cannot be shown again."), the plain `token` in a read-only field, a
   **Copy** button and a **Done** link back to `#/api-tokens`. Copy uses

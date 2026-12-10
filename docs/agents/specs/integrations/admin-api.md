@@ -1,7 +1,11 @@
 # Integrations: Admin API (spec)
 
-Part of the [integrations spec](../integrations.md) (**not built yet**, epic #311). Tables and
-invariants are in [data-model.md](data-model.md).
+Part of the [integrations spec](../integrations.md) (epic #311). Tables and
+invariants are in [data-model.md](data-model.md). **Built** (S2, #318):
+[`GET /integrations.json`](#get-integrationsjson) with the [integration item](#integration-item),
+and the [API tokens](#api-tokens) section; as built in
+[integrations.md](../../api/endpoints/pidgey-admin/integrations.md) and
+[api-tokens.md](../../api/endpoints/pidgey-admin/api-tokens.md). The rest is not built.
 
 The shared rules of the admin surface are **unchanged** and stay in
 [api/endpoints/pidgey-admin.md](../../api/endpoints/pidgey-admin.md): access (cookie session of
@@ -505,11 +509,13 @@ Request:
 | `integrationIds` | **required**; non-empty array of integers, each the id of an integration of the organization. **Duplicates are removed** before storing, like `scopes` |
 
 - An empty array, an unknown id and another organization's id all answer
-  `400 VALIDATION_FAILED` with **the same message**, so the response is not an oracle for
-  foreign ids. A missing field, a value that is not an array and a non-integer element are
-  `400 VALIDATION_FAILED` as well.
-- **Pending decision:** the text of that shared message (it starts with `integrationIds`), and
-  whether a missing or wrong-type value uses it too.
+  `400 VALIDATION_FAILED` with **the same message**
+  (`integrationIds must be a non-empty list of the organization's integrations`), so the
+  response is not an oracle for foreign ids.
+- A missing field or a value that is not an array answers `integrationIds must be an array`,
+  and a non-integer element `each value in integrationIds must be an integer`. When each is
+  reported is in
+  [api-tokens.md](../../api/endpoints/pidgey-admin/api-tokens.md#integrationids-messages).
 - **Disabled integrations** and integrations **without an active connection** are accepted:
   their state may change later.
 

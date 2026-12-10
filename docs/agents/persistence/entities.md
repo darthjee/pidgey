@@ -16,7 +16,8 @@
   | `integrations` | `Integration` |
   | `smtp_connections` | `SmtpConnection` |
 
-  The join table `api_token_integrations` has no entity: nothing reads its rows as objects.
+  The join table `api_token_integrations` has no entity: its rows are only read joined with
+  `integrations`.
 
 - `final readonly class`, with **public promoted constructor properties**, one per column.
   No setters, no behaviour that touches the database. A change is a repository call; the
