@@ -92,6 +92,49 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertSame(1, $this->sentCount());
     }
 
+    public function testTheSameKeyWithTheSameSelectorIsReplayed(): void
+    {
+        $account = $this->account();
+        $body = [...self::MESSAGE, 'integration' => 'default'];
+
+        $first = $this->post($account['token'], $body, ['Idempotency-Key' => self::KEY]);
+        $second = $this->post($account['token'], $body, ['Idempotency-Key' => self::KEY]);
+
+        $this->assertSame(200, $first->status(), $first->body());
+        $this->assertSame($first->body(), $second->body());
+        $this->assertSame('true', self::replayed($second));
+        $this->assertSame(1, $this->sentCount());
+    }
+
+    /**
+     * @return array<string, array{array<string, string>, array<string, string>}>
+     */
+    public static function selectorChanges(): array
+    {
+        return [
+            'another selector' => [['integration' => 'default'], ['integration' => 'billing']],
+            'selector added' => [[], ['integration' => 'default']],
+            'selector removed' => [['integration' => 'default'], []],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $before
+     * @param array<string, string> $after
+     */
+    #[DataProvider('selectorChanges')]
+    public function testTheSameKeyWithAChangedSelectorAnswers422(array $before, array $after): void
+    {
+        $account = $this->account();
+        $first = $this->post($account['token'], [...self::MESSAGE, ...$before], ['Idempotency-Key' => self::KEY]);
+
+        $response = $this->post($account['token'], [...self::MESSAGE, ...$after], ['Idempotency-Key' => self::KEY]);
+
+        $this->assertSame(200, $first->status(), $first->body());
+        $this->assertError($response, 422, 'IDEMPOTENCY_KEY_REUSED');
+        $this->assertSame(1, $this->sentCount());
+    }
+
     public function testAnInFlightKeyWithinTheLeaseAnswers409(): void
     {
         $account = $this->account();
