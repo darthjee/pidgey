@@ -1,7 +1,7 @@
 # Authentication
 
 Sending mail needs an API token, and a token cannot be obtained with a token.
-This page covers the whole credential path: log in, create a token with the `send` scope, send it, list it and revoke it.
+This page covers the whole credential path: log in, find your integration, create a token with the `send` scope, send it, list it and revoke it.
 
 ## Prerequisites
 
@@ -28,10 +28,26 @@ Expected output (`201`):
 }
 ```
 
-Create a token with that cookie:
+A token is linked to one or more **integrations** of your organization. List them with that cookie to find their ids:
 
 ```bash
-curl -sS -X POST https://pidgey.example.com/api-tokens.json -b cookies.txt -H 'Content-Type: application/json' -d '{"name":"Shop backend","scopes":["send"]}'
+curl -sS https://pidgey.example.com/integrations.json -b cookies.txt
+```
+
+Expected output (`200`):
+
+```json
+{
+  "integrations": [
+    { "id": 1, "slug": "default", "name": "Default", "enabled": true, "activeSmtpConnectionId": 4, "createdAt": "2026-12-02T19:50:00.000Z", "updatedAt": "2026-12-02T19:50:00.000Z" }
+  ]
+}
+```
+
+Create a token for the integration with `id` `1`:
+
+```bash
+curl -sS -X POST https://pidgey.example.com/api-tokens.json -b cookies.txt -H 'Content-Type: application/json' -d '{"name":"Shop backend","scopes":["send"],"integrationIds":[1]}'
 ```
 
 Expected output (`201`):
@@ -46,6 +62,7 @@ Expected output (`201`):
     "createdAt": "2026-12-02T19:57:01.000Z",
     "lastUsedAt": null,
     "revokedAt": null,
+    "integrations": [{ "id": 1, "slug": "default", "name": "Default" }],
     "token": "pdg_example…"
   }
 }
@@ -101,8 +118,28 @@ There are two ways to create a token.
 
 | Scenario | Option |
 | --- | --- |
-| A person sets up one integration | Use the admin UI: open **Organization**, then **API tokens**, then **New token**, give it a name, keep the `send` scope checked and copy the token shown. |
+| A person sets up one integration | Use the admin UI: open **Organization**, then **API tokens**, then **New token**, give it a name, keep the `send` scope checked, select at least one entry under **Integrations** (preselected when there is only one) and copy the token shown. |
 | An automated setup, or no browser available | Use `POST /api-tokens.json` with the session cookie, as in [Quick Start](#quick-start). |
+
+### Finding the integration ids
+
+`GET /integrations.json` lists the integrations of your organization, ordered by `id`, without pagination. The command is in [Quick Start](#quick-start).
+
+| Field, under `integrations[]` | Type | Content |
+| --- | --- | --- |
+| `id` | integer | The value to put in `integrationIds`. |
+| `slug` | string | Stable name, unique in the organization. |
+| `name` | string | Display name. |
+| `enabled` | boolean | Whether the integration is on. |
+| `activeSmtpConnectionId` | integer or `null` | `null` when the integration has no active SMTP connection. |
+| `createdAt`, `updatedAt` | string | ISO 8601 UTC with milliseconds. |
+
+| Status | Code | Meaning | What to do |
+| --- | --- | --- | --- |
+| `200` | none | The list, under `integrations`. | Pick the ids. |
+| `401` | `UNAUTHORIZED` | No valid session cookie, or the user is not approved. | Log in again. |
+
+### The request
 
 Request of `POST /api-tokens.json`:
 
@@ -110,6 +147,7 @@ Request of `POST /api-tokens.json`:
 | --- | --- | --- | --- |
 | `name` | string | yes | A label, 1 to 255 characters after trimming. Not unique. |
 | `scopes` | array of strings | yes | Not empty. The only scope is `send`, which grants `POST /v1/messages`. Duplicates are removed. |
+| `integrationIds` | array of integers | yes | Not empty. Ids of integrations of your organization, see [Finding the integration ids](#finding-the-integration-ids). Duplicates are removed. The links cannot be changed later. |
 
 Response, under `apiToken`:
 
@@ -122,12 +160,13 @@ Response, under `apiToken`:
 | `createdAt` | string | ISO 8601 UTC with milliseconds. |
 | `lastUsedAt` | string or `null` | Last successful use on `/v1`. |
 | `revokedAt` | string or `null` | When the token was revoked; `null` while it is not. |
+| `integrations` | array of objects | The linked integrations, each with `id`, `slug` and `name`, ordered by `id`. |
 | `token` | string | The plain token. Present **only** in this answer. |
 
 | Status | Code | Meaning | What to do |
 | --- | --- | --- | --- |
 | `201` | none | Token created. | Store `apiToken.token` at once. |
-| `400` | `VALIDATION_FAILED` | Missing or invalid `name` or `scopes` (for example an unknown scope or an empty array). | Fix the body, see `error.details`. |
+| `400` | `VALIDATION_FAILED` | Missing or invalid `name`, `scopes` or `integrationIds` (for example an unknown scope, an empty array or an id that is not an integration of your organization). | Fix the body, see `error.details`. |
 | `400` | `BAD_REQUEST` | The body is not valid JSON. | Fix the body. |
 | `401` | `UNAUTHORIZED` | No valid session cookie, or the user is not approved. | Log in again, or wait for approval. |
 | `403` | `FORBIDDEN` | Cross-site browser request. | Call from a server or a shell. |
@@ -220,9 +259,9 @@ Expected output (`200`):
 ```json
 {
   "apiTokens": [
-    { "id": 1, "name": "Retired worker", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": "2026-12-02T19:55:09.000Z" },
-    { "id": 2, "name": "Old shop backend", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": null },
-    { "id": 4, "name": "Shop backend", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": null }
+    { "id": 1, "name": "Retired worker", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": "2026-12-02T19:55:09.000Z", "integrations": [{ "id": 1, "slug": "default", "name": "Default" }] },
+    { "id": 2, "name": "Old shop backend", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": null, "integrations": [{ "id": 1, "slug": "default", "name": "Default" }] },
+    { "id": 4, "name": "Shop backend", "tokenPrefix": "pdg_", "scopes": ["send"], "createdAt": "2026-12-02T19:55:09.000Z", "lastUsedAt": null, "revokedAt": null, "integrations": [{ "id": 1, "slug": "default", "name": "Default" }] }
   ]
 }
 ```
@@ -294,6 +333,7 @@ To rotate a token without downtime, create the new one, deploy it, then revoke t
 | --- | --- | --- | --- |
 | Log in | `POST /auth/login.json` | Username and password | `201` |
 | Create a token | `POST /api-tokens.json` | Session cookie | `201` |
+| List integrations | `GET /integrations.json` | Session cookie | `200` |
 | List tokens | `GET /api-tokens.json` | Session cookie | `200` |
 | Revoke a token | `DELETE /api-tokens/:id.json` | Session cookie | `204` |
 | Use a token | `Authorization: Bearer <token>` on `POST /v1/messages` | API token | `200` |

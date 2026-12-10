@@ -60,10 +60,26 @@ Expected output (`201`):
 }
 ```
 
-Create a token with that cookie:
+A token is linked to one or more **integrations** of your organization. List them with that cookie to find their ids:
 
 ```bash
-curl -sS -X POST https://pidgey.example.com/api-tokens.json -b cookies.txt -H 'Content-Type: application/json' -d '{"name":"Shop backend","scopes":["send"]}'
+curl -sS https://pidgey.example.com/integrations.json -b cookies.txt
+```
+
+Expected output (`200`):
+
+```json
+{
+  "integrations": [
+    { "id": 1, "slug": "default", "name": "Default", "enabled": true, "activeSmtpConnectionId": 4, "createdAt": "2026-12-02T19:50:00.000Z", "updatedAt": "2026-12-02T19:50:00.000Z" }
+  ]
+}
+```
+
+Create a token for the integration with `id` `1`:
+
+```bash
+curl -sS -X POST https://pidgey.example.com/api-tokens.json -b cookies.txt -H 'Content-Type: application/json' -d '{"name":"Shop backend","scopes":["send"],"integrationIds":[1]}'
 ```
 
 Expected output (`201`):
@@ -78,6 +94,7 @@ Expected output (`201`):
     "createdAt": "2026-12-02T19:57:01.000Z",
     "lastUsedAt": null,
     "revokedAt": null,
+    "integrations": [{ "id": 1, "slug": "default", "name": "Default" }],
     "token": "pdg_example…"
   }
 }
@@ -116,6 +133,7 @@ Expected output (the document itself is written to `openapi.json`):
 | Request | Credential | Success | Described in |
 | --- | --- | --- | --- |
 | `POST /auth/login.json` | Username and password | `201` | [Authentication](./authentication.md) |
+| `GET /integrations.json` | Session cookie | `200` | [Authentication](./authentication.md#finding-the-integration-ids) |
 | `POST /api-tokens.json` | Session cookie | `201` | [Authentication](./authentication.md) |
 | `GET /api-tokens.json` | Session cookie | `200` | [Authentication](./authentication.md) |
 | `DELETE /api-tokens/:id.json` | Session cookie | `204` | [Authentication](./authentication.md) |
