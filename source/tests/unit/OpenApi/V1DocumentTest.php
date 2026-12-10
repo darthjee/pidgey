@@ -113,6 +113,29 @@ final class V1DocumentTest extends TestCase
         $this->assertArrayHasKey('Idempotent-Replayed', $responses['200']['headers']);
     }
 
+    public function testTheSendRequestHasAnOptionalIntegrationSlug(): void
+    {
+        $schema = $this->document['components']['schemas']['SendMessageRequest'];
+        $integration = $schema['properties']['integration'];
+
+        $this->assertSame('string', $integration['type']);
+        $this->assertSame('^[a-z0-9-]{1,64}$', $integration['pattern']);
+        $this->assertNotContains('integration', $schema['required']);
+    }
+
+    public function testTheSendOperation422DocumentsBothCodes(): void
+    {
+        $reference = $this->document['paths']['/v1/messages']['post']['responses']['422']['$ref'];
+        $response = $this->document['components']['responses'][basename($reference)];
+        $examples = $response['content']['application/json']['examples'];
+
+        foreach (['UNKNOWN_INTEGRATION', 'IDEMPOTENCY_KEY_REUSED'] as $code) {
+            $this->assertStringContainsString($code, $response['description']);
+            $this->assertSame($code, $examples[$code]['value']['error']['code']);
+            $this->assertSame(422, $examples[$code]['value']['statusCode']);
+        }
+    }
+
     public function testTheDescriptionStatesTheRoutingNotFoundAndTheAdditiveOnlyRule(): void
     {
         $description = $this->document['info']['description'];
