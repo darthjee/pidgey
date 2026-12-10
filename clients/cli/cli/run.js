@@ -85,7 +85,12 @@ async function send(args, io) {
     allowInsecureHttp: args.allowInsecureHttp,
   });
   return client.send(
-    { to: args.to, subject: args.subject, ...body },
+    {
+      to: args.to,
+      subject: args.subject,
+      ...body,
+      ...(args.integration === undefined ? {} : { integration: args.integration }),
+    },
     {
       signal: io.signal,
       ...(args.idempotencyKey === undefined ? {} : { idempotencyKey: args.idempotencyKey }),

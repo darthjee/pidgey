@@ -7,6 +7,13 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+### Added
+
+- The `--integration <slug>` flag, naming which of the token's linked integrations sends. It
+  requires a `pidgey-client` with the `integration` message field and a Pidgey server with
+  integration-selector support (#322); older ones silently ignore it. An unknown slug exits `1`
+  with `UNKNOWN_INTEGRATION`.
+
 ## 0.1.0
 
 ### Added

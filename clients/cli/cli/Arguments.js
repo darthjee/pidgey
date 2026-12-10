@@ -15,6 +15,7 @@ Options:
   --subject <text>          Subject (required).
   --text <body>             Plain-text body.
   --html <body>             HTML body.
+  --integration <slug>      Integration to send through (one of the token's linked integrations).
   --token-file <path>       File holding the API token (at most 4 KiB).
                             Without it, the token comes from PIDGEY_TOKEN.
   --url <url>               Pidgey base URL. Without it, the URL comes from PIDGEY_URL.
@@ -57,6 +58,7 @@ const OPTIONS = /** @type {const} */ ({
   subject: { type: 'string' },
   text: { type: 'string' },
   html: { type: 'string' },
+  integration: { type: 'string' },
   'token-file': { type: 'string' },
   url: { type: 'string' },
   'idempotency-key': { type: 'string' },
@@ -75,6 +77,7 @@ const OPTIONS = /** @type {const} */ ({
  * @property {string} subject - The subject.
  * @property {string | undefined} text - The plain-text body, when given (possibly empty).
  * @property {string | undefined} html - The HTML body, when given (possibly empty).
+ * @property {string | undefined} integration - The integration slug, when given (possibly empty).
  * @property {string | undefined} tokenFile - The token file path, when given.
  * @property {string | undefined} url - The base URL, when given.
  * @property {string | undefined} idempotencyKey - The idempotency key, when given.
@@ -114,6 +117,7 @@ export function parseArguments(argv) {
     subject: /** @type {string} */ (values.subject),
     text: /** @type {string | undefined} */ (values.text),
     html: /** @type {string | undefined} */ (values.html),
+    integration: /** @type {string | undefined} */ (values.integration),
     tokenFile: /** @type {string | undefined} */ (values['token-file']),
     url: /** @type {string | undefined} */ (values.url),
     idempotencyKey: /** @type {string | undefined} */ (values['idempotency-key']),

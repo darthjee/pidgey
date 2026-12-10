@@ -9,6 +9,7 @@ describe('parseArguments', () => {
       '--subject', 'Hi',
       '--text', 'plain',
       '--html', '<p>rich</p>',
+      '--integration', 'billing',
       '--token-file', '/run/token',
       '--url', 'https://pidgey.example.com',
       '--idempotency-key', 'key-1',
@@ -23,6 +24,7 @@ describe('parseArguments', () => {
       subject: 'Hi',
       text: 'plain',
       html: '<p>rich</p>',
+      integration: 'billing',
       tokenFile: '/run/token',
       url: 'https://pidgey.example.com',
       idempotencyKey: 'key-1',
@@ -39,6 +41,7 @@ describe('parseArguments', () => {
       subject: 'Hi',
       text: undefined,
       html: undefined,
+      integration: undefined,
       tokenFile: undefined,
       url: undefined,
       idempotencyKey: undefined,
@@ -50,6 +53,28 @@ describe('parseArguments', () => {
 
   it('keeps an empty --text as an empty string', () => {
     expect(parseArguments([...REQUIRED, '--text', '']).text).toBe('');
+  });
+
+  it('keeps an empty --integration as an empty string', () => {
+    expect(parseArguments([...REQUIRED, '--integration', '']).integration).toBe('');
+  });
+
+  it('passes --integration through as given', () => {
+    expect(parseArguments([...REQUIRED, '--integration', ' Odd_Slug ']).integration).toBe(' Odd_Slug ');
+  });
+
+  it('ignores PIDGEY_INTEGRATION in the environment', () => {
+    const previous = process.env.PIDGEY_INTEGRATION;
+    process.env.PIDGEY_INTEGRATION = 'billing';
+    try {
+      expect(parseArguments(REQUIRED).integration).toBeUndefined();
+    } finally {
+      if (previous === undefined) {
+        delete process.env.PIDGEY_INTEGRATION;
+      } else {
+        process.env.PIDGEY_INTEGRATION = previous;
+      }
+    }
   });
 
   it('passes --idempotency-key through as given', () => {
@@ -143,7 +168,7 @@ describe('UsageError', () => {
 describe('USAGE', () => {
   it('lists every flag', () => {
     for (const flag of [
-      '--to', '--subject', '--text', '--html', '--token-file', '--url', '--idempotency-key',
+      '--to', '--subject', '--text', '--html', '--integration', '--token-file', '--url', '--idempotency-key',
       '--retry-ambiguous', '--allow-insecure-http', '--verbose', '--help', '--version',
     ]) {
       expect(USAGE).toContain(flag);
