@@ -2,17 +2,23 @@ import ApiTokenNewHelper from '../../../../../../../../assets/js/components/reso
 import ApiTokenCreatedPanel from '../../../../../../../../assets/js/components/resources/apiTokens/pages/tokens/ApiTokenCreatedPanel.jsx';
 import { COPY_IDLE } from '../../../../../../../../assets/js/components/resources/apiTokens/pages/controllers/ApiTokenNewController.js';
 import { renderedOutput } from '../../../../../../../support/renderedOutput.js';
+import loadFixture from '../../../../../../../support/loadFixture.js';
 
 describe('ApiTokenNewHelper', () => {
   const buildHandlers = () => ({
     onSubmit: jasmine.createSpy('onSubmit'),
     onNameChange: jasmine.createSpy('onNameChange'),
     onToggleScope: jasmine.createSpy('onToggleScope').and.returnValue(jasmine.createSpy('handler')),
+    onToggleIntegration: jasmine.createSpy('onToggleIntegration').and.returnValue(jasmine.createSpy('handler')),
     onCopy: jasmine.createSpy('onCopy'),
   });
   const buildState = (overrides = {}) => ({
     name: '',
     scopes: ['send'],
+    integrations: loadFixture('integrations/list').integrations,
+    integrationIds: [],
+    loading: false,
+    loadError: null,
     fieldErrors: {},
     submitError: null,
     submitting: false,
@@ -32,6 +38,7 @@ describe('ApiTokenNewHelper', () => {
       expect(page.containsTag('form')).withContext('form').toBeTrue();
       expect(page.containsElement('label', 'Name')).withContext('name').toBeTrue();
       expect(page.containsElement('legend', 'Scopes')).withContext('scopes').toBeTrue();
+      expect(page.containsElement('legend', 'Integrations')).withContext('integrations').toBeTrue();
       expect(page.containsElement('button', 'Create')).withContext('create').toBeTrue();
       expect(page.containsElement('a', 'Cancel')).withContext('cancel').toBeTrue();
       expect(page.containsAttribute('href', '#/api-tokens')).withContext('cancel href').toBeTrue();
@@ -67,6 +74,23 @@ describe('ApiTokenNewHelper', () => {
     it('disables Create while submitting', () => {
       expect(renderPage(buildState({ submitting: true })).contains('disabled=""')).withContext('disabled').toBeTrue();
       expect(renderPage(buildState()).contains('disabled=""')).withContext('enabled').toBeFalse();
+    });
+
+    it('binds each integration checkbox and passes the field error', () => {
+      const handlers = buildHandlers();
+
+      const page = renderPage(buildState({
+        fieldErrors: { integrationIds: 'Select at least one integration' },
+      }), handlers);
+
+      expect(handlers.onToggleIntegration.calls.allArgs()).toEqual([[1], [3], [7]]);
+      expect(page.containsElement('div', 'Select at least one integration')).toBeTrue();
+    });
+
+    it('disables Create when there is no integration to select', () => {
+      [{ integrations: [] }, { integrations: null, loading: true }].forEach((overrides) => {
+        expect(renderPage(buildState(overrides)).contains('disabled=""')).toBeTrue();
+      });
     });
 
     it('replaces the form with the token panel once created', () => {

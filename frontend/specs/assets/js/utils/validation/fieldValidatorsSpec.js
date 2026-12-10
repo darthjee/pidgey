@@ -13,6 +13,7 @@ import {
   validatePasswordConfirmation,
   validateApiTokenName,
   validateScopes,
+  validateIntegrationIds,
 } from '../../../../../assets/js/utils/validation/fieldValidators.js';
 
 describe('fieldValidators', () => {
@@ -213,6 +214,23 @@ describe('fieldValidators', () => {
 
     it('keys the error under a custom field name', () => {
       expect(validateScopes([], 'tokenScopes')).toEqual({ tokenScopes: 'Select at least one scope' });
+    });
+  });
+
+  describe('validateIntegrationIds', () => {
+    it('accepts a selection', () => {
+      expect(validateIntegrationIds([3])).toEqual({});
+    });
+
+    it('flags an empty or missing selection', () => {
+      const expected = { integrationIds: 'Select at least one integration' };
+
+      expect(validateIntegrationIds([])).toEqual(expected);
+      expect(validateIntegrationIds(undefined)).toEqual(expected);
+    });
+
+    it('keys the error under the given field', () => {
+      expect(validateIntegrationIds([], 'links')).toEqual({ links: 'Select at least one integration' });
     });
   });
 });

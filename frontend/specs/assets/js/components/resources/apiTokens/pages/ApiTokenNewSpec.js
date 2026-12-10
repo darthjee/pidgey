@@ -1,6 +1,8 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ApiTokenNew from '../../../../../../../assets/js/components/resources/apiTokens/pages/ApiTokenNew.jsx';
+import ApiTokenNew, {
+  buildLoadEffect,
+} from '../../../../../../../assets/js/components/resources/apiTokens/pages/ApiTokenNew.jsx';
 import ApiTokenNewHelper from '../../../../../../../assets/js/components/resources/apiTokens/pages/helpers/ApiTokenNewHelper.jsx';
 import ApiTokenNewController, {
   COPY_IDLE,
@@ -12,6 +14,10 @@ describe('ApiTokenNew', () => {
   const defaultState = {
     name: '',
     scopes: ['send'],
+    integrations: null,
+    integrationIds: [],
+    loading: true,
+    loadError: null,
     fieldErrors: {},
     submitError: null,
     submitting: false,
@@ -29,6 +35,7 @@ describe('ApiTokenNew', () => {
       onSubmit: jasmine.any(Function),
       onNameChange: jasmine.any(Function),
       onToggleScope: jasmine.any(Function),
+      onToggleIntegration: jasmine.any(Function),
       onCopy: jasmine.any(Function),
     });
   });
@@ -48,7 +55,28 @@ describe('ApiTokenNew', () => {
     await handlers.onSubmit(fakeEvent);
 
     expect(fakeEvent.preventDefault).toHaveBeenCalled();
-    expect(ApiTokenNewController.prototype.handleSubmit).toHaveBeenCalledWith({ name: '', scopes: ['send'] });
+    expect(ApiTokenNewController.prototype.handleSubmit).toHaveBeenCalledWith({
+      name: '', scopes: ['send'], integrationIds: [],
+    });
+  });
+
+  describe('buildLoadEffect', () => {
+    it('triggers a load on the given controller', () => {
+      const controller = jasmine.createSpyObj('controller', ['load']);
+
+      buildLoadEffect(controller)();
+
+      expect(controller.load).toHaveBeenCalled();
+    });
+  });
+
+  it('delegates integration toggling to the controller', () => {
+    spyOn(ApiTokenNewController.prototype, 'toggleIntegration');
+    const handlers = renderCapturingHandlers(ApiTokenNew, ApiTokenNewHelper);
+
+    handlers.onToggleIntegration(3)();
+
+    expect(ApiTokenNewController.prototype.toggleIntegration).toHaveBeenCalledWith(3);
   });
 
   it('delegates scope toggling and copying to the controller', () => {

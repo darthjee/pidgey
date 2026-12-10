@@ -1,6 +1,8 @@
 import FormFieldsHelper from '../../../../common/forms/helpers/FormFieldsHelper.jsx';
 import { API_TOKEN_SCOPES } from '../controllers/ApiTokenFormRules.js';
 import ApiTokenCreatedPanel from '../tokens/ApiTokenCreatedPanel.jsx';
+import ApiTokenIntegrationsField from '../tokens/ApiTokenIntegrationsField.jsx';
+import FieldsetFeedback from '../tokens/FieldsetFeedback.jsx';
 
 const ID_PREFIX = 'api-token-';
 
@@ -18,20 +20,6 @@ function renderBody(state, handlers) {
   }
 
   return renderForm(state, handlers);
-}
-
-/**
- * Render the scopes field error, if any.
- *
- * @param {(string|undefined)} error - The scopes error message.
- * @returns {React.ReactElement|null} The feedback, or `null` when there is none.
- */
-function renderScopesFeedback(error) {
-  if (!error) {
-    return null;
-  }
-
-  return <div className="invalid-feedback d-block">{error}</div>;
 }
 
 /**
@@ -59,13 +47,15 @@ function renderScopesField(state, onToggleScope) {
           <label className="form-check-label" htmlFor={`${ID_PREFIX}scope-${scope}`}>{scope}</label>
         </div>
       ))}
-      {renderScopesFeedback(error)}
+      <FieldsetFeedback error={error} />
     </fieldset>
   );
 }
 
 /**
- * Render the form: the submit error, the Name field, the Scopes checkboxes and the buttons.
+ * Render the form: the submit error, the Name field, the Scopes and Integrations checkboxes
+ * and the buttons. Create is disabled while submitting and when there is no integration to
+ * select (not loaded, or none exists).
  *
  * @param {object} state - Page state.
  * @param {object} handlers - Event handlers.
@@ -77,7 +67,21 @@ function renderForm(state, handlers) {
       {FormFieldsHelper.renderSubmitError(state)}
       {FormFieldsHelper.renderField('name', 'text', 'Name', state, handlers.onNameChange, ID_PREFIX)}
       {renderScopesField(state, handlers.onToggleScope)}
-      <button type="submit" className="btn btn-primary" disabled={state.submitting}>Create</button>
+      <ApiTokenIntegrationsField
+        integrations={state.integrations}
+        selected={state.integrationIds}
+        loading={state.loading}
+        loadError={state.loadError}
+        error={state.fieldErrors.integrationIds}
+        onToggle={handlers.onToggleIntegration}
+      />
+      <button
+        type="submit"
+        className="btn btn-primary"
+        disabled={state.submitting || !state.integrations?.length}
+      >
+        Create
+      </button>
       <a href="#/api-tokens" className="btn btn-secondary ms-2">Cancel</a>
     </form>
   );
@@ -90,12 +94,14 @@ const ApiTokenNewHelper = {
   /**
    * Render the create page: the form, or the one-time token panel once a token was created.
    *
-   * @param {{name: string, scopes: string[], fieldErrors: object, submitError: (string|null),
-   *   submitting: boolean, createdToken: (string|null), copyState: string}} state - Page
-   *   state.
+   * @param {{name: string, scopes: string[], integrations: (object[]|null),
+   *   integrationIds: number[], loading: boolean, loadError: (string|null),
+   *   fieldErrors: object, submitError: (string|null), submitting: boolean,
+   *   createdToken: (string|null), copyState: string}} state - Page state.
    * @param {{onSubmit: Function, onNameChange: Function, onToggleScope: Function,
-   *   onCopy: Function}} handlers - Event handlers; `onToggleScope` is called with a scope
-   *   name and returns that checkbox's change handler.
+   *   onToggleIntegration: Function, onCopy: Function}} handlers - Event handlers;
+   *   `onToggleScope` is called with a scope name and `onToggleIntegration` with an
+   *   integration id, each returning that checkbox's change handler.
    * @returns {React.ReactElement} The rendered page.
    */
   render(state, handlers) {
