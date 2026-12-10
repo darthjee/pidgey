@@ -1,0 +1,11 @@
+{
+  "integration": {
+    "id": 7,
+    "slug": "newsletter",
+    "name": "Newsletter",
+    "enabled": true,
+    "activeSmtpConnectionId": null,
+    "createdAt": "2026-10-21T10:00:00.000Z",
+    "updatedAt": "2026-10-21T10:00:00.000Z"
+  }
+}

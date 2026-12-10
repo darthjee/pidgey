@@ -10,49 +10,57 @@ describe('SmtpConnectionsClient', () => {
   };
 
   describe('.list', () => {
-    it('gets the collection endpoint', async () => {
+    it('gets the integration\'s collection endpoint', async () => {
       const list = loadFixture('smtpConnections/list');
       spyOn(ApiClient, 'getJson').and.resolveTo(list);
 
-      const response = await SmtpConnectionsClient.list();
+      const response = await SmtpConnectionsClient.list(3);
 
-      expect(ApiClient.getJson).toHaveBeenCalledWith('/smtp-connections.json');
+      expect(ApiClient.getJson).toHaveBeenCalledWith('/integrations/3/smtp-connections.json');
       expect(response).toEqual(list);
     });
 
     it('passes through an undefined result', async () => {
       spyOn(ApiClient, 'getJson').and.resolveTo(undefined);
 
-      expect(await SmtpConnectionsClient.list()).toBeUndefined();
+      expect(await SmtpConnectionsClient.list(3)).toBeUndefined();
     });
   });
 
   describe('.create', () => {
-    it('posts the accepted attributes to the collection endpoint', async () => {
+    it('posts the accepted attributes to the integration\'s collection endpoint', async () => {
       spyOn(ApiClient, 'postJson').and.resolveTo({ smtpConnection });
 
-      const response = await SmtpConnectionsClient.create(attributes);
+      const response = await SmtpConnectionsClient.create(3, attributes);
 
-      expect(ApiClient.postJson).toHaveBeenCalledWith('/smtp-connections.json', attributes);
+      expect(ApiClient.postJson).toHaveBeenCalledWith('/integrations/3/smtp-connections.json', attributes);
       expect(response).toEqual({ smtpConnection });
     });
 
     it('never sends active or unknown keys', async () => {
       spyOn(ApiClient, 'postJson').and.resolveTo({ smtpConnection });
 
-      await SmtpConnectionsClient.create({ ...attributes, active: true, id: 3, hasPassword: true });
+      await SmtpConnectionsClient.create(3, { ...attributes, active: true, id: 3, hasPassword: true });
 
-      expect(ApiClient.postJson).toHaveBeenCalledWith('/smtp-connections.json', attributes);
+      expect(ApiClient.postJson).toHaveBeenCalledWith('/integrations/3/smtp-connections.json', attributes);
     });
 
     it('drops undefined keys', async () => {
       spyOn(ApiClient, 'postJson').and.resolveTo({ smtpConnection });
 
-      await SmtpConnectionsClient.create({ ...attributes, username: undefined, password: undefined });
+      await SmtpConnectionsClient.create(3, { ...attributes, username: undefined, password: undefined });
 
-      expect(ApiClient.postJson).toHaveBeenCalledWith('/smtp-connections.json', {
+      expect(ApiClient.postJson).toHaveBeenCalledWith('/integrations/3/smtp-connections.json', {
         name: 'Relay', host: 'smtp.example.com', port: 587, encryption: 'tls', fromAddress: 'noreply@example.com',
       });
+    });
+  });
+
+  describe('.create on an expired session', () => {
+    it('passes through an undefined result', async () => {
+      spyOn(ApiClient, 'postJson').and.resolveTo(undefined);
+
+      expect(await SmtpConnectionsClient.create(3, attributes)).toBeUndefined();
     });
   });
 
