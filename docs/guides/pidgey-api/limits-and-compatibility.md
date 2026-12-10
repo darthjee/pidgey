@@ -84,7 +84,7 @@ See the two [subject length](./sending-a-message.md#subject-length) examples and
 
 Your client must therefore ignore unknown response fields and handle an unknown error code by its HTTP status (see [Decide by error code](./building-a-client.md#decide-by-error-code)).
 
-An older Pidgey may lack a capability: one that predates `Idempotency-Key` ignores the header, and the contract download needs a Pidgey that serves the route.
+An older Pidgey may lack a capability: one that predates `Idempotency-Key` ignores the header, one that predates the [`integration` field](./sending-a-message.md#choosing-the-integration) ignores it and picks the sender itself, and the contract download needs a Pidgey that serves the route.
 
 **Do not:** fail on a response field you do not know.
 

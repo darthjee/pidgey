@@ -81,8 +81,9 @@ New codes may be added to `/v1`: handle a code you do not know by its HTTP statu
 | `415` | `HTTP_415` | `Content-Type` is not `application/json` (or has a charset other than `utf-8`). | Do not retry. Fix the header. |
 | `400` | `VALIDATION_FAILED` | Invalid field or invalid `Idempotency-Key`; see `error.details`. | Do not retry. Fix the request. |
 | `422` | `IDEMPOTENCY_KEY_REUSED` | The key was used with another payload. | Do not retry. Use a new key for a new message. |
+| `422` | `UNKNOWN_INTEGRATION` | The `integration` field names no integration linked to your token. The slug is not repeated in the answer. | Do not retry. Fix the slug, or use a token linked to that integration. |
 | `409` | `IDEMPOTENCY_KEY_IN_USE` | A request with this key is still in progress. | Do not retry automatically. See [Idempotency](./idempotency.md#a-request-still-in-flight). |
-| `409` | `NO_SMTP_CONNECTION` | No SMTP connection is available for this API token: no integration linked to it is enabled and has an active connection. | Do not retry. An administrator activates a connection for a linked integration in the admin UI, or you use a new token linked to a usable one. |
+| `409` | `NO_SMTP_CONNECTION` | No SMTP connection is available for this API token: no integration linked to it, or not the one named in `integration`, is enabled and has an active connection. | Do not retry. An administrator activates a connection for a linked integration in the admin UI, or you use a new token linked to a usable one. |
 | `409` | `SMTP_INSECURE_CREDENTIALS` | The active connection has credentials but no encryption. | Do not retry. An administrator sets the encryption to `tls` or `ssl`. |
 | `409` | `SMTP_HOST_NOT_ALLOWED` | The host of the active connection resolves to an address that is not allowed. | Do not retry. An administrator changes the host, or asks the operator of the Pidgey. |
 | `409` | `SMTP_PASSWORD_UNREADABLE` | The stored SMTP password cannot be read. | Do not retry. An administrator enters the password again. |
