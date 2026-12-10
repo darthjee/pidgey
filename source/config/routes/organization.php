@@ -26,8 +26,6 @@ use Pidgey\Http\Handler\SmtpConnectionsHandler;
 use Pidgey\Http\Router;
 
 /** @var Router $router */
-$router->get('/smtp-connections.json', SmtpConnectionsHandler::class, [Gate::class]);
-$router->post('/smtp-connections.json', SmtpConnectionsHandler::class, [Gate::class]);
 $router->get('/smtp-connections/:id.json', SmtpConnectionHandler::class, [Gate::class]);
 $router->patch('/smtp-connections/:id.json', SmtpConnectionHandler::class, [Gate::class]);
 $router->delete('/smtp-connections/:id.json', SmtpConnectionHandler::class, [Gate::class]);
@@ -41,6 +39,8 @@ $router->patch('/integrations/:id.json', IntegrationHandler::class, [Gate::class
 $router->delete('/integrations/:id.json', IntegrationHandler::class, [Gate::class]);
 $router->post('/integrations/:id/enable.json', IntegrationEnableHandler::class, [Gate::class]);
 $router->post('/integrations/:id/disable.json', IntegrationDisableHandler::class, [Gate::class]);
+$router->get('/integrations/:integrationId/smtp-connections.json', SmtpConnectionsHandler::class, [Gate::class]);
+$router->post('/integrations/:integrationId/smtp-connections.json', SmtpConnectionsHandler::class, [Gate::class]);
 $router->get('/api-tokens.json', ApiTokensHandler::class, [Gate::class]);
 $router->post('/api-tokens.json', ApiTokensHandler::class, [Gate::class]);
 $router->delete('/api-tokens/:id.json', ApiTokenHandler::class, [Gate::class]);

@@ -11,7 +11,7 @@ use Pidgey\Http\OperatorLog;
  * connections are never changed; idempotent (see
  * `api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsiddeactivatejson`).
  *
- * Deactivating the active connection leaves the organization with no active connection.
+ * Deactivating the active connection leaves its integration with no active connection.
  */
 final class SmtpConnectionDeactivateHandler extends SmtpConnectionStateHandler
 {

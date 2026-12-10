@@ -68,7 +68,9 @@ final class IntegrationRepository
             'name' => self::DEFAULT_NAME,
         ]);
 
-        return $this->requireDefault($organizationId);
+        return $this->findDefault($organizationId) ?? throw new LogicException(
+            "Default integration of organization {$organizationId} was inserted but cannot be read back.",
+        );
     }
 
     /**
@@ -298,24 +300,6 @@ final class IntegrationRepository
         $statement->execute();
 
         return array_map(intval(...), $statement->fetchAll(PDO::FETCH_COLUMN));
-    }
-
-    /**
-     * Returns the default integration of an organization that must have one: every organization
-     * gets it at registration (older ones by the backfill migrations), and none can be deleted.
-     *
-     * @param integer $organizationId Owning organization.
-     *
-     * @return Integration
-     *
-     * @throws PDOException   When the statement fails.
-     * @throws LogicException When the organization has no default integration.
-     */
-    public function requireDefault(int $organizationId): Integration
-    {
-        return $this->findDefault($organizationId) ?? throw new LogicException(
-            "Organization {$organizationId} has no default integration.",
-        );
     }
 
     /**
