@@ -154,7 +154,9 @@ async function main() {
   }
 
   const cookieA = await register(baseUrl, 'a');
-  const { body: connection } = await call(baseUrl, 'POST', '/smtp-connections.json', {
+  const integrationA = await defaultIntegrationId(baseUrl, cookieA);
+  const connectionsPath = `/integrations/${integrationA}/smtp-connections.json`;
+  const { body: connection } = await call(baseUrl, 'POST', connectionsPath, {
     cookie: cookieA,
     body: {
       name: 'Mailpit',
@@ -168,7 +170,6 @@ async function main() {
     cookie: cookieA,
   });
 
-  const integrationA = await defaultIntegrationId(baseUrl, cookieA);
   const active = await createToken(baseUrl, cookieA, 'integration active', integrationA);
   const revoked = await createToken(baseUrl, cookieA, 'integration revoked', integrationA);
   await call(baseUrl, 'DELETE', `/api-tokens/${revoked.id}.json`, { cookie: cookieA });
