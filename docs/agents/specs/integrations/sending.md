@@ -2,8 +2,9 @@
 
 Part of the [integrations spec](../integrations.md) (epic #311). **Built** (S3, #319):
 [resolution](#resolution) and the [no-candidate failure](#no-candidate-failure), described as
-built in [api/endpoints/sending.md](../../api/endpoints/sending.md#connection-resolution). The
-[request selector](#request-selector) is not built (S5). It
+built in [api/endpoints/sending.md](../../api/endpoints/sending.md#connection-resolution). Also
+**built** (S5, #322): the [request selector](#request-selector), described as built in
+[api/endpoints/sending.md](../../api/endpoints/sending.md#request-selector). It
 describes only what changes on `POST /v1/messages`; everything else is as in
 [api/endpoints/sending.md](../../api/endpoints/sending.md) and
 [email/send-flow.md](../../email/send-flow.md).
@@ -163,7 +164,7 @@ except for the selector in the fingerprint (below).
 
 ## Request selector
 
-How a client names the integration to send through. Decided in #313.
+How a client names the integration to send through. Decided in #313. **Built** (S5, #322).
 
 ### Carrier and name
 
@@ -222,15 +223,14 @@ belongs to another organization gets one **identical** answer:
 | `""` | `400 VALIDATION_FAILED`, `integration should not be empty` |
 | Not a string | `400 VALIDATION_FAILED`, `integration must be a string` |
 | Over 64 characters | `400 VALIDATION_FAILED`, `integration must be shorter than or equal to 64 characters` |
-| Any character outside `a`-`z`, `0`-`9`, `-` (upper case, spaces and a trailing newline included) | `400 VALIDATION_FAILED`, `integration may contain only a-z, 0-9 and -` |
+| Any character outside `a`-`z`, `0`-`9`, `-` (upper case, spaces and a trailing newline included) | `400 VALIDATION_FAILED`, `integration must contain only lowercase letters, digits and hyphens` |
 | Well-formed, not linked to the token | `422 UNKNOWN_INTEGRATION` |
 
 - `""` is rejected, unlike an empty `text`/`html`: treating it as absent would send from another
   integration when a script passes an unset variable (`--integration "$SLUG"`).
 - The value is never trimmed or lowercased.
 - Its errors are listed last in `details`, after `text or html is required`.
-- The messages are wording chosen here; the admin API spec still leaves its own slug messages
-  pending ([admin-api.md](admin-api.md)), and the two sets are to be kept consistent.
+- The format message is the one of the admin API's slug rule, so the two are consistent.
 - The error message never echoes the submitted slug.
 - The server check must reject a trailing newline (PCRE `$` alone allows one).
 
@@ -261,8 +261,9 @@ The name is `integration` everywhere; no new defaults or environment variables.
 - **`pidgey-cli`:** an `--integration <slug>` flag passed through to the message. **No
   `PIDGEY_INTEGRATION` variable**: the selector chooses the sender of one message, and a leftover
   variable would silently change it.
-- **Releases:** a minor version of both packages; the CLI requires the new library version; both
-  changelogs state the minimum server version.
+- **Releases:** a patch-level change of both packages, released later (a new field or flag is not
+  breaking on `0.x`); the CLI requires the new library version; both changelogs state the server
+  floor by feature (#322).
 - **Alternatives rejected:** `send(message, { integration })` (the selector is part of the body,
   unlike `idempotencyKey`); a constructor or environment default (linking a token to a single
   integration already gives that; it can be added later without breaking).
@@ -270,7 +271,7 @@ The name is `integration` everywhere; no new defaults or environment variables.
 
 ### Where the text changes
 
-The slice that ships the selector (S5) updates, alongside the code:
+The slice that shipped the selector (S5) updated, alongside the code:
 
 - as-built docs: [api/endpoints/sending.md](../../api/endpoints/sending.md) (field, `422`),
   [api/conventions/errors.md](../../api/conventions/errors.md) (`UNKNOWN_INTEGRATION`),

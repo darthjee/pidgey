@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; S1 to S4 are built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; S1 to S5 are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -19,8 +19,9 @@ The implementation sub-issues point at it.
   acceptable.
 - **Clients:** `pidgey-client` and `pidgey-cli` need no release for S1–S4: no client spec or
   fixture asserts the message text, and S3 only regenerates the Node types. S5 brings the selector as a field of the message
-  (`pidgey-client`) and an `--integration` flag (`pidgey-cli`), a minor release of both: the CLI
-  requires the new library version, and both changelogs state the minimum server version. A
+  (`pidgey-client`) and an `--integration` flag (`pidgey-cli`), a patch release of both: the CLI
+  requires the new library version, and both changelogs state the server floor by feature
+  (#322). The version bump is left to the release PR. A
   server or client without selector support silently ignores the field
   ([sending.md](sending.md#silently-ignored-selector)).
 
@@ -130,6 +131,11 @@ it in the very next release. Keeping the writes was rejected: S6 could not drop 
 while that code was live, costing one more release.
 
 ### S5 — Request selector
+
+**Built** (#322). As built:
+[sending.md > Request selector](../../api/endpoints/sending.md#request-selector). Both packages
+get a patch-level change with an `Unreleased` changelog entry; the version bump is left to the
+release PR.
 
 The [request selector](sending.md#request-selector) as decided by #313, all additive:
 

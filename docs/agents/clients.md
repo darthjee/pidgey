@@ -206,7 +206,8 @@ subprocess), sharing `clients/scripts/integration_support.mjs`. Each sends a mes
 client and asserts, through Mailpit's HTTP API, that exactly one message arrived. The cases, in
 both specs: a successful send; the same `Idempotency-Key` and body as a replay (`replayed: true`,
 CLI exit `0`) with still one message; the same key with a different body as
-`422 IDEMPOTENCY_KEY_REUSED`; `409 NO_SMTP_CONNECTION` for a token with no SMTP connection
+`422 IDEMPOTENCY_KEY_REUSED`; a send naming the `default` integration, which succeeds, and one
+naming `no-such-integration`, which is `422 UNKNOWN_INTEGRATION`; `409 NO_SMTP_CONNECTION` for a token with no SMTP connection
 available (its organization has none), with `possiblySent: false`; `401 UNAUTHORIZED` for a revoked token.
 `409 IDEMPOTENCY_KEY_IN_USE` is not covered: it needs a send still in flight. The clients are
 built with `allowInsecureHttp` / `--allow-insecure-http`, because the stack is plain HTTP on a
@@ -375,6 +376,12 @@ variable for `--allow-insecure-http`, or a `--max-body-size` flag); documentatio
   their status, other unknown codes are surfaced as received
   ([nodejs.md](clients/nodejs.md#forward-compatibility)). A new request field needs a client
   release, because the request body is a whitelist.
+- The [integration selector](api/endpoints/sending.md#request-selector) (`integration` in the
+  library, `--integration` in the CLI) needs both a client and a server that support it (#322).
+  A server without it, or an older library, drops the selector and the message goes through the
+  token's lowest-id candidate, with no error. Both changelogs state the server requirement; the
+  field and the flag are not breaking ([What is breaking](#what-is-breaking)), so they ship in a
+  patch release.
 - `/v1` itself is additive-only, enforced in backend CI
   ([api/endpoints/openapi.md](api/endpoints/openapi.md#v1-is-additive-only)); a breaking API
   change needs a `/v2` and a new major line of the clients.

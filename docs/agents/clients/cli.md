@@ -42,6 +42,8 @@ PIDGEY_URL=https://pidgey.example.com PIDGEY_TOKEN=pdg_example... \
 
 PIDGEY_URL=https://pidgey.example.com \
   pidgey --token-file /run/secrets/pidgey_token --to user@example.com --subject Hello --text 'Hi!'
+
+pidgey --integration billing --to user@example.com --subject Hello --text 'Hi!'
 ```
 
 ### Flags
@@ -50,6 +52,7 @@ PIDGEY_URL=https://pidgey.example.com \
 | --- | --- |
 | `--to`, `--subject` | Recipient and subject. **Required**: a missing one is a parse error. |
 | `--text`, `--html` | The body parts. |
+| `--integration <slug>` | The integration to send through, one of the token's linked integrations. Forwarded as given. |
 | `--token-file` | Path to the file holding the token. |
 | `--url` | The Pidgey base URL. |
 | `--idempotency-key` | Forwarded as given to `send()`; the library validates it. |
@@ -72,6 +75,14 @@ CLI validates nothing, the API does.
 - `--idempotency-key` takes 1 to 255 printable ASCII characters; an invalid value is the
   library's `CLIENT_CONFIGURATION` (exit `2`), and without the flag the library generates one
   key per call. The key is never printed.
+- `--integration` is the message's `integration` field
+  ([request selector](../api/endpoints/sending.md#request-selector)); without the flag the field
+  is not sent. There is **no `PIDGEY_INTEGRATION` variable**: the selector chooses the sender of
+  one message, and a leftover variable would silently change it. `--integration ''` is sent as
+  `""`, not dropped, so the API answers `400` when a script passes an unset variable instead of
+  sending through another integration. An unknown slug (`UNKNOWN_INTEGRATION`) exits `1`. The
+  flag requires a `pidgey-client` with the field and a Pidgey server with integration-selector
+  support (#322); an older server ignores it.
 - `--allow-insecure-http` has no environment variable; one can be added later without a breaking
   change. Without it, an `http://` `--url` on a non-loopback host exits `2` with the library's
   cleartext reason, which names neither the token nor the URL. With an `https://` URL the flag

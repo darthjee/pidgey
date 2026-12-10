@@ -11,8 +11,11 @@ and the response carries the outcome. There is no queue and no retry in v1.
    **before** the connection is resolved.
 4. Resolve the SMTP connection from the **API token**: the active connection of the lowest-id
    enabled integration of the token's organization linked to the token (see
-   [connection resolution](../api/endpoints/sending.md#connection-resolution)); none →
-   `409 NO_SMTP_CONNECTION`.
+   [connection resolution](../api/endpoints/sending.md#connection-resolution)). The optional
+   [`integration` selector](../api/endpoints/sending.md#request-selector) narrows the choice to
+   that slug. None → `409 NO_SMTP_CONNECTION`; but when a selector was given, one extra lookup
+   over the token's own links (ignoring `enabled` and active connections) answers
+   `422 UNKNOWN_INTEGRATION` if the slug is not among them.
 5. Run the [send-time checks](#send-time-checks), then open the session: connect (with
    `ssl` implicit TLS, or plain then `STARTTLS` for `tls`), greeting, `EHLO`, authenticate
    if credentials exist (see [SMTP session](#smtp-session)).
@@ -53,7 +56,8 @@ test email never uses it, and a request without the header never touches the
 3. Steps 4–8 run as without a key.
 4. **Store** (`completed`) when the answer is `200`, `504 SMTP_TIMEOUT`,
    `502 SMTP_PROTOCOL_ERROR`, or a `500 INTERNAL_ERROR` raised after the SMTP transaction
-   started. **Release** (delete the row) on every other answer: the connection `409`s
+   started. **Release** (delete the row) on every other answer: `422 UNKNOWN_INTEGRATION`,
+   the connection `409`s
    (`NO_SMTP_CONNECTION`, `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED`,
    `SMTP_PASSWORD_UNREADABLE`) and `SMTP_CONNECTION_FAILED`, `SMTP_TEMPORARY_FAILURE`,
    `SMTP_REJECTED`, `SMTP_AUTH_FAILED`, `SMTP_TLS_FAILED`.
@@ -62,7 +66,10 @@ test email never uses it, and a request without the header never touches the
   re-reads the row and applies step 2.
 - `request_hash` is the SHA-256 of the normalized payload: `json_encode` (flags
   `JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES`) of `to`, `subject`, `text`, `html` in
-  this order, an absent field as `null`, values as received after validation.
+  this order, an absent field as `null`, values as received after validation. `integration` is
+  appended after `html` **only when the request carries a selector**, so the hash of a request
+  without one is unchanged and no stored row needs migrating. Why include it: otherwise a
+  request for one integration could receive the stored success of a send through another.
 - Why store the ambiguous outcomes: SMTP has no idempotency, so after `SMTP_TIMEOUT` or
   `SMTP_PROTOCOL_ERROR` Pidgey cannot know whether the message was delivered; the stored
   answer is replayed, never re-sent. Outcomes proving nothing was sent are released so a

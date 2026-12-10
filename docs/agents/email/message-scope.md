@@ -11,6 +11,10 @@
 
 The `From:` header comes from the SMTP connection's `from_address`.
 
+`POST /v1/messages` also accepts the optional `integration` field. It is not part of the
+message: it chooses which of the token's integrations sends it (see the
+[request selector](../api/endpoints/sending.md#request-selector)).
+
 ### Validation
 
 - `to` and the connection's `fromAddress` are **ASCII-only** addresses, as in the v1 rule

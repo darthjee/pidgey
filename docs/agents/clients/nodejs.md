@@ -25,6 +25,7 @@ const result = await client.send({
   subject: 'Hello',
   text: 'Hi!',
   html: '<p>Hi!</p>',
+  integration: 'billing', // optional: which of the token's integrations sends
 });
 // result: { status: 'sent', smtp: { code: 250, message: 'OK: queued as 1a2b3c' }, replayed: false }
 
@@ -126,14 +127,23 @@ has no effect.
 - **Request.** `POST <endpoint>` with `Authorization: Bearer <token>`, `Content-Type` and
   `Accept` as `application/json`, no `Origin`, and an `Idempotency-Key` always sent: the
   caller's key, or a `crypto.randomUUID()` generated once per `send` call. The body holds only
-  `to`, `subject`, `text` and `html` (the v1 fields of
-  [email/message-scope.md](../email/message-scope.md#v1)), with `undefined` fields omitted and
+  `to`, `subject`, `text`, `html` (the v1 fields of
+  [email/message-scope.md](../email/message-scope.md#v1)) and `integration` (the
+  [request selector](../api/endpoints/sending.md#request-selector)), with `undefined` fields omitted and
   no value validated: the API is the only validator (a `400 VALIDATION_FAILED` comes back as a
   `PidgeyError` with `details`), and duplicating its rules would drift. Any other key of the
   message is not sent; supporting a new API field is a client release. The library does not cap
   the size of `text` or `html` either: the API's limits (1 MiB body, 255-character `subject`,
   [api/endpoints/sending.md](../api/endpoints/sending.md#size-limits)) come back as
   `413 HTTP_413` or `400 VALIDATION_FAILED`.
+- **Integration selector.** `integration` is a message field, not a `send` option, because it is
+  part of the request body (unlike `idempotencyKey`). Omitted, the request is byte-identical to
+  one from a client without the field. There is no constructor or environment default: linking a
+  token to a single integration already gives that. It requires a Pidgey server with
+  integration-selector support (#322); an older server ignores it and sends through the token's
+  lowest-id candidate, with no error. An unknown slug rejects with `UNKNOWN_INTEGRATION`
+  (`statusCode` 422). The changelog states the server requirement by feature until a release
+  gives it a version number.
 - **Independent attempts.** Every attempt is a normal request: the client caches nothing about
   the token and does not pre-check the SMTP connection. All the attempts of one `send` carry the
   same `Idempotency-Key`, so an ambiguous retry (only with `retryAmbiguous`) is duplicate-free
@@ -186,7 +196,8 @@ itself, and retrying multiplies the load, so every `400`, `401`, `403`, `409`, `
 never from the raw `smtp` reply, in this order:
 
 1. Never retried, whatever the options: `INVALID_RESPONSE`, `ABORTED`, `CLIENT_CONFIGURATION`,
-   `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE` and `IDEMPOTENCY_KEY_REUSED`.
+   `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, `IDEMPOTENCY_KEY_REUSED` and
+   `UNKNOWN_INTEGRATION`.
 2. An ambiguous attempt (`possiblySent: true`) is retried only when `retryAmbiguous` is on. This
    is what keeps the default client from ever causing a duplicate.
 3. `NETWORK_ERROR`, `SMTP_CONNECTION_FAILED` and `SMTP_TEMPORARY_FAILURE` are retried.
@@ -387,8 +398,8 @@ relative to the library, so the document must be reachable there: in CI the whol
 checked out, and in the `clients` compose service `source/openapi` is mounted read-only
 ([docker/volumes.md](../docker/volumes.md)). It checks that:
 
-- **Request bodies:** what `send` puts on the wire (text only, html only, both, and with an
-  `idempotencyKey`), recorded by `TestServer`, validates against `SendMessageRequest`, and the
+- **Request bodies:** what `send` puts on the wire (text only, html only, both, with
+  `integration`, and with an `idempotencyKey`), recorded by `TestServer`, validates against `SendMessageRequest`, and the
   `Idempotency-Key` header matches the document's header schema;
 - **Response fixtures:** every shared fixture validates against the schema the document gives
   its status in the `POST /v1/messages` responses;
