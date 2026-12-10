@@ -338,6 +338,38 @@ final class ApiTokenRepositoryTest extends RepositoryTestCase
         $this->assertSame([], $this->linkedIntegrationIds($id));
     }
 
+    public function testIntegrationsByTokenGroupsTheLinksOrderedByIntegrationId(): void
+    {
+        $own = $this->fixtures->organization();
+        $first = $this->fixtures->integration($own, 'default', 'Default');
+        $second = $this->fixtures->integration($own, 'invoices', 'Invoices');
+        $both = $this->fixtures->apiToken(organizationId: $own);
+        $one = $this->fixtures->apiToken(organizationId: $own, revokedAt: '2026-03-02 10:00:00');
+        $none = $this->fixtures->apiToken(organizationId: $own);
+        $notAsked = $this->fixtures->apiToken(organizationId: $own);
+        $this->repository->linkIntegration($own, $both, $second);
+        $this->repository->linkIntegration($own, $both, $first);
+        $this->repository->linkIntegration($own, $one, $second);
+        $this->repository->linkIntegration($own, $notAsked, $first);
+
+        $default = ['id' => $first, 'slug' => 'default', 'name' => 'Default'];
+        $invoices = ['id' => $second, 'slug' => 'invoices', 'name' => 'Invoices'];
+        $this->assertSame(
+            [$both => [$default, $invoices], $one => [$invoices]],
+            $this->repository->integrationsByToken($own, [$both, $one, $none]),
+        );
+    }
+
+    public function testIntegrationsByTokenShowsNothingOfAnotherOrganization(): void
+    {
+        $other = $this->fixtures->organization();
+        $id = $this->fixtures->apiToken(organizationId: $other);
+        $this->repository->linkIntegration($other, $id, $this->fixtures->integration($other));
+
+        $this->assertSame([], $this->repository->integrationsByToken($this->fixtures->organization(), [$id]));
+        $this->assertSame([], $this->repository->integrationsByToken($other, []));
+    }
+
     /**
      * @return list<int>
      */

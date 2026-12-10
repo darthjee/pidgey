@@ -39,19 +39,32 @@ final class ApiTokens
     }
 
     /**
-     * Lists the tokens of an organization, revoked ones included, ordered by id.
+     * Lists the tokens of an organization, revoked ones included, ordered by id, each with its
+     * linked integrations.
      *
      * @param integer $organizationId Organization the tokens belong to.
      *
-     * @return ApiToken[]
+     * @return ListedApiToken[]
      *
-     * @phpstan-return list<ApiToken>
+     * @phpstan-return list<ListedApiToken>
      *
-     * @throws PDOException When the statement fails.
+     * @throws PDOException When a statement fails.
      */
     public function list(int $organizationId): array
     {
-        return $this->repository->listByOrganization($organizationId);
+        $tokens = $this->repository->listByOrganization($organizationId);
+        $integrations = $this->repository->integrationsByToken(
+            $organizationId,
+            array_map(static fn (ApiToken $token): int => $token->id, $tokens),
+        );
+
+        return array_map(
+            static fn (ApiToken $token): ListedApiToken => new ListedApiToken(
+                $token,
+                $integrations[$token->id] ?? [],
+            ),
+            $tokens,
+        );
     }
 
     /**
@@ -88,8 +101,8 @@ final class ApiTokens
     ): CreatedApiToken {
         $plain = ApiTokenValue::generate();
         $digest = ApiTokenValue::hash($plain);
-        $token = $this->transaction->run(
-            function () use ($organizationId, $name, $digest, $scopes, $integrationIds): ApiToken {
+        $created = $this->transaction->run(
+            function () use ($organizationId, $name, $digest, $scopes, $integrationIds): ListedApiToken {
                 $found = $this->integrations->lockIdsInOrganization($organizationId, $integrationIds);
 
                 if ($found === [] || count($found) !== count($integrationIds)) {
@@ -102,11 +115,14 @@ final class ApiTokens
                     $this->repository->linkIntegration($organizationId, $token->id, $integrationId);
                 }
 
-                return $token;
+                return new ListedApiToken(
+                    $token,
+                    $this->repository->integrationsByToken($organizationId, [$token->id])[$token->id] ?? [],
+                );
             },
         );
 
-        return new CreatedApiToken($token, $plain);
+        return new CreatedApiToken($created->apiToken, $plain, $created->integrations);
     }
 
     /**

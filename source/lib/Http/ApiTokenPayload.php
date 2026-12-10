@@ -19,11 +19,15 @@ final readonly class ApiTokenPayload implements JsonSerializable
     /**
      * Wraps a token.
      *
-     * @param ApiToken    $apiToken The stored row.
-     * @param string|null $token    The plain token, only for the create response.
+     * @param ApiToken    $apiToken     The stored row.
+     * @param array[]     $integrations Linked integrations, ordered by id.
+     * @param string|null $token        The plain token, only for the create response.
+     *
+     * @phpstan-param list<array{id: int, slug: string, name: string}> $integrations
      */
     public function __construct(
         private ApiToken $apiToken,
+        private array $integrations,
         #[SensitiveParameter] private ?string $token = null,
     ) {
     }
@@ -68,6 +72,7 @@ final readonly class ApiTokenPayload implements JsonSerializable
             'name' => $token->name,
             'tokenPrefix' => $token->tokenPrefix,
             'scopes' => $token->scopes,
+            'integrations' => $this->integrations,
             'createdAt' => Timestamp::format($token->createdAt),
             'lastUsedAt' => $token->lastUsedAt === null ? null : Timestamp::format($token->lastUsedAt),
             'revokedAt' => $token->revokedAt === null ? null : Timestamp::format($token->revokedAt),

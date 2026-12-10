@@ -28,7 +28,16 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
 {
     private const PATH = '/api-tokens.json';
 
-    private const ITEM_KEYS = ['id', 'name', 'tokenPrefix', 'scopes', 'createdAt', 'lastUsedAt', 'revokedAt'];
+    private const ITEM_KEYS = [
+        'id',
+        'name',
+        'tokenPrefix',
+        'scopes',
+        'integrations',
+        'createdAt',
+        'lastUsedAt',
+        'revokedAt',
+    ];
 
     public function testAnEmptyListAnswersAnEmptyArray(): void
     {
@@ -60,11 +69,34 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertSame([], $this->operatorLines());
     }
 
+    public function testListsTheLinksOfActiveAndRevokedTokensInIntegrationIdOrder(): void
+    {
+        $user = $this->account();
+        $first = $this->fixtures->integration($user->organizationId, 'default', 'Default');
+        $second = $this->fixtures->integration($user->organizationId, 'invoices', 'Invoices');
+        $revoked = $this->fixtures->apiToken(organizationId: $user->organizationId, revokedAt: '2026-03-02 10:00:00');
+        $active = $this->fixtures->apiToken(organizationId: $user->organizationId);
+        $this->fixtures->apiToken(organizationId: $user->organizationId);
+        $this->link($revoked, $first);
+        $this->link($active, $second);
+        $this->link($active, $first);
+
+        $items = self::json($this->send($user, 'GET', self::PATH))['apiTokens'];
+
+        $default = ['id' => $first, 'slug' => 'default', 'name' => 'Default'];
+        $invoices = ['id' => $second, 'slug' => 'invoices', 'name' => 'Invoices'];
+        $this->assertSame([[$default], [$default, $invoices], []], array_column($items, 'integrations'));
+    }
+
     public function testCreatesATokenAndReturnsThePlainTokenOnce(): void
     {
         $user = $this->account();
-        $first = $this->fixtures->integration($user->organizationId);
-        $second = $this->fixtures->integration($user->organizationId);
+        $first = $this->fixtures->integration($user->organizationId, 'invoices', 'Invoices');
+        $second = $this->fixtures->integration($user->organizationId, 'newsletter', 'Newsletter', false);
+        $integrations = [
+            ['id' => $first, 'slug' => 'invoices', 'name' => 'Invoices'],
+            ['id' => $second, 'slug' => 'newsletter', 'name' => 'Newsletter'],
+        ];
 
         $response = $this->send($user, 'POST', self::PATH, [
             'name' => ' Moria ',
@@ -83,10 +115,12 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertSame(hash('sha256', $item['token']), $row['token_hash']);
         $this->assertSame($user->organizationId, (int) $row['organization_id']);
         $this->assertSame([$first, $second], $this->linkedIds($item['id']));
+        $this->assertSame($integrations, $item['integrations']);
 
         $list = $this->send($user, 'GET', self::PATH);
         $this->assertStringNotContainsString($item['token'], $list->body());
         $this->assertStringNotContainsString($row['token_hash'], $list->body());
+        $this->assertSame($integrations, self::json($list)['apiTokens'][0]['integrations']);
 
         $lines = $this->operatorLines();
         $this->assertSame(OperatorLog::API_TOKEN_CREATE, $lines[0][0]);
@@ -160,6 +194,14 @@ final class ApiTokensHandlerTest extends SmtpConnectionEndpointTestCase
     {
         $this->assertSame(401, $this->send(null, 'GET', self::PATH)->status());
         $this->assertSame(401, $this->send(null, 'POST', self::PATH, ['name' => 'a', 'scopes' => ['send']])->status());
+    }
+
+    private function link(int $apiTokenId, int $integrationId): void
+    {
+        $this->fixtures->insert(
+            'api_token_integrations',
+            ['api_token_id' => $apiTokenId, 'integration_id' => $integrationId],
+        );
     }
 
     private function countTokens(): int

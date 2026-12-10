@@ -14,6 +14,7 @@ use Pidgey\Auth\ApiTokenRevokeOutcome;
 use Pidgey\Auth\ApiTokens;
 use Pidgey\Auth\ApiTokenValue;
 use Pidgey\Auth\CreatedApiToken;
+use Pidgey\Auth\ListedApiToken;
 use Pidgey\Http\ApiTokenRules;
 use Pidgey\Http\HttpException;
 use Pidgey\Http\ValidationFailedException;
@@ -38,6 +39,7 @@ use RuntimeException;
 #[UsesClass(HttpException::class)]
 #[UsesClass(ValidationFailedException::class)]
 #[UsesClass(CreatedApiToken::class)]
+#[UsesClass(ListedApiToken::class)]
 #[UsesClass(ApiToken::class)]
 #[UsesClass(ApiTokenRepository::class)]
 #[UsesClass(IntegrationRepository::class)]
@@ -104,6 +106,9 @@ final class ApiTokensTest extends IntegrationTestCase
             [[$created->apiToken->id, $first], [$created->apiToken->id, $second]],
             $this->links(),
         );
+        $this->assertSame([$first, $second], array_column($created->integrations, 'id'));
+        $this->assertSame(['invoices', 'newsletter'], array_column($created->integrations, 'slug'));
+        $this->assertEquals($created->integrations, $this->apiTokens()->list($organizationId)[0]->integrations);
     }
 
     public function testCreateAcceptsADisabledIntegrationAndOneWithoutAnActiveConnection(): void
@@ -183,7 +188,10 @@ final class ApiTokensTest extends IntegrationTestCase
         $second = $this->fixtures->apiToken(organizationId: $organizationId, revokedAt: '2026-03-02 10:00:00');
         $this->fixtures->apiToken();
 
-        $ids = array_map(static fn (ApiToken $t): int => $t->id, $this->apiTokens()->list($organizationId));
+        $ids = array_map(
+            static fn (ListedApiToken $listed): int => $listed->apiToken->id,
+            $this->apiTokens()->list($organizationId),
+        );
 
         $this->assertSame([$first, $second], $ids);
     }
