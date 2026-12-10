@@ -10,8 +10,7 @@ Errors use [conventions/errors.md](../../conventions/errors.md).
 The example responses below are the source of the frontend fixtures under
 `frontend/specs/support/fixtures/smtpConnections/`, which copy them byte for byte (see
 [frontend/testing.md](../../../frontend/testing.md#api-response-fixtures)); a change to an
-example updates its fixture in the same PR. Exception: `integrationId` is not in the fixtures
-yet; the integration screens (#321), shipped in the same release, add it.
+example updates its fixture in the same PR.
 
 | Method & path | Success |
 | --- | --- |

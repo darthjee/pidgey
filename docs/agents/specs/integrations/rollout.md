@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; S1 to S3 and S4a are built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; S1 to S4 are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -109,10 +109,11 @@ untouched. As built:
 
 ### S4 — Integration management
 
-Split into S4a, the backend (#320, **built**), and S4b, the integration screens (#321, not
-built). **No release between the two:** the screens before S4b use the routes S4a removes. As
-built: [integrations.md](../../api/endpoints/pidgey-admin/integrations.md) and
-[smtp-connections.md](../../api/endpoints/pidgey-admin/smtp-connections.md).
+**Built.** Split into S4a, the backend (#320), and S4b, the integration screens (#321). **No
+release between the two:** the screens before S4b use the routes S4a removes. As built:
+[integrations.md](../../api/endpoints/pidgey-admin/integrations.md),
+[smtp-connections.md](../../api/endpoints/pidgey-admin/smtp-connections.md) and
+[frontend/screens.md](../../frontend/screens.md#integrations-screens).
 
 - Integration create, read, rename, delete, enable and disable; the nested SMTP connection
   routes; activation scoped to the integration; the integration screens.

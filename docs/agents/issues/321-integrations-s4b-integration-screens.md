@@ -110,7 +110,7 @@ Out of scope:
   - `409 INTEGRATION_IN_USE` stays on the detail page with the message and its guidance (disable it, or revoke its tokens);
   - `404` goes to the list, which reloads and says the integration no longer exists.
 - **Create integration** with a slug already taken: shown inline on the slug field, from the `400` details.
-- **Non-numeric `:id`** in the hash: passed through as-is. The API answers `404`, which is handled as above, so the client does no extra validation.
+- **Non-numeric `:id`** in the hash: passed through as-is. The API answers `400 BAD_REQUEST` ([path id parameters](../api/endpoints/pidgey-admin.md#id-path-parameter)), which the UI treats as not found, as above, so the client does no extra validation.
 - Activating a connection of a disabled integration, and the test email on any integration state, are allowed (as in the spec). The disabled notice stays.
 
 ### Backward compatibility and docs fold-in

@@ -65,25 +65,24 @@ right after Email. The `organizationId` field is ignored.
 ## Pidgey admin
 
 The organization endpoints are called by `OrganizationClient` from the Organization screen
-(#42), the SMTP connection endpoints by `SmtpConnectionsClient` from the SMTP connections
-screens (#43), and the API token endpoints by `ApiTokensClient` from the API tokens screens
+(#42), the integration endpoints by `IntegrationsClient` from the integration screens (#321,
+see [screens.md](screens.md#integrations-screens)), the SMTP connection endpoints by
+`SmtpConnectionsClient` from the
+[SMTP connections of an integration](screens.md#smtp-connections-of-an-integration) (#43,
+#321), and the API token endpoints by `ApiTokensClient` from the API tokens screens
 (#44, see [screens.md](screens.md#api-tokens-screens)), whose create screen also reads the
 integrations through `IntegrationsClient` (#318); `GET` requests go through
 `ApiClient.getJson`.
 
-**Integration management (#320, #321):** the API now lists and creates SMTP connections under
-`/integrations/:integrationId/` and removed `GET` and `POST /smtp-connections.json`. The
-frontend still calls the removed routes until the integration screens (#321) replace them, so
-its connection list and create fail with `404`. Both ship in the **same release**. The new
-integration routes are not called yet, and the shared fixtures do not carry `integrationId`
-yet.
+**Integration management (#320, #321):** the API lists and creates SMTP connections under
+`/integrations/:integrationId/` and removed `GET` and `POST /smtp-connections.json`; the
+frontend calls only the nested routes. Both changes ship in the **same release**.
 
-**SMTP connection rows:** apart from the two removed routes, they match the API docs since
-#167, which closed the mismatches
+**SMTP connection rows:** they match the API docs since #167, which closed the mismatches
 M7–M9 (deactivate, the two client-side form rules, `429` and wrapping in the test-email
-modal). Their Jasmine specs run on the [shared fixtures](testing.md#api-response-fixtures)
-copied from the API docs' example responses. The run against a real backend is the manual
-end-to-end check of the
+modal), and since #321 for list and create. Their Jasmine specs run on the
+[shared fixtures](testing.md#api-response-fixtures) copied from the API docs' example
+responses. The run against a real backend is the manual end-to-end check of the
 [definition of done](testing.md#smtp-connections-definition-of-done), a pre-merge checklist
 run by the owner once #166 (test-email endpoint) is merged.
 
@@ -91,15 +90,21 @@ run by the owner once #166 (test-email endpoint) is merged.
 | --- | --- | --- | --- | --- |
 | `GET /organization.json` | `OrganizationClient.get` | [organization.md](../api/endpoints/pidgey-admin/organization.md#get-organizationjson) | `200` | ✅ (`GET` with no body, through `ApiClient.getJson`; `organization.name` read) |
 | `PATCH /organization.json` | `OrganizationClient.update` | [organization.md](../api/endpoints/pidgey-admin/organization.md#patch-organizationjson) | `200` | ✅ (only `name` sent; `VALIDATION_FAILED` details shown on the name field) |
-| `GET /smtp-connections.json` | `SmtpConnectionsClient.list` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-integrationsintegrationidsmtp-connectionsjson) | `200` | Mismatch: route removed by #320, replaced by `GET /integrations/:integrationId/smtp-connections.json`; fixed by #321 |
-| `POST /smtp-connections.json` | `SmtpConnectionsClient.create` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-integrationsintegrationidsmtp-connectionsjson) | `201` | Mismatch: route removed by #320, replaced by `POST /integrations/:integrationId/smtp-connections.json`; fixed by #321 |
-| `GET /smtp-connections/:id.json` | `SmtpConnectionsClient.get` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-smtp-connectionsidjson) | `200` | ✅ (`GET` with no body; `404` shown as "not found"; `hasPassword` read, no password returned) |
+| `GET /integrations/:integrationId/smtp-connections.json` | `SmtpConnectionsClient.list` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-integrationsintegrationidsmtp-connectionsjson) | `200` | ✅ (`GET` with no body; `smtpConnections` read) |
+| `POST /integrations/:integrationId/smtp-connections.json` | `SmtpConnectionsClient.create` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-integrationsintegrationidsmtp-connectionsjson) | `201` | ✅ (only the accepted fields that are defined; `username` and `password` only when filled; `VALIDATION_FAILED` details mapped to fields) |
+| `GET /smtp-connections/:id.json` | `SmtpConnectionsClient.get` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#get-smtp-connectionsidjson) | `200` | ✅ (`GET` with no body; `404` and the malformed-id `400` shown as "not found"; `integrationId` and `hasPassword` read, no password returned) |
 | `PATCH /smtp-connections/:id.json` | `SmtpConnectionsClient.update` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#patch-smtp-connectionsidjson) | `200` | ✅ (only the accepted fields that are defined; `active` never sent; `password` only when typed; `""` for both credentials to remove them; `VALIDATION_FAILED` details mapped to fields, the two credential messages to the password field; client-side "credentials require encryption" rule on the merged state and credential redirection rule, both with the server's messages) |
 | `DELETE /smtp-connections/:id.json` | `SmtpConnectionsClient.remove` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#delete-smtp-connectionsidjson) | `204` | ✅ (empty body parsed as `{}`) |
 | `POST /smtp-connections/:id/activate.json` | `SmtpConnectionsClient.activate` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsidactivatejson) | `200` | ✅ (no request body; the returned item marks the active row) |
 | `POST /smtp-connections/:id/deactivate.json` | `SmtpConnectionsClient.deactivate` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsiddeactivatejson) | `200` | ✅ (no request body; **Deactivate** on the active row only, confirmation first; the list is reloaded) |
 | `POST /smtp-connections/:id/test.json` | `SmtpConnectionsClient.test` | [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md#post-smtp-connectionsidtestjson) | `201` | ✅ (`{ to }` only when a recipient is typed, otherwise `{}`; `smtp.code` / `smtp.message` shown on success; `SMTP_*` failures show `error.smtp` when present; `429 TOO_MANY_REQUESTS` shown as `error.message`, `Retry-After` ignored in v1; `smtp.message` and `error.smtp.message` wrapped with `text-break`; help text says the recipient must be the email of a user of the organization) |
-| `GET /integrations.json` | `IntegrationsClient.list` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#get-integrationsjson) | `200` | ✅ (`GET` with no body; `integrations` read in the API order for the token form; `id`, `slug`, `name`, `enabled` and `activeSmtpConnectionId` used) |
+| `GET /integrations.json` | `IntegrationsClient.list` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#get-integrationsjson) | `200` | ✅ (`GET` with no body; `integrations` read in the API order for the integrations list and the token form; `id`, `slug`, `name`, `enabled` and `activeSmtpConnectionId` used) |
+| `POST /integrations.json` | `IntegrationsClient.create` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#post-integrationsjson) | `201` | ✅ (only `name` (trimmed) and `slug` sent; `VALIDATION_FAILED` details mapped to the name / slug fields) |
+| `GET /integrations/:id.json` | `IntegrationsClient.get` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#get-integrationsidjson) | `200` | ✅ (`GET` with no body; `404` and the malformed-id `400` shown as "not found") |
+| `PATCH /integrations/:id.json` | `IntegrationsClient.update` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#patch-integrationsidjson) | `200` | ✅ (only `name` sent; `VALIDATION_FAILED` details shown on the name field) |
+| `DELETE /integrations/:id.json` | `IntegrationsClient.remove` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#delete-integrationsidjson) | `204` | ✅ (empty body parsed as `{}`; `409 INTEGRATION_IN_USE` shown with guidance; `404` reported as no longer existing) |
+| `POST /integrations/:id/enable.json` | `IntegrationsClient.enable` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#post-integrationsidenablejson-and-disablejson) | `200` | ✅ (no request body; the returned item replaces the shown one) |
+| `POST /integrations/:id/disable.json` | `IntegrationsClient.disable` | [integrations.md](../api/endpoints/pidgey-admin/integrations.md#post-integrationsidenablejson-and-disablejson) | `200` | ✅ (no request body; confirmation first; the returned item replaces the shown one) |
 | `GET /api-tokens.json` | `ApiTokensClient.list` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#get-api-tokensjson) | `200` | ✅ (`GET` with no body; `apiTokens` read in the API order, revoked ones flagged by `revokedAt`; the `integrations` names shown) |
 | `POST /api-tokens.json` | `ApiTokensClient.create` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson) | `201` | ✅ (only `name` (trimmed), `scopes` and `integrationIds` sent, the last one required by the API; the plain `token` shown once and never stored; `VALIDATION_FAILED` details mapped to the name / scopes / integrations fields) |
 | `DELETE /api-tokens/:id.json` | `ApiTokensClient.revoke` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#delete-api-tokensidjson) | `204` | ✅ (no request body; empty body parsed as `{}`; the list is reloaded) |

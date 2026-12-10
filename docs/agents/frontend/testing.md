@@ -16,7 +16,7 @@
 - SMTP connections: `frontend/specs/support/fixtures/smtpConnections/`, one file per
   response shape of
   [smtp-connections.md](../api/endpoints/pidgey-admin/smtp-connections.md):
-  - `item.json` — an SMTP connection item, wrapped as `{ "smtpConnection": … }`;
+  - `item.json` — an SMTP connection item (with its `integrationId`), wrapped as `{ "smtpConnection": … }`;
   - `list.json` — the list (`{ "smtpConnections": [ … ] }`);
   - `testSent.json` — the test-email success (`{ "status": "sent", "smtp": … }`);
   - `validationFailed.json` — `400 VALIDATION_FAILED`, with `error.details`;
@@ -39,15 +39,38 @@
 - Integrations and API tokens, copied from
   [integrations.md](../api/endpoints/pidgey-admin/integrations.md) and
   [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md):
-  - `integrations/list.json` — the integration list (`{ "integrations": [ … ] }`);
+  - `integrations/item.json` — an integration item, wrapped as `{ "integration": … }`;
+  - `integrations/list.json` — the list (`{ "integrations": [ … ] }`), including one with no
+    active connection;
+  - `integrations/emptyList.json` — the empty list;
+  - `integrations/created.json` — the create answer (no active connection yet);
+  - `integrations/disabled.json` — the answer after disabling;
+  - `integrations/inUse.json` — `409 INTEGRATION_IN_USE`;
+  - `integrations/notFound.json` — `404 NOT_FOUND`;
+  - `integrations/validationFailed.json` — `400 VALIDATION_FAILED` for a slug already used;
   - `apiTokens/list.json` — the token list (`{ "apiTokens": [ … ] }`);
   - `apiTokens/created.json` — the create answer, with the plain `token` placeholder;
   - `apiTokens/validationFailed.json` — `400 VALIDATION_FAILED` for `integrationIds`.
 
+  Where the API docs give an error only in a table (`notFound.json`,
+  `integrations/validationFailed.json`), the fixture follows the documented status, code and
+  message in the standard [error body](../api/conventions/errors.md).
+
+## Integrations definition of done
+
+On top of the [definition of done](../contributing.md#definition-of-done-for-prs), the
+integration screens ([screens.md](screens.md#integrations-screens)) are done when:
+
+- their Jasmine specs use the [shared fixtures](#api-response-fixtures);
+- [api-compatibility.md](api-compatibility.md#pidgey-admin) is accurate;
+- a **manual end-to-end check** in `make dev-up` passes: create an integration, add two
+  connections, activate one then the other, disable and enable the integration, try to delete
+  it with a linked API token (`409`), then revoke the token and delete it.
+
 ## SMTP connections definition of done
 
 On top of the [definition of done](../contributing.md#definition-of-done-for-prs), the SMTP connection
-screens ([screens.md](screens.md#smtp-connections-screens)) are done when:
+screens ([screens.md](screens.md#smtp-connections-of-an-integration)) are done when:
 
 - their Jasmine specs use the [shared fixtures](#api-response-fixtures);
 - [api-compatibility.md](api-compatibility.md#pidgey-admin) is accurate: the deactivate row,
