@@ -84,8 +84,9 @@ final class ApiTokens
      *
      * @return CreatedApiToken
      *
-     * @throws ValidationFailedException When the list is empty or an id is not an integration of
-     *                                   the organization; nothing is created.
+     * @throws ValidationFailedException When the list is empty, an id is not an integration of
+     *                                   the organization, or there are more ids than one lookup
+     *                                   can take; nothing is created.
      * @throws RandomException           When no source of randomness is available.
      * @throws JsonException             When the scopes cannot be encoded as JSON.
      * @throws PDOException              When a statement fails.
@@ -99,6 +100,11 @@ final class ApiTokens
         array $scopes,
         array $integrationIds,
     ): CreatedApiToken {
+        // A technical bound, not a product cap: it answers like any unusable list, not with a 500.
+        if (count($integrationIds) > IntegrationRepository::MAX_LOOKUP_IDS) {
+            throw new ValidationFailedException([ApiTokenRules::INTEGRATION_IDS_INVALID]);
+        }
+
         $plain = ApiTokenValue::generate();
         $digest = ApiTokenValue::hash($plain);
         $created = $this->transaction->run(

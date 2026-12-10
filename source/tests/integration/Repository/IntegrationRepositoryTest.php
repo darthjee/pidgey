@@ -98,6 +98,15 @@ final class IntegrationRepositoryTest extends RepositoryTestCase
         $this->assertSame([], $this->repository->lockIdsInOrganization($this->fixtures->organization(), []));
     }
 
+    public function testLockIdsInOrganizationTakesAsManyIdsAsItsLimit(): void
+    {
+        $organizationId = $this->fixtures->organization();
+        $own = $this->fixtures->integration($organizationId);
+        $ids = range($own, $own + IntegrationRepository::MAX_LOOKUP_IDS - 1);
+
+        $this->assertSame([$own], $this->repository->lockIdsInOrganization($organizationId, $ids));
+    }
+
     public function testTheSameSlugIsAcceptedInTwoOrganizations(): void
     {
         $first = $this->repository->createDefault($this->fixtures->organization());

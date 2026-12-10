@@ -21,6 +21,12 @@ final class IntegrationRepository
     /** Display name the default integration is created with. */
     public const DEFAULT_NAME = 'Default';
 
+    /**
+     * Most ids one lookup can take: MySQL binds at most 65,535 placeholders per statement, and
+     * one of them is the organization id.
+     */
+    public const MAX_LOOKUP_IDS = 65534;
+
     private const COLUMNS = 'id, organization_id, slug, name, enabled, created_at, updated_at';
 
     /**
@@ -113,7 +119,7 @@ final class IntegrationRepository
      * would leave the row itself unlocked.
      *
      * @param integer $organizationId Organization the integrations must belong to.
-     * @param int[]   $ids            Integration ids to look for.
+     * @param int[]   $ids            Integration ids to look for, at most MAX_LOOKUP_IDS.
      *
      * @phpstan-param list<int> $ids
      *

@@ -157,6 +157,9 @@ final class ApiTokensTest extends IntegrationTestCase
             'zero' => [static fn (): array => [0]],
             'negative' => [static fn (int $own): array => [-$own]],
             'largest integer' => [static fn (): array => [PHP_INT_MAX]],
+            'more than one statement can bind' => [
+                static fn (): array => range(1, IntegrationRepository::MAX_LOOKUP_IDS + 1),
+            ],
         ];
     }
 
