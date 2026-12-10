@@ -152,6 +152,7 @@ Smaller open items are marked **Pending decision** where they will be decided:
 | Question | File |
 | --- | --- |
 | Which connection sends system emails, once an organization can have several active connections? | [sending.md > System emails](integrations/sending.md#system-emails) |
+| How is the `500` on sending after a rollback from S4 to S3 handled? | [rollout.md > Rollback](integrations/rollout.md#rollback) |
 | The final frontend route paths | [frontend.md > Routes and navigation](integrations/frontend.md#routes-and-navigation) |
 
 ## Fold-in map

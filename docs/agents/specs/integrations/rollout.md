@@ -175,14 +175,32 @@ S4 needs care: it drops an index, and once it has been used an organization can 
 integrations and several active connections, which the S3 admin screens and per-organization
 activation do not know about.
 
-**Decided** (#320): a rollback from S4 to S3 preserves
+**Decided** (#320): a rollback from S4 to S3 preserves **all data**: integrations, token links
+and connections created by S4 stay, and redeploying S4 restores full management with no repair
+step.
 
-- **sending for every token, unchanged:** S3 resolution is token-scoped and joins
-  `integrations`;
-- **all data:** integrations, token links and connections created by S4 stay, and redeploying
-  S4 restores full management with no repair step.
+**Sending is only partly preserved.** The winning connection of a token is the active connection
+of its lowest-id enabled linked integration that has one. When that connection was created by S4
+it has `organization_id = NULL`, which the S3 send path cannot read, so `/v1` sending answers
+`500` for that token. Tokens whose winning connection is a legacy row are unaffected. It fails
+closed: nothing is sent and no other organization's connection is exposed.
 
-Accepted limits while S3 is serving again (there is no down migration):
+**Pending decision:** how to handle this sending failure. The #320 rollback decision assumed
+sending was unaffected. Options:
+
+- **(a)** accept it as a rollback limit, with an operator repair (untested) that sets
+  `organization_id` from the connection's integration:
+
+  ```sql
+  UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
+  SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
+  ```
+
+- **(b)** fix the S3 send query to read the integration's organization, and release that before
+  S4 (no release contains S1 to S3 yet; the latest is 0.6.0);
+- **(c)** have S4 keep writing `organization_id`, which costs one extra release before S6.
+
+Other limits accepted while S3 is serving again (there is no down migration):
 
 - connections created by S4 have `organization_id = NULL`, so the S3 admin screens do not show
   them and S3 cannot edit, activate or delete them; legacy connections, all in `default`, stay
