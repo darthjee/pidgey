@@ -1,7 +1,7 @@
 import { PidgeyError } from './PidgeyError.js';
 
 /** The v1 message fields sent to the API; any other key of the caller's object is dropped. */
-export const MESSAGE_FIELDS = ['to', 'subject', 'text', 'html'];
+export const MESSAGE_FIELDS = ['to', 'subject', 'text', 'html', 'integration'];
 
 /** The format of the server's `Idempotency-Key`: 1 to 255 printable ASCII characters. */
 const IDEMPOTENCY_KEY_FORMAT = /^[\x21-\x7E]{1,255}$/;

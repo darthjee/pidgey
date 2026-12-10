@@ -7,6 +7,13 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+### Added
+
+- The `integration` message field of `send`, naming which of the token's integrations sends.
+  It requires a Pidgey server with integration-selector support (#322); older servers ignore it
+  and send through the token's default candidate. An unknown slug rejects with
+  `UNKNOWN_INTEGRATION` (`422`), which is never retried.
+
 ### Changed
 
 - `PidgeyError.message` is now enumerable, so `JSON.stringify(error)`, `{ ...error }` and

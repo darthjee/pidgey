@@ -51,6 +51,7 @@ describe('The /v1 OpenAPI document', () => {
       ['text only', { to: 'user@example.com', subject: 'Hello', text: 'Hi!' }],
       ['html only', { to: 'user@example.com', subject: 'Hello', html: '<p>Hi!</p>' }],
       ['text and html', { to: 'user@example.com', subject: 'Hello', text: 'Hi!', html: '<p>Hi!</p>' }],
+      ['an integration', { to: 'user@example.com', subject: 'Hello', text: 'Hi!', integration: 'billing' }],
     ].forEach(([name, message]) => {
       it(`matches SendMessageRequest with ${name}`, async () => {
         await send(message);

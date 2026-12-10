@@ -18,7 +18,7 @@ const client: PidgeyClient = new PidgeyClient({
 async function main(): Promise<void> {
   try {
     const result = await client.send(
-      { to: 'user@example.com', subject: 'Hello', text: 'Hi!' },
+      { to: 'user@example.com', subject: 'Hello', text: 'Hi!', integration: 'billing' },
       { signal: AbortSignal.timeout(1000), idempotencyKey: 'order-1234' },
     );
     const status: 'sent' = result.status;

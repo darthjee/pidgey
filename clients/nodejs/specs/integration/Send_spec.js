@@ -40,6 +40,28 @@ describe('PidgeyClient#send against a real Pidgey', () => {
     expect(message.To.map((address) => address.Address)).toEqual([RECIPIENT]);
   });
 
+  spec('sends through the integration named by the message', async () => {
+    const subject = uniqueSubject('pidgey-client');
+
+    await clientFor(env.token).send({ ...messageFor(subject), integration: 'default' });
+    const message = await waitForMessage(env.mailpitUrl, subject);
+
+    expect(message.Subject).toBe(subject);
+  });
+
+  spec('rejects an integration the token does not have', async () => {
+    const error = await failureOf(
+      clientFor(env.token).send({
+        ...messageFor(uniqueSubject('pidgey-client')), integration: 'no-such-integration',
+      }),
+    );
+
+    expect(error).toBeInstanceOf(PidgeyError);
+    expect(error.statusCode).toBe(422);
+    expect(error.code).toBe('UNKNOWN_INTEGRATION');
+    expect(error.possiblySent).toBe(false);
+  });
+
   spec('replays a stored answer for the same idempotency key and body', async () => {
     const subject = uniqueSubject('pidgey-client');
     const idempotencyKey = `key-${subject}`.replaceAll(' ', '-');

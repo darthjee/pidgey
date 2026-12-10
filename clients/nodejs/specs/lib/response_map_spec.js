@@ -111,6 +111,7 @@ describe('response', () => {
         ['SMTP_PROTOCOL_ERROR', 502, true],
         ['IDEMPOTENCY_KEY_IN_USE', 409, true],
         ['IDEMPOTENCY_KEY_REUSED', 422, false],
+        ['UNKNOWN_INTEGRATION', 422, false],
         ['SMTP_CONNECTION_FAILED', 502, false],
         ['SMTP_TEMPORARY_FAILURE', 503, false],
         ['SMTP_SOMETHING_NEW', 503, false],

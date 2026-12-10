@@ -56,7 +56,7 @@ describe('Retry policy abort', () => {
     expect(error.possiblySent).toBe(true);
   });
 
-  [['VALIDATION_FAILED', 400], ['UNAUTHORIZED', 401], ['FORBIDDEN', 403], ['NO_SMTP_CONNECTION', 409]].forEach(([code, status]) => {
+  [['VALIDATION_FAILED', 400], ['UNAUTHORIZED', 401], ['FORBIDDEN', 403], ['NO_SMTP_CONNECTION', 409], ['UNKNOWN_INTEGRATION', 422]].forEach(([code, status]) => {
     it(`rejects ABORTED, possibly sent, while reading the body of a ${status}`, async () => {
       await start({ ...errorReply(code, status), stall: true });
       const controller = new AbortController();
