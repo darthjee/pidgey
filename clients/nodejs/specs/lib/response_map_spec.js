@@ -124,6 +124,9 @@ describe('response', () => {
         ['NO_SMTP_CONNECTION', 409, false],
         ['HTTP_413', 413, false],
         ['UNKNOWN_THING', 504, false],
+        ['INTERNAL_ERROR', 500, true],
+        ['UNKNOWN_THING', 500, true],
+        ['SMTP_CONNECTION_FAILED', 500, true],
       ];
       for (const [code, status, expected] of cases) {
         it(`${code} on ${status} is ${expected}`, () => {
@@ -155,8 +158,22 @@ describe('response', () => {
 
           expect(error.code).toBe('INVALID_RESPONSE');
           expect(error.statusCode).toBe(502);
-          expect(error.possiblySent).toBe(false);
+          expect(error.possiblySent).toBe(true);
           expect(error.body).toBe(text);
+        });
+      }
+
+      const page = '<html>Error</html>';
+      for (const [status, expected] of [
+        [500, true], [502, true], [503, true], [504, true], [599, true],
+        [400, false], [403, false], [404, false], [413, false], [499, false], [600, false],
+      ]) {
+        it(`is ${expected ? '' : 'not '}possibly sent for a page without the envelope on ${status}`, () => {
+          const error = catchError(() => mapResponse({ status }, page, TOKEN));
+
+          expect(error.code).toBe('INVALID_RESPONSE');
+          expect(error.statusCode).toBe(status);
+          expect(error.possiblySent).toBe(expected);
         });
       }
 
@@ -165,6 +182,18 @@ describe('response', () => {
 
         expect(error.code).toBe('INVALID_RESPONSE');
         expect(error.possiblySent).toBe(false);
+      });
+
+      it('reads the HTTP status, not the statusCode of the body, for possiblySent', () => {
+        const onError = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'm' }, statusCode: 409 });
+        const onConflict = JSON.stringify({ error: { code: 'INTERNAL_ERROR', message: 'm' }, statusCode: 500 });
+        const fromError = catchError(() => mapResponse(respond(500, ''), onError, TOKEN));
+        const fromConflict = catchError(() => mapResponse(respond(409, ''), onConflict, TOKEN));
+
+        expect(fromError.statusCode).toBe(409);
+        expect(fromError.possiblySent).toBe(true);
+        expect(fromConflict.statusCode).toBe(500);
+        expect(fromConflict.possiblySent).toBe(false);
       });
 
       for (const status of [301, 302, 307, 399]) {

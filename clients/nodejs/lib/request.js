@@ -1,4 +1,5 @@
 import { PidgeyError } from './PidgeyError.js';
+import { isServerError } from './response.js';
 
 /** The v1 message fields sent to the API; any other key of the caller's object is dropped. */
 export const MESSAGE_FIELDS = ['to', 'subject', 'text', 'html', 'integration'];
@@ -105,12 +106,12 @@ export function isUnambiguousNetworkError(error) {
 /**
  * Builds the `INVALID_RESPONSE` error of a response body over the 64 KiB cap.
  * @param {number} status - The HTTP status of the response.
- * @returns {PidgeyError} The error; possibly sent only on a 2xx.
+ * @returns {PidgeyError} The error; possibly sent on a 2xx or a 5xx.
  */
 export function tooLargeError(status) {
   return new PidgeyError('The API answered a response body over the 64 KiB limit.', {
     code: 'INVALID_RESPONSE',
     statusCode: status,
-    possiblySent: status >= 200 && status < 300,
+    possiblySent: (status >= 200 && status < 300) || isServerError(status),
   });
 }

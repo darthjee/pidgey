@@ -113,17 +113,30 @@ function isObject(value) {
 /**
  * Tells whether a failure response means the message may have been delivered.
  *
- * `true` for `SMTP_TIMEOUT`, any `SMTP_*` code on 504, `SMTP_PROTOCOL_ERROR` and
- * `IDEMPOTENCY_KEY_IN_USE`; `false` for everything else, including `IDEMPOTENCY_KEY_REUSED`.
+ * `true` for `SMTP_TIMEOUT`, any `SMTP_*` code on 504, `SMTP_PROTOCOL_ERROR`,
+ * `IDEMPOTENCY_KEY_IN_USE` and any code on 500 (the server stores a 500 raised after the SMTP
+ * transaction started, and the client cannot tell it from one raised before the send);
+ * `false` for everything else, including `IDEMPOTENCY_KEY_REUSED`. `status` is the HTTP
+ * status, never the body's `statusCode`.
  * @param {string} code - The envelope code.
  * @param {number} status - The HTTP status.
  * @returns {boolean} The `possiblySent` value.
  */
 function isAmbiguousCode(code, status) {
-  return code === 'SMTP_TIMEOUT'
+  return status === 500
+    || code === 'SMTP_TIMEOUT'
     || code === 'SMTP_PROTOCOL_ERROR'
     || code === 'IDEMPOTENCY_KEY_IN_USE'
     || (code.startsWith('SMTP_') && status === 504);
+}
+
+/**
+ * Tells whether an HTTP status is a 5xx.
+ * @param {number} status - The HTTP status.
+ * @returns {boolean} `true` for 500 to 599.
+ */
+export function isServerError(status) {
+  return status >= 500 && status < 600;
 }
 
 /**
@@ -153,7 +166,7 @@ function failureError(status, parsed, attach) {
   }
   if (!error) {
     return new PidgeyError('The API answered a response that is not a Pidgey error.', {
-      ...attach, code: 'INVALID_RESPONSE',
+      ...attach, code: 'INVALID_RESPONSE', possiblySent: isServerError(status),
     });
   }
   const bodyStatus = /** @type {Record<string, unknown>} */ (parsed).statusCode;
@@ -172,9 +185,11 @@ function failureError(status, parsed, attach) {
  *
  * - 2xx with a JSON object body: returns it, unchanged.
  * - 2xx otherwise (not JSON, or not an object): `INVALID_RESPONSE`, `possiblySent: true`.
- * - 3xx: `INVALID_RESPONSE` keeping the status.
- * - Other statuses with the envelope `{ error: { code, message } }`: the envelope's fields.
- * - Any other body: `INVALID_RESPONSE` keeping the HTTP status.
+ * - 3xx: `INVALID_RESPONSE` keeping the status, not possibly sent.
+ * - Other statuses with the envelope `{ error: { code, message } }`: the envelope's fields;
+ *   possibly sent for an ambiguous code, or any code on 500.
+ * - Any other body: `INVALID_RESPONSE` keeping the HTTP status; possibly sent on a 5xx (for
+ *   example a proxy's gateway page), not on a 1xx or 4xx.
  *
  * The token is redacted from the text before it is parsed, so it is absent from every field
  * and from `body`, which keeps at most 4 KiB.

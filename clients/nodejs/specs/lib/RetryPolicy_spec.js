@@ -78,7 +78,8 @@ describe('Retry policy', () => {
       ['UNKNOWN_INTEGRATION', 422, false],
       ['UNPROCESSABLE', 422, false],
       ['TOO_MANY_REQUESTS', 429, false],
-      ['INTERNAL_SERVER_ERROR', 500, false],
+      ['INTERNAL_SERVER_ERROR', 500, true],
+      ['INTERNAL_ERROR', 500, true],
     ].forEach(([code, status, possiblySent]) => {
       [false, true].forEach((retryAmbiguous) => {
         it(`rejects ${code} on ${status} after one request, with retryAmbiguous ${retryAmbiguous}`, async () => {
@@ -98,6 +99,16 @@ describe('Retry policy', () => {
       const error = await failureOf(clientFor({ retryAmbiguous: true }).send(MESSAGE));
 
       expect(error.code).toBe('INVALID_RESPONSE');
+      expect(server.requests.length).toBe(1);
+    });
+
+    it('does not retry a non-JSON 502 page, even with retryAmbiguous, and reports it possibly sent', async () => {
+      await start([{ status: 502, body: '<html>Bad gateway</html>' }, success]);
+      const error = await failureOf(clientFor({ retryAmbiguous: true }).send(MESSAGE));
+
+      expect(error.code).toBe('INVALID_RESPONSE');
+      expect(error.statusCode).toBe(502);
+      expect(error.possiblySent).toBe(true);
       expect(server.requests.length).toBe(1);
     });
 
@@ -233,6 +244,15 @@ describe('Retry policy', () => {
       expect(error.code).toBe('SMTP_CONNECTION_FAILED');
       expect(error.possiblySent).toBe(true);
       expect(server.requests.length).toBe(3);
+    });
+
+    it('is true when a retried attempt is followed by a final 500, which is not retried', async () => {
+      await start([errorReply('SMTP_CONNECTION_FAILED', 502), errorReply('INTERNAL_ERROR', 500), success]);
+      const error = await failureOf(clientFor().send(MESSAGE));
+
+      expect(error.code).toBe('INTERNAL_ERROR');
+      expect(error.possiblySent).toBe(true);
+      expect(server.requests.length).toBe(2);
     });
 
     it('is false when no attempt was ambiguous', async () => {
