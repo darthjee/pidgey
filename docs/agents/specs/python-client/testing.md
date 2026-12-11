@@ -63,16 +63,32 @@ The surface, errors and retry policy add these required cases, beyond those of p
   TCP connections it accepts:
   - `repr(client)`, the `str` and `repr` of each `PidgeyError` code, and `vars(client)` never
     contain the token;
-  - `pickle.dumps(client)` raises `TypeError`;
-  - a connect or read failure: `__cause__` has the original type and message, and
-    `__cause__.__traceback__ is None`;
+  - `pickle.dumps(client)` (every protocol) and `copy.copy` / `copy.deepcopy` of the client raise
+    `TypeError`, and so do `pickle.dumps`, `copy.copy` and `copy.deepcopy` of a `_Secret`
+    (`__reduce__`, `__reduce_ex__`, `__copy__`, `__deepcopy__`);
+  - a connect failure, a read timeout and a malformed body: `__cause__` has the original type and
+    message, and every exception of the chain (`__cause__` and `__context__`, recursively) has
+    `__traceback__ is None`; the `PidgeyError`'s own `__context__` is `None`;
+  - **no frame holds the token:** for each failure above, and for a `CLIENT_CONFIGURATION` raised
+    by another bad option (for example `base_url`), walk the `__traceback__` frames of the
+    `PidgeyError` and of the whole `__cause__` / `__context__` chain and scan every `f_locals`
+    value (recursively into `str`, `bytes`, `tuple`, `list` and `dict` values) for the token:
+    none contains it;
+  - a token shorter than 16 characters, or with a character outside `[\x21-\x7E]`, is
+    `CLIENT_CONFIGURATION` without the token in the message;
   - a server echoing the token in an error body and in a 2xx body: `[redacted]` everywhere (the
-    message, `details`, `smtp`, `body` and the result);
+    message, `details`, `smtp`, `body` and the result), in each form: verbatim, JSON-escaped (a
+    token holding `"` and `\`), JSON-escaped with `\/`, and URL-encoded (a token holding `/`,
+    `+` and `%`, in both hex cases);
+  - a server dripping the response body one byte at a time, each pause shorter than `timeout`:
+    the attempt ends at about `timeout`, not after the sum of the pauses;
   - a body over 64 KiB, chunked and with `Content-Length`: `INVALID_RESPONSE` and the connection
     dropped; `body` cut at 4 KiB without splitting a multi-byte character, and `body_truncated`;
   - two sequential sends reuse one TCP connection;
   - N concurrent threads on one client all succeed, and at most 10 idle connections remain;
-  - after `os.fork()` (POSIX only), the child's send opens a new connection;
+  - after `os.fork()` (POSIX only), the child's send opens a new connection, also when another
+    thread held the pool lock at the moment of the fork (the child's send completes, no
+    deadlock);
   - `Connection: close` and errors drop the connection.
 
 The Django backend adds its own required cases ([django.md > Testing](django.md#testing), #277):
@@ -82,9 +98,12 @@ The Django backend adds its own required cases ([django.md > Testing](django.md#
   the mapping table, the fan-out order and deduplication, each refusal (the batch checked before
   any request), the return count, `fail_silently` both ways (the failed request logged without an
   address), `ImproperlyConfigured` also with `fail_silently=True`, each setting and its
-  keyword override (`get_connection(token=...)` included), `PIDGEY_TOKEN` cleansed by
-  `SafeExceptionReporterFilter`, and two `send_mail` calls with the same settings sharing one
-  client (one TCP connection) while `override_settings` yields another (decided by #283);
+  keyword override (`get_connection(token=...)` is a `TypeError`), `PIDGEY_TOKEN` cleansed by
+  `SafeExceptionReporterFilter`, a debug report of a configuration error showing no frame
+  variable holding the token, two `send_mail` calls with the same settings sharing one client
+  (one TCP connection) while `override_settings` yields another (also when only
+  `PIDGEY_ALLOW_INSECURE_HTTP` changes), the client cache bounded at 8 entries with the evicted
+  client closed, and a fork with the cache lock held by another thread (decided by #283);
 - **without Django:** in the build smoke check, the wheel installed without the extra,
   `"django" not in sys.modules` after importing `pidgey_client`, and the `ImportError` install
   hint for `import pidgey_client.django`.
@@ -345,7 +364,7 @@ A failure prints one line naming the failed step and the offending file or value
   version matrix is in [CI](#ci).
 - **Runtime:** the unit suite stays quick enough for every `make tests` run. No test sleeps for
   real except the sub-second deadline cases, and the backoff is spied.
-- **No secrets in tests:** placeholder tokens (`pdg_example…`), certificates generated in memory
+- **No secrets in tests:** placeholder tokens (`pdg_example…`, padded to at least 16 characters), certificates generated in memory
   by `trustme` (no key committed), integration tokens in memory only.
 - **No network:** every unit target is `127.0.0.1`, and the smoke check installs with
   `--no-index`.

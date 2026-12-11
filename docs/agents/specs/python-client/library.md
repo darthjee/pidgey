@@ -95,7 +95,7 @@ body unchanged plus `replayed` ([clients/nodejs.md](../../clients/nodejs.md#opti
 
   | Option | Default | Valid |
   | --- | --- | --- |
-  | `token` | required | A `str`; surrounding whitespace is stripped; the rest is non-empty visible ASCII (`[\x21-\x7E]+`). Why: `http.client` encodes header values as Latin-1 and rejects CR/LF, so a bad token would otherwise fail mid-request. |
+  | `token` | required | A `str`; surrounding whitespace is stripped; the rest is visible ASCII (`[\x21-\x7E]{16,}`). Why: `http.client` encodes header values as Latin-1 and rejects CR/LF, so a bad token would otherwise fail mid-request; and the 16-character minimum keeps the response redaction from rewriting short, common substrings (real tokens are far longer: at least 32 random bytes, [api-tokens.md](../../api/authentication/api-tokens.md#format)). |
   | `base_url` | required | `http` or `https` scheme, a host, no userinfo (`user:pass@`), no query or fragment, a valid port. The endpoint is `<base_url>/v1/messages`; a trailing slash is dropped and a path prefix kept. Userinfo is refused (Node's `fetch` refuses it too) and never echoed. |
   | `allow_insecure_http` | `False` | A `bool` (exactly; `1` is refused). See [Cleartext rule](#cleartext-rule). |
   | `max_retries` | `2` | A non-negative `int`, not a `bool`. |
@@ -176,7 +176,9 @@ through per-phase socket timeouts ([packaging.md](packaging.md#http-layer)).
 
 - **One per-attempt deadline**, `timeout` (default 30 s, parity), covering connect, write,
   response headers and body read: the socket timeout is reset to the time remaining before each
-  phase. A separate connect timeout is not added (parity; it can be added later without a
+  phase **and before every `recv` of the body loop**, so a server that drips the body a few bytes
+  at a time cannot stretch one attempt past `timeout` (a per-`recv` timeout alone would restart at
+  each byte). A separate connect timeout is not added (parity; it can be added later without a
   breaking change).
 - **Several addresses:** `socket.create_connection` tries each resolved address in turn with the
   remaining time, so a black-holed first address (typically IPv6) can use up the whole attempt.
@@ -300,27 +302,63 @@ Constraints handed on by the decisions above: a client created before a `fork()`
 
 #### Token secrecy
 
-- **Wrapped secret.** The token is validated, then kept only inside a private `_Secret` wrapper
-  (`__slots__`; `__repr__` and `__str__` return `'[redacted]'`; no `__eq__` / `__hash__` exposing
-  the value). `vars(client)`, `repr(client)`, debuggers and frame-local capture of the client's own
-  frames see the wrapper, never the value. The raw `Bearer <token>` string is built only at the
-  `putheader` call in the transport module.
+- **Wrapped secret.** The token is kept only inside a private `_Secret` wrapper (`__slots__`;
+  `__repr__` and `__str__` return `'[redacted]'`; no `__eq__` / `__hash__` exposing the value).
+  `vars(client)`, `repr(client)`, debuggers and frame-local capture of the client's own frames see
+  the wrapper, never the value.
+  - **First line of `PidgeyClient.__init__`:** `secret = _Secret(token)` followed by `del token`,
+    before any validation, so no later frame of the constructor (including the one that raises
+    `CLIENT_CONFIGURATION`) holds the raw value under a name. `_Secret` does not raise; it exposes
+    a validity check (`[\x21-\x7E]{16,}` after stripping), and the error is raised from the
+    constructor, whose locals hold only the wrapper. The caller's own variable (for example the
+    `os.environ` lookup it came from) is the caller's, and out of the library's reach.
+  - **No named local in the transport.** The raw `Bearer <token>` string is built inline, as the
+    argument of the `putheader` call, from `secret`'s accessor: never assigned to a local, a
+    default argument or an attribute.
+  - **`PidgeyError` is raised outside the transport.** The transport lets (or turns) the original
+    exception out into the `send` layer, which holds no raw token, and raises the `PidgeyError`
+    there, outside any `except` block and so outside any frame that ever saw the header.
+  - **`_Secret` cannot be copied or pickled:** `__reduce__`, `__reduce_ex__`, `__copy__` and
+    `__deepcopy__` raise `TypeError`, so `pickle` (every protocol), `copy.copy` and
+    `copy.deepcopy` of the wrapper, or of anything that holds it, fail rather than carry the value.
 - **`repr(client)`** is `PidgeyClient(base_url='https://pidgey.example.com')`: the validated
   `base_url` (userinfo is already refused, so it holds no secret) and nothing else.
-- **Not picklable.** `PidgeyClient.__reduce__` raises `TypeError`, so a client never lands in a
-  Celery or multiprocessing payload with its token. `PidgeyError` stays picklable: it never holds
-  the token.
+- **Not picklable or copyable.** `PidgeyClient.__reduce__` raises `TypeError` (as does `_Secret`,
+  above), so a client never lands in a Celery or multiprocessing payload, or in a `copy`, with its
+  token. `PidgeyError` stays picklable: it never holds the token.
 - **Exception messages.** No message the client builds contains the token (already decided for
   `CLIENT_CONFIGURATION`, extended to every code). `http.client`'s own `putheader` error
-  (`Invalid header value %r`) cannot fire, because the token is validated as `[\x21-\x7E]+` at
+  (`Invalid header value %r`) cannot fire, because the token is validated as `[\x21-\x7E]{16,}` at
   construction; a test pins this.
 - **Cause chaining without frames.** A `NETWORK_ERROR` / `INVALID_RESPONSE` built from a Python
-  exception is raised `from original.with_traceback(None)`: `__cause__` keeps the original's type
-  and message (the decided cause chaining) but not its `http.client` frames, whose locals hold the
-  `Authorization` header and which Sentry or Django's debug page would capture.
-- **Redaction of responses (parity with Node).** The token is replaced with `[redacted]` in the
-  whole response text **before** the cut and before the JSON parse, so it is absent from
+  exception is raised `from original`, where `original` keeps its type and message (the decided
+  cause chaining) but no frames, whose locals hold the `Authorization` header (the `values`
+  argument of `putheader`, `http.client`'s buffers) and which Sentry or Django's debug page would
+  capture.
+  - **The whole chain is cleared**, not only the top: `with_traceback(None)` clears one exception,
+    while `__cause__` and `__context__` of the original keep their own tracebacks. The client walks
+    the original's chain (`__cause__` and `__context__`, with a visited set against cycles) and
+    clears every `__traceback__`.
+  - **The `PidgeyError` is raised outside the `except` block** that caught the original, so its
+    own `__context__` is `None`; the cause is set only through `from`.
+  - A copy of only the type and message (a fresh exception) would also do, but would drop the
+    original's attributes (`errno`, `reason`) and `isinstance` checks; clearing keeps them.
+- **Redaction of responses (parity with Node, wider).** The token is replaced with `[redacted]`
+  in the whole response text **before** the cut and before the JSON parse, so it is absent from
   `message`, `details`, `smtp`, `body` and the success result.
+  - **Forms redacted**, computed once at construction (longest first, duplicates dropped) and kept
+    in the `_Secret`: the raw token; its JSON-escaped form (`json.dumps(token)[1:-1]`, which
+    differs when the token holds `"` or `\`) and the same with `/` written `\/` (PHP's
+    `json_encode`, which Pidgey's own server is); its URL-encoded form (`urllib.parse.quote` with
+    `safe=""`, which equals `quote_plus` since the token holds no space), in upper- and lower-case
+    hex. A server echoing the token inside a JSON string, a URL or a form
+    body is therefore covered, not only a verbatim echo.
+  - **Minimum token length:** 16 characters (see the `token` option), so no form is short enough
+    to rewrite unrelated text. A shorter token is `CLIENT_CONFIGURATION`; this deviates from Node,
+    which has no minimum.
+  - Not covered, and stated: other encodings (base64, a hash, a partial echo). Pidgey's own bodies
+    never echo the token (as the Node client's own rationale for the same redaction
+    states, [clients/nodejs.md](../../clients/nodejs.md)), so the redaction guards a misbehaving proxy, not the API.
 - **No logging in the core library.** The library emits no log records and never turns on
   `http.client`'s `debuglevel` (which prints headers to stdout). Logging stays the caller's, and
   the Django backend's (already decided without the token).
@@ -336,12 +374,14 @@ Constraints handed on by the decisions above: a client created before a `fork()`
   - Keeping the original's frames and relying on reporters' scrubbing: not every reporter
     scrubs, and the header sits in positional locals such as `values`.
   - `raise ... from None`: it drops the decided cause chaining.
+  - `with_traceback(None)` on the top original only: it leaves the tracebacks of the rest of the
+    chain.
 
 #### Connection reuse and thread-safety
 
 - **A small, lock-protected pool of idle connections per client** (the `urllib3` model):
-  - `send` takes an idle connection (LIFO) under a `threading.Lock`, or opens a new one when none
-    is idle. The lock is held only to take or return, **never across I/O**, so concurrent sends on
+  - `send` takes an idle connection (LIFO) under the pool's `threading.Lock`, or opens a new one
+    when none is idle. The lock is held only to take or return, **never across I/O**, so concurrent sends on
     one client run in parallel on distinct connections.
   - After a response fully read with no `Connection: close`, the connection goes back to the pool.
     After any error, an over-cap body, an unread body or `Connection: close`, it is closed and
@@ -350,10 +390,20 @@ Constraints handed on by the decisions above: a client created before a `fork()`
     in v1 (an option can be added later without a breaking change). There is no cap on in-use
     connections: concurrency is bounded by the caller's threads.
   - The stale keep-alive check already decided runs on each connection taken from the pool.
-- **Fork safety.** The pool records `os.getpid()`. When a `send` runs in a different PID, the
-  inherited idle connections are dropped (references discarded, not shut down, so the parent's
-  sockets are untouched) and the pool starts empty. This covers gunicorn `--preload`,
-  multiprocessing and Celery prefork without `os.register_at_fork`.
+- **Fork safety.** The pool's state (its lock, its idle list and the PID it was built in) is one
+  object, held by the client.
+  - **The PID is checked before the lock is taken.** When `os.getpid()` differs from the state's,
+    the client replaces the whole state with a fresh one (a **new `threading.Lock`**, an empty
+    idle list, the current PID) by a single attribute assignment, and goes on with the new state.
+    The inherited idle connections are dropped (references discarded, never `close()`d or shut
+    down, so the parent's sockets, and a TLS session shared with them, are untouched).
+  - **Why this is safe.** A `fork()` copies the lock as it was: if another parent thread held it at
+    that instant, the child's copy stays locked forever, and taking it would deadlock the first
+    send. Never touching the inherited lock avoids that. Two threads of the child racing through
+    the check each build a fresh state; one assignment wins, and the connections of the other, which
+    holds none yet, are not lost. Connections in use at fork time belong to threads that do not
+    exist in the child.
+  - This covers gunicorn `--preload`, multiprocessing and Celery prefork.
 - **`close()`** closes every idle connection and marks connections in use to be closed when
   returned; the client stays usable (already decided).
 - **Thread-safety statement (README):** one `PidgeyClient` may be shared freely across threads; it
@@ -364,8 +414,14 @@ Constraints handed on by the decisions above: a client created before a `fork()`
   - A connection per thread via `threading.local`: connections of dead threads leak until GC, and
     `close()` cannot reach other threads' connections.
   - No reuse: a TCP + TLS handshake per message, the cost this is meant to avoid.
-  - `os.register_at_fork` hooks: global state per client, and a PID check is simpler and equally
-    correct.
+  - `os.register_at_fork` hooks: they would need a global registry of every client (weak
+    references, so clients are not kept alive), and they run for `os.fork()` only; the PID check
+    at use needs no registry and also covers a fork that bypasses the hook. A hook can replace
+    the lock more eagerly, but the check, as decided, never touches the inherited lock, so the
+    deadlock a hook would be there to prevent cannot happen. A hook can be added later without a
+    breaking change.
+  - Taking the pool lock to check the PID: the lock may be held, in the copied state, by a thread
+    that does not exist in the child.
 
 #### Response body cap
 
@@ -392,6 +448,9 @@ Constraints handed on by the decisions above: a client created before a `fork()`
 - `close()` from one thread while another sends: the in-use connection is closed on return.
 - A send after `fork()` with idle connections inherited: they are dropped, a fresh connection is
   opened.
+- A `fork()` while another thread holds the pool lock: the child never takes the inherited lock,
+  so its first send does not deadlock.
+- A server dripping the response body: the attempt still ends at `timeout`.
 - A server echoing the token in an error body: redacted before the parse and the cut.
 - A response larger than the cap, chunked or with `Content-Length`: `INVALID_RESPONSE`, connection
   dropped.
@@ -422,4 +481,5 @@ the retry policy behind some rows are in [errors-and-retry.md](errors-and-retry.
 | (none) | `close()` and context manager | Python resource idiom for kept connections. |
 | No whole-call option (`AbortSignal.timeout()` instead) | `total_timeout` option, default `None` | No `AbortSignal` in sync Python. |
 | JSON body as produced by `JSON.stringify` (UTF-8) | `ensure_ascii=False`, UTF-8 | Same wire size as Node. |
+| No minimum token length; redacts the raw token | Token of at least 16 characters; redacts the raw, JSON-escaped and URL-encoded forms | Keeps the redaction from rewriting short substrings, and covers an echo inside JSON or a URL. |
 | Pack check, `.d.ts` declarations | Generated `TypedDict` module | Python typing. |

@@ -72,10 +72,11 @@ client-local codes for failures with no envelope: `CLIENT_CONFIGURATION`, `NETWO
   Node). **`ABORTED` is dropped**: the sync API has no cancellation signal. New client-local codes
   may be added; that is not breaking.
 - **Cause chaining:** a `NETWORK_ERROR` or `INVALID_RESPONSE` built from a Python exception is
-  raised `from original.with_traceback(None)`, so `__cause__` keeps the original's type and
-  message (`ConnectionRefusedError`, `ssl.SSLCertVerificationError`, `json.JSONDecodeError`, …)
-  for debugging but not its `http.client` frames, whose locals hold the `Authorization` header
-  (decided by #283, [library.md](library.md#token-secrecy)). The original's message never carries
+  raised `from original`, with the tracebacks of the whole original chain (`__cause__` and
+  `__context__`) cleared and the error raised outside the `except` block, so `__cause__` keeps the
+  original's type and message (`ConnectionRefusedError`, `ssl.SSLCertVerificationError`,
+  `json.JSONDecodeError`, …) for debugging but no `http.client` frame, whose locals hold the
+  `Authorization` header (decided by #283, [library.md](library.md#token-secrecy)). The original's message never carries
   the token (it never sees it).
 - **Pickling:** `PidgeyError` survives `pickle` with all its attributes (`__reduce__`). Why: a
   Django consumer may raise it inside a Celery task or a multiprocessing worker, where an exception

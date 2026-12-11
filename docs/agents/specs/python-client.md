@@ -110,9 +110,11 @@ CI is decided (#281, [testing.md > CI](python-client/testing.md#ci)); it adds a 
 split of Django in the development group and `coverage lcov` in `python_checks.sh`. The release
 flow is decided (#282, [packaging.md > Releases](python-client/packaging.md#releases)): publish
 mechanism, tag, job chain, release scripts, changelog, versioning, rollback and first release.
-The performance and security considerations are decided (#283): token secrecy, a lock-protected
-and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_TOKEN`, debug-report filtering and
-a process-wide client cache for the Django backend.
+The performance and security considerations are decided (#283): token secrecy (the wrapped token,
+frame-free cause chains, redaction of the raw, JSON-escaped and URL-encoded forms), a
+lock-protected and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_TOKEN` as the only
+token source, debug-report filtering and a bounded (LRU) process-wide client cache for the Django
+backend.
 
 | Issue | Question | File |
 | --- | --- | --- |
