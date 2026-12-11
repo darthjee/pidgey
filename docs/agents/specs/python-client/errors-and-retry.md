@@ -93,8 +93,8 @@ Subclasses can be added later without breaking `except PidgeyError`.
 
 The Node client marks each failure `possiblySent` when Pidgey may have delivered the message (a
 timeout or reset after the request was written, `SMTP_TIMEOUT`, any `SMTP_*` on a `504`,
-`SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, a broken 2xx body), and `false` when the cause
-proves nothing was sent.
+`SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, a `500`, a `5xx` without the envelope, a broken
+2xx body), and `false` when the cause proves nothing was sent.
 
 With the chosen HTTP layer, `http.client`, connecting and writing or reading the request are
 separate phases, which gives the boundary between not sent and possibly sent
@@ -109,11 +109,12 @@ cause-code heuristic.
 | --- | --- | --- |
 | Failure in `connect()`: DNS (`socket.gaierror`), refused, unreachable or another `OSError`, connect timeout, TLS handshake or certificate failure (`ssl.SSLError`, `ssl.SSLCertVerificationError`) | `NETWORK_ERROR` | `False` |
 | Failure from `request()` on: write error, reset, `http.client.RemoteDisconnected`, `http.client.HTTPException` (bad status line, bad headers), a timeout while writing or waiting for or reading the response | `NETWORK_ERROR` | `True` |
-| Envelope on a non-2xx | The envelope's `code` | `True` for `SMTP_TIMEOUT`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE` and any `SMTP_*` on a `504`; `False` otherwise |
-| Non-2xx without the envelope | `INVALID_RESPONSE`, keeping the status | `False` |
+| Envelope on a non-2xx | The envelope's `code` | `True` for `SMTP_TIMEOUT`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, any `SMTP_*` on a `504`, and any code on a `500`; `False` otherwise |
+| Non-2xx without the envelope, status `500`–`599` | `INVALID_RESPONSE`, keeping the status | `True` |
+| Non-2xx without the envelope, any other status (1xx, 4xx) | `INVALID_RESPONSE`, keeping the status | `False` |
 | Any 3xx | `INVALID_RESPONSE`, keeping the status | `False` |
 | 2xx whose body is not a JSON object (invalid UTF-8 is decoded with replacement first) | `INVALID_RESPONSE` | `True` |
-| Body over the cap (64 KiB, [library.md](library.md#response-body-cap)), on a 2xx | `INVALID_RESPONSE` | `True` |
+| Body over the cap (64 KiB, [library.md](library.md#response-body-cap)), on a 2xx or a 5xx | `INVALID_RESPONSE` | `True` |
 | Body over the cap, on any other status | `INVALID_RESPONSE` | `False` |
 
 This deviates from Node, whose per-attempt timeout is always ambiguous: here a timeout during

@@ -157,12 +157,21 @@ describe('PidgeyClient#send', () => {
       expect(error.body).not.toContain(TOKEN);
     });
 
-    it('maps a non-JSON error body to INVALID_RESPONSE keeping the status', async () => {
+    it('maps a non-JSON 5xx body to a possibly sent INVALID_RESPONSE keeping the status', async () => {
       await start({ status: 502, body: '<html>Bad gateway</html>' });
       const error = await failureOf(clientFor().send(MESSAGE));
 
       expect(error.code).toBe('INVALID_RESPONSE');
       expect(error.statusCode).toBe(502);
+      expect(error.possiblySent).toBe(true);
+    });
+
+    it('maps a non-JSON 4xx body to an INVALID_RESPONSE that was not sent', async () => {
+      await start({ status: 404, body: 'Not Found' });
+      const error = await failureOf(clientFor().send(MESSAGE));
+
+      expect(error.code).toBe('INVALID_RESPONSE');
+      expect(error.statusCode).toBe(404);
       expect(error.possiblySent).toBe(false);
     });
 
@@ -184,12 +193,21 @@ describe('PidgeyClient#send', () => {
       expect(Object.hasOwn(error, 'body')).toBe(false);
     });
 
-    it('maps an error body over 64 KiB to an INVALID_RESPONSE that was not sent', async () => {
+    it('maps a 5xx body over 64 KiB to a possibly sent INVALID_RESPONSE', async () => {
       await start({ status: 502, body: 'x'.repeat(70 * 1024) });
       const error = await failureOf(clientFor().send(MESSAGE));
 
       expect(error.code).toBe('INVALID_RESPONSE');
       expect(error.statusCode).toBe(502);
+      expect(error.possiblySent).toBe(true);
+    });
+
+    it('maps a 4xx body over 64 KiB to an INVALID_RESPONSE that was not sent', async () => {
+      await start({ status: 404, body: 'x'.repeat(70 * 1024) });
+      const error = await failureOf(clientFor().send(MESSAGE));
+
+      expect(error.code).toBe('INVALID_RESPONSE');
+      expect(error.statusCode).toBe(404);
       expect(error.possiblySent).toBe(false);
     });
 

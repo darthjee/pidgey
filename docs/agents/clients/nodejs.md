@@ -284,11 +284,12 @@ whether it was cut.
 
 | Outcome | Code | `possiblySent` |
 | --- | --- | --- |
-| Envelope `{ error: { code, message } }` on a non-2xx | The envelope's `code` | `true` for `SMTP_TIMEOUT`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE` and any `SMTP_*` on a `504`; `false` otherwise (including `IDEMPOTENCY_KEY_REUSED`). |
-| Non-2xx without the envelope (not JSON, or no `error.code` and `error.message`) | `INVALID_RESPONSE`, keeping the HTTP status | `false` |
+| Envelope `{ error: { code, message } }` on a non-2xx | The envelope's `code` | `true` for `SMTP_TIMEOUT`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, any `SMTP_*` on a `504`, and any code on a `500`; `false` otherwise (including `IDEMPOTENCY_KEY_REUSED`). |
+| Non-2xx without the envelope (not JSON, or no `error.code` and `error.message`), status `500`–`599` | `INVALID_RESPONSE`, keeping the HTTP status | `true` |
+| Non-2xx without the envelope, any other status (1xx, 4xx) | `INVALID_RESPONSE`, keeping the HTTP status | `false` |
 | Any 3xx | `INVALID_RESPONSE`, keeping the HTTP status | `false` |
 | 2xx whose body is not a JSON object | `INVALID_RESPONSE` | `true` |
-| Body over 64 KiB, on a 2xx | `INVALID_RESPONSE` | `true` |
+| Body over 64 KiB, on a 2xx or a 5xx | `INVALID_RESPONSE` | `true` |
 | Body over 64 KiB, on any other status | `INVALID_RESPONSE` | `false` |
 | The caller's signal fires during `fetch` or the body read | `ABORTED` | `true` (the status is not consulted) |
 | The per-attempt timeout fires | `NETWORK_ERROR` | `true` |
@@ -305,10 +306,23 @@ with no code, is ambiguous. This errs on the safe side.
 A failure is ambiguous (`possiblySent: true`) when Pidgey may have delivered the message: a
 timeout or a reset after the request was written; `SMTP_TIMEOUT` (a timeout after the final `.`
 does not prove non-delivery, [email/failures.md](../email/failures.md#classification-rules)); any
-`SMTP_*` on a `504`; `SMTP_PROTOCOL_ERROR` (it may happen after `DATA`); a broken 2xx body; and
-an abort after the request was dispatched. The `ABORTED` rule is deliberately broad: an abort
-while reading the body of an already-received `400`, `401`, `403` or `409` reports `true` too,
-which errs on the safe side and needs no status check.
+`SMTP_*` on a `504`; `SMTP_PROTOCOL_ERROR` (it may happen after `DATA`); a `500`, with any code
+(the server stores a `500` raised after the SMTP transaction started because delivery cannot be
+ruled out, [api/endpoints/sending.md](../api/endpoints/sending.md), and the client cannot tell it
+from a `500` raised before the send); a `5xx` without the envelope or with a body over 64 KiB (a
+gateway page can come from a proxy that gave up while Pidgey was still sending); a broken 2xx
+body; and an abort after the request was dispatched. The `ABORTED` rule is deliberately broad: an
+abort while reading the body of an already-received `400`, `401`, `403` or `409` reports `true`
+too, which errs on the safe side and needs no status check.
+
+The rule reads the **HTTP** status, never the envelope's `statusCode`. A `4xx` without the
+envelope (a `404` from a wrong `baseUrl`, a `413` from a proxy's body limit, a `403` from a WAF)
+stays `false`: it comes from something in front of Pidgey that refused the request before
+forwarding it. A `500` from the gate (a database error before any send) is a false positive,
+accepted: repeating with the same `idempotencyKey` is safe, since the key was never reserved.
+**Rejected:** `true` for every response without the envelope (it would flag a wrong `baseUrl` as
+possibly sent); `false` for a `500` and every response without the envelope (it contradicts the
+server, and a caller who trusts the flag and sends again may deliver twice).
 
 ### Forward compatibility
 

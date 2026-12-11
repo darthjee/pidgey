@@ -198,10 +198,18 @@ The API answered a redirect, which is not followed.
 
 | Value | Meaning | Examples |
 | --- | --- | --- |
-| `true` | The call failed, but the message may have been delivered. | An attempt that timed out, a connection reset, an SMTP timeout or protocol error, a request still in progress under the same key, a success answer that cannot be read, an abort after the request left. |
-| `false` | The library does not classify the failure as a possible delivery. | A refused option, a validation error, a refused connection, an unknown host, a TLS failure. |
+| `true` | The call failed, but the message may have been delivered. | An attempt that timed out, a connection reset, an SMTP timeout or protocol error, a request still in progress under the same key, a `500`, a `5xx` answer without the error envelope, a success answer that cannot be read, an abort after the request left. |
+| `false` | The library does not classify the failure as a possible delivery. | A refused option, a validation error, a refused connection, an unknown host, a TLS failure, a `4xx` answer without the error envelope, a redirect. |
 
-An answer outside the first row reports `false`, a `500` and an answer without the error envelope included, even though such an answer does not prove that nothing happened. They are never retried.
+A `500` (with or without the error envelope), any `5xx` answer without the error envelope (for example a proxy's gateway page) and a `5xx` answer with a body over 64 KiB report `true`. The server stores a `500` raised after the SMTP transaction started, because delivery cannot be ruled out, and the library cannot tell it from a `500` raised before the send; a gateway page can come from a proxy that gave up while Pidgey was still sending. A `4xx` answer without the envelope (or over 64 KiB) and a redirect report `false`: they come from something in front of Pidgey that refused the request before forwarding it. The rule reads the HTTP status, never the `statusCode` of the body. They are never retried.
+
+| Answer | `code` | `possiblySent` |
+| --- | --- | --- |
+| A `500` with the error envelope | The envelope's `code` | `true` |
+| A `5xx` without the error envelope, or with a body over 64 KiB | `INVALID_RESPONSE` | `true` |
+| A `4xx` (or 1xx) without the error envelope, or with a body over 64 KiB | `INVALID_RESPONSE` | `false` |
+| A redirect (3xx) | `INVALID_RESPONSE` | `false` |
+| A `2xx` whose body is not a JSON object, or is over 64 KiB | `INVALID_RESPONSE` | `true` |
 
 When a call made several attempts, `possiblySent` is `true` if **any** of them may have delivered the message, not only the last one.
 
@@ -222,7 +230,7 @@ When a call made several attempts, `possiblySent` is `true` if **any** of them m
 | Ambiguous | A temporary failure that may have delivered the message: a timeout or a lost connection after the request left, or an SMTP timeout. | Only with `retryAmbiguous: true`, up to `maxRetries` times. |
 | Everything else | A refusal that will not fix itself, an answer that cannot be trusted, a configuration mistake or your abort. | Never, whatever the options. |
 
-Not every failure with `possiblySent: true` is in the ambiguous category: some, such as an SMTP protocol error, an unreadable success answer or an abort, are never retried.
+Not every failure with `possiblySent: true` is in the ambiguous category: some, such as an SMTP protocol error, a `500`, an answer without the error envelope, an unreadable success answer or an abort, are never retried.
 
 The code-by-code statement of this policy is in [building a client](../pidgey-api/building-a-client.md#decide-by-error-code): that table is the normative one, and the library ships it.
 

@@ -7,6 +7,15 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+### Changed
+
+- A `500` (with or without the error envelope), any `5xx` answer without the error envelope (for
+  example a proxy's gateway page) and a `5xx` answer with a body over the 64 KiB cap now report
+  `possiblySent: true`, because the message may have been delivered: the server stores a `500`
+  raised after the SMTP transaction started, and a gateway page can come from a proxy that gave
+  up while Pidgey was still sending. A `4xx` answer without the envelope and a redirect still
+  report `false`. Codes are unchanged and nothing new is retried (#300).
+
 ## 0.2.0
 
 ### Added

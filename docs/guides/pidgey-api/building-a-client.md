@@ -71,6 +71,17 @@ Branch on `error.code`, not on the HTTP status alone: `502` mixes a transient fa
 | A response without the error envelope (for example an error page of a proxy), a `2xx` whose body is not a JSON object, or a response far larger than expected (the official client stops at 64 KiB) | never | You cannot tell what happened. A broken `2xx` may well have been delivered. |
 | The caller cancelled the call | never | If the request had left, delivery is unknown. |
 
+Not retried does not mean not delivered. Flag a failure as possibly sent, like the ambiguous ones above, in these cases too:
+
+| Failure | Possibly sent | Why |
+| --- | --- | --- |
+| A `500`, with any `error.code` | yes | Pidgey stores a `500` raised after the SMTP conversation started because delivery cannot be ruled out, and you cannot tell it from a `500` raised before the send. |
+| A `5xx` without the error envelope, or with a body far larger than expected | yes | A gateway page can come from a proxy that gave up while Pidgey was still sending. |
+| A `2xx` whose body is not a JSON object, or is far larger than expected | yes | The message may well have been delivered. |
+| A `4xx` without the error envelope, or with a body far larger than expected, and any 3xx | no | Something in front of Pidgey refused the request before forwarding it, for example a wrong base URL. |
+
+Read the HTTP status for this, not the `statusCode` inside the body. Repeating a possibly sent message with the same `Idempotency-Key` is safe: Pidgey replays the stored answer, or sends the message if the key was never reserved.
+
 A refused recipient is final, even though its status is `502`:
 
 ```bash

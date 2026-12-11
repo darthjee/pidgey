@@ -168,9 +168,18 @@ describe('request', () => {
       expect(error.possiblySent).toBe(true);
     });
 
+    it('is possibly sent on a 5xx', () => {
+      expect(tooLargeError(500).possiblySent).toBe(true);
+      expect(tooLargeError(502).possiblySent).toBe(true);
+      expect(tooLargeError(599).possiblySent).toBe(true);
+    });
+
     it('is not possibly sent on another status', () => {
-      expect(tooLargeError(502).possiblySent).toBe(false);
+      expect(tooLargeError(404).possiblySent).toBe(false);
+      expect(tooLargeError(499).possiblySent).toBe(false);
       expect(tooLargeError(302).possiblySent).toBe(false);
+      expect(tooLargeError(199).possiblySent).toBe(false);
+      expect(tooLargeError(600).possiblySent).toBe(false);
     });
   });
 });
