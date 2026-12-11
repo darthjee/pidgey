@@ -6,7 +6,8 @@ List every CircleCI variable the deploy and the npm publish use, what it holds a
 
 - Every deploy variable lives **only** in the `pidgey-deploy` CircleCI context. None is set as
   a project variable, so jobs without a context (check jobs, build jobs) never see them. The
-  npm publish uses no variable (see [npm context](#npm-context)).
+  npm publish uses at most one variable, `NPM_TOKEN`, only in the `pidgey-npm` context (see
+  [npm context](#npm-context)).
 - The `pidgey-deploy` context is attached only to the deploy context jobs and restricted to
   semver-tag pipelines (see [pipeline.md](pipeline.md#context-restriction)).
 - "Pass secrets to builds from forked pull requests" stays **off** in the project settings.
@@ -18,16 +19,21 @@ not by the deploy or the npm publish.
 
 ## npm context
 
-The `pidgey-npm` context holds **no variable**. It is attached only to `publish_client` and
-`publish_cli`, with the restrictions in
-[pipeline.md](pipeline.md#context-restriction).
+The `pidgey-npm` context holds either **no variable** or only `NPM_TOKEN`. It is attached only
+to `publish_client` and `publish_cli`, with the restrictions in
+[pipeline.md](pipeline.md#context-restriction). The context is the publish gate: its
+restrictions decide who can publish, in both [modes](pipeline.md#npm-publish-chain).
 
-Why it exists although it is empty: npm publishing uses trusted publishing, and each package's
-[trusted publisher](pipeline.md#trusted-publisher) accepts only the ID token of a job that uses
-this context. The context is the publish gate: its restrictions decide who can publish.
+| Variable | Holds | Format | Used by |
+| --- | --- | --- | --- |
+| `NPM_TOKEN` | Optional. An npm access token that can publish `pidgey-client` and `pidgey-cli`. Present and not empty selects **token mode**; unset or empty selects **OIDC mode** (trusted publishing). | A granular access token: read-write on `pidgey-client` and `pidgey-cli` only, "bypass 2FA" enabled, the shortest practical expiry. | `release_publish.sh`, through a `${NPM_TOKEN}` reference in the npmrc of `npm publish` (see [pipeline.md](pipeline.md#token-mode)). |
 
-- `NPM_TOKEN` must not exist anywhere, neither in a context nor as a project variable. A real
-  publish refuses to run when it is set.
+- `NPM_TOKEN` lives only in the `pidgey-npm` context, never as a project variable, so the pack
+  jobs, which run third-party code, never get it. How to create, store and remove it:
+  [operations.md](operations.md#set-up-token-publishing).
+- Without `NPM_TOKEN` the context is empty and still needed: each package's
+  [trusted publisher](pipeline.md#trusted-publisher) accepts only the ID token of a job that uses
+  it.
 - The ID token is not a CircleCI variable of the project: `release_publish.sh` requests it at
   publish time (see [pipeline.md](pipeline.md#id-token)).
 - The identifiers of the trusted publishers are not variables either: they are committed in
