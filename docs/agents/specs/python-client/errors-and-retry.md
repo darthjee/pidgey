@@ -62,8 +62,8 @@ client-local codes for failures with no envelope: `CLIENT_CONFIGURATION`, `NETWO
   | `status_code` | `int \| None` | The envelope's, else the HTTP status. |
   | `details` | | The envelope's validation details, or `None`. |
   | `smtp` | `SmtpReply \| None` | The SMTP reply of the envelope, or `None` ([library.md](library.md#openapi-document)). |
-  | `body` | `str \| None` | Set only when a response text was read; the cap, redaction and cut are #283's. |
-  | `body_truncated` | `bool` | Set only when a response text was read; the cap, redaction and cut are #283's. |
+  | `body` | `str \| None` | Set only when a response text was read: the redacted text cut to 4 KiB of UTF-8 without splitting a character ([library.md](library.md#response-body-cap)). |
+  | `body_truncated` | `bool` | Set only when a response text was read; whether `body` was cut ([library.md](library.md#response-body-cap)). |
 
 - `str(err)` is `message`; `repr(err)` shows `code` and `message` only, never `body`.
 - `code` is a plain `str`, not an `Enum`: an unknown code from the API must pass through as
@@ -72,10 +72,11 @@ client-local codes for failures with no envelope: `CLIENT_CONFIGURATION`, `NETWO
   Node). **`ABORTED` is dropped**: the sync API has no cancellation signal. New client-local codes
   may be added; that is not breaking.
 - **Cause chaining:** a `NETWORK_ERROR` or `INVALID_RESPONSE` built from a Python exception is
-  raised `from` it, so `__cause__` keeps the original (`ConnectionRefusedError`,
-  `ssl.SSLCertVerificationError`, `json.JSONDecodeError`, …) for debugging. The original's message
-  must not carry the token (it never sees it;
-  [#283](library.md#performance-and-security) checks).
+  raised `from original.with_traceback(None)`, so `__cause__` keeps the original's type and
+  message (`ConnectionRefusedError`, `ssl.SSLCertVerificationError`, `json.JSONDecodeError`, …)
+  for debugging but not its `http.client` frames, whose locals hold the `Authorization` header
+  (decided by #283, [library.md](library.md#token-secrecy)). The original's message never carries
+  the token (it never sees it).
 - **Pickling:** `PidgeyError` survives `pickle` with all its attributes (`__reduce__`). Why: a
   Django consumer may raise it inside a Celery task or a multiprocessing worker, where an exception
   with keyword-only constructor arguments fails to unpickle and hides the real error.
@@ -111,7 +112,7 @@ cause-code heuristic.
 | Non-2xx without the envelope | `INVALID_RESPONSE`, keeping the status | `False` |
 | Any 3xx | `INVALID_RESPONSE`, keeping the status | `False` |
 | 2xx whose body is not a JSON object (invalid UTF-8 is decoded with replacement first) | `INVALID_RESPONSE` | `True` |
-| Body over the cap ([#283](library.md#performance-and-security)), on a 2xx | `INVALID_RESPONSE` | `True` |
+| Body over the cap (64 KiB, [library.md](library.md#response-body-cap)), on a 2xx | `INVALID_RESPONSE` | `True` |
 | Body over the cap, on any other status | `INVALID_RESPONSE` | `False` |
 
 This deviates from Node, whose per-attempt timeout is always ambiguous: here a timeout during

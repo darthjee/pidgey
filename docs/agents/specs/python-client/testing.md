@@ -57,7 +57,23 @@ The surface, errors and retry policy add these required cases, beyond those of p
 - a non-ASCII body sent as UTF-8;
 - `__version__` equal to `pyproject.toml`;
 - the generated types up to date, and the contract test
-  ([library.md](library.md#openapi-document)).
+  ([library.md](library.md#openapi-document));
+- the performance and security cases (decided by #283,
+  [library.md](library.md#performance-and-security)), against the local server, which counts the
+  TCP connections it accepts:
+  - `repr(client)`, the `str` and `repr` of each `PidgeyError` code, and `vars(client)` never
+    contain the token;
+  - `pickle.dumps(client)` raises `TypeError`;
+  - a connect or read failure: `__cause__` has the original type and message, and
+    `__cause__.__traceback__ is None`;
+  - a server echoing the token in an error body and in a 2xx body: `[redacted]` everywhere (the
+    message, `details`, `smtp`, `body` and the result);
+  - a body over 64 KiB, chunked and with `Content-Length`: `INVALID_RESPONSE` and the connection
+    dropped; `body` cut at 4 KiB without splitting a multi-byte character, and `body_truncated`;
+  - two sequential sends reuse one TCP connection;
+  - N concurrent threads on one client all succeed, and at most 10 idle connections remain;
+  - after `os.fork()` (POSIX only), the child's send opens a new connection;
+  - `Connection: close` and errors drop the connection.
 
 The Django backend adds its own required cases ([django.md > Testing](django.md#testing), #277):
 
@@ -65,8 +81,10 @@ The Django backend adds its own required cases ([django.md > Testing](django.md#
   `EmailMessage.send()` and `get_connection()` against the same real local server): every row of
   the mapping table, the fan-out order and deduplication, each refusal (the batch checked before
   any request), the return count, `fail_silently` both ways (the failed request logged without an
-  address), `ImproperlyConfigured` also with `fail_silently=True`, and each setting and its
-  keyword override;
+  address), `ImproperlyConfigured` also with `fail_silently=True`, each setting and its
+  keyword override (`get_connection(token=...)` included), `PIDGEY_TOKEN` cleansed by
+  `SafeExceptionReporterFilter`, and two `send_mail` calls with the same settings sharing one
+  client (one TCP connection) while `override_settings` yields another (decided by #283);
 - **without Django:** in the build smoke check, the wheel installed without the extra,
   `"django" not in sys.modules` after importing `pidgey_client`, and the `ImportError` install
   hint for `import pidgey_client.django`.

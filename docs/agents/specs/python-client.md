@@ -97,10 +97,11 @@ that touches several topics has **one** owning marker, in the owning issue's fil
 files link to it instead of repeating it.
 
 Parity with the Node client is decided (#276;
-[deviations](python-client/library.md#deviations-from-the-node-client)). It hands these
-constraints to open sub-issues, each recorded next to the owning marker: connection sharing across
-`fork()`, the response body cap and `repr()` safety
-([#283](python-client/library.md#performance-and-security)); the required test cases
+[deviations](python-client/library.md#deviations-from-the-node-client)). It handed
+constraints to later sub-issues: connection sharing across `fork()`, the response body cap and
+`repr()` safety are decided by #283
+([library.md](python-client/library.md#performance-and-security),
+[django.md](python-client/django.md#security-and-performance)); the required test cases
 (decided by #279, [testing.md](python-client/testing.md#tests)); the type generator, `jsonschema`,
 ruff, mypy and `django-stubs` as development dependencies (decided by #280,
 [development.md](python-client/development.md#lint-and-types)). Its `total_timeout` is the
@@ -109,12 +110,13 @@ CI is decided (#281, [testing.md > CI](python-client/testing.md#ci)); it adds a 
 split of Django in the development group and `coverage lcov` in `python_checks.sh`. The release
 flow is decided (#282, [packaging.md > Releases](python-client/packaging.md#releases)): publish
 mechanism, tag, job chain, release scripts, changelog, versioning, rollback and first release.
+The performance and security considerations are decided (#283): token secrecy, a lock-protected
+and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_TOKEN`, debug-report filtering and
+a process-wide client cache for the Django backend.
 
 | Issue | Question | File |
 | --- | --- | --- |
 | #282 follow-up | Which executor image runs `python_release_build` and the publish jobs, and is it pinned by digest? | [packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain) |
-| #283 | Where does the backend read the token from (setting name, environment), how is it kept out of Django's debug and error reports, and does the backend reuse one client across `send_messages` calls? | [django.md > Security and performance](python-client/django.md#security-and-performance) |
-| #283 | How does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads? | [library.md > Performance and security](python-client/library.md#performance-and-security) |
 | #284 | Which agent owns the Python client, and with what scope? | [Ownership](#ownership) |
 
 ## Conventions
