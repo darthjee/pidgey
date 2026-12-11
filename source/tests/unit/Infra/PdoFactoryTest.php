@@ -49,4 +49,19 @@ final class PdoFactoryTest extends TestCase
         $this->assertFalse($options[Mysql::ATTR_MULTI_STATEMENTS]);
         $this->assertSame("SET time_zone = '+00:00'", $options[Mysql::ATTR_INIT_COMMAND]);
     }
+
+    public function testStrictOptionsAddStrictSqlMode(): void
+    {
+        $default = (new PdoFactory())->options();
+        $strict = (new PdoFactory(true))->options();
+
+        $this->assertSame(
+            "SET time_zone = '+00:00', "
+            . "sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES')",
+            $strict[Mysql::ATTR_INIT_COMMAND],
+        );
+
+        unset($default[Mysql::ATTR_INIT_COMMAND], $strict[Mysql::ATTR_INIT_COMMAND]);
+        $this->assertSame($default, $strict);
+    }
 }
