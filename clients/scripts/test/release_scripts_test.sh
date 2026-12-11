@@ -5,6 +5,8 @@
 #
 # Stub `npm` and `circleci` executables come first on PATH. They record their
 # calls and answer as each scenario needs; only `npm pack` reaches the real npm.
+# A stub `env` records its arguments and runs the real one, so a credential put
+# on a command line (where a process listing shows it) is caught.
 # Nothing is published or configured, and the scenarios use no network. Writes
 # only under a mktemp -d directory and the git-ignored folders of the packages.
 #
@@ -52,6 +54,8 @@ CLI_TGZ="$(pack "$CLI_TAG")"
 
 export STUB_DIR="${T}/stub"
 export STUB_REAL_NPM
+STUB_REAL_ENV="$(command -v env)"
+export STUB_REAL_ENV
 STUB_REAL_NPM="$(command -v npm)"
 
 mkdir -p "$STUB_DIR" "${T}/bin-npm" "${T}/bin-circleci" "${T}/trust"
@@ -209,7 +213,14 @@ case "${STUB_CIRCLECI:-ok}" in
 esac
 STUB
 
-chmod +x "${T}/bin-npm/npm" "${T}/bin-circleci/circleci"
+# Records the arguments of every `env` run from PATH, one line each.
+cat > "${T}/bin-npm/env" <<'STUB'
+#!/bin/sh
+printf 'env %s\n' "$*" >> "${STUB_DIR}/argv"
+exec "$STUB_REAL_ENV" "$@"
+STUB
+
+chmod +x "${T}/bin-npm/npm" "${T}/bin-npm/env" "${T}/bin-circleci/circleci"
 
 # Prints PATH without any circleci: CircleCI jobs, and some machines, have a real
 # one. A folder that holds one is replaced by links to everything else in it.
@@ -250,6 +261,7 @@ scenario() {
   rm -f "${STUB_DIR}/otp-approved" "${STUB_DIR}"/trust-*
   : > "${STUB_DIR}/published"
   : > "${STUB_DIR}/calls"
+  : > "${STUB_DIR}/argv"
 }
 
 # run [NAME=value ...] <command> [argument ...]: runs it with the stubs.
@@ -275,6 +287,11 @@ verdict() {
   if grep -qF -- "$SECRET" "${T}/stdout" "${T}/stderr"; then
     PROBLEMS="${PROBLEMS}    expected: the NPM_TOKEN value never in stdout or stderr"$'\n'
   fi
+  # The arguments of the stubs and of every `env`: what a process listing shows.
+  if cut -f1 "${STUB_DIR}/calls" | cat - "${STUB_DIR}/argv" \
+    | grep -qF -e "$TOKEN" -e "$SECRET"; then
+    PROBLEMS="${PROBLEMS}    expected: the ID token and the NPM_TOKEN value on no command line"$'\n'
+  fi
 
   if [ -z "$PROBLEMS" ]; then
     echo "ok   ${SCENARIO}"
@@ -286,7 +303,7 @@ verdict() {
   printf '%s' "$PROBLEMS"
   echo "    exit status: ${STATUS}"
   # The token is masked, also in a failure report.
-  cat "${T}/stdout" "${T}/stderr" "${STUB_DIR}/calls" \
+  cat "${T}/stdout" "${T}/stderr" "${STUB_DIR}/calls" "${STUB_DIR}/argv" \
     | sed -e "s/${TOKEN}/<ID token>/g" -e "s/${SECRET}/<NPM_TOKEN>/g" -e 's/^/    | /'
 }
 

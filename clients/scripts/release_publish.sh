@@ -46,8 +46,9 @@
 #
 # No --provenance: npm skips provenance on CircleCI, also with trusted publishing.
 #
-# Never enable shell tracing in a release script, and never print the ID token
-# or NPM_TOKEN.
+# Never enable shell tracing in a release script, never print the ID token or
+# NPM_TOKEN, and never put either on a command line (such as an argument of
+# `env`): a process listing shows the arguments of every command.
 set -euo pipefail
 
 CLIENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -234,16 +235,23 @@ fi
 : > "${WORK}/npmrc"
 : > "${WORK}/global-npmrc"
 
+# Each npm publish runs in a subshell, whose exports are meant to stay there.
+# shellcheck disable=SC2030,SC2031
 if [ "$AUTH_MODE" = token ]; then
   # The literal ${NPM_TOKEN} reference, expanded by npm from the environment of
   # npm publish: the token itself is never written to disk.
   # shellcheck disable=SC2016
   printf '%s:_authToken=${NPM_TOKEN}\n' "//${REGISTRY_HOST}" > "${WORK}/npmrc"
 
-  # No NPM_ID_TOKEN, and NPM_TOKEN exported to this command. No retry.
-  if ! env -u NPM_ID_TOKEN NPM_TOKEN="$NPM_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
-    NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc" \
-    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"; then
+  # No NPM_ID_TOKEN, and NPM_TOKEN exported to this command only, by a subshell:
+  # the token is never put on a command line (as `env NPM_TOKEN=...` would), where
+  # a process listing shows it. No retry.
+  if ! (
+    unset NPM_ID_TOKEN
+    export NPM_TOKEN NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+      NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc"
+    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"
+  ); then
     fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/EOTP/ENEEDAUTH), check NPM_TOKEN in the pidgey-npm context: valid, not expired, read-write on ${PACKAGE_NAME}, allowed to bypass 2FA, and the package's publishing access allows tokens"
   fi
 else
@@ -251,10 +259,15 @@ else
   fetch_id_token
 
   # npm does not fail on a rejected OIDC exchange: it only reports, afterwards,
-  # that it has no credential. NPM_TOKEN, even empty, never reaches npm. No retry.
-  if ! env -u NPM_TOKEN NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
-    NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc" \
-    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"; then
+  # that it has no credential. NPM_TOKEN, even empty, never reaches npm. The ID
+  # token is exported to this command only, by a subshell, never put on a command
+  # line. No retry.
+  if ! (
+    unset NPM_TOKEN
+    export NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+      NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc"
+    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"
+  ); then
     fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of ${PACKAGE_NAME} (organization, project, pipeline definition, pidgey-npm context) with npm trust list ${PACKAGE_NAME}"
   fi
   unset ID_TOKEN
