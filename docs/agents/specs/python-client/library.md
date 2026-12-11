@@ -122,8 +122,8 @@ body unchanged plus `replayed` ([clients/nodejs.md](../../clients/nodejs.md#opti
   a client release, as in Node.
 - **Connections:** `close()` closes any kept connection, and the client is a context manager
   (`with PidgeyClient(...) as client:`); after `close()` the client stays usable and the next
-  `send` reconnects. How connections are kept and shared across threads is #283's
-  ([Performance and security](#performance-and-security)).
+  `send` reconnects. How connections are kept and shared across threads (a lock-protected pool,
+  fork-safe) is decided in [Performance and security](#performance-and-security).
 - **TLS:** `ssl.create_default_context()`, verification always on. No `ssl_context` option and no
   verify-off switch in v1: a private CA is covered by OpenSSL's `SSL_CERT_FILE` /
   `SSL_CERT_DIR`, which the default context honours (the README says so). An `ssl_context` option
@@ -296,7 +296,113 @@ Constraints handed on by the decisions above: a client created before a `fork()`
 [failure classification](errors-and-retry.md#failure-classification) refers to; `repr()` of a
 `PidgeyError` never shows `body` ([errors-and-retry.md](errors-and-retry.md#error-class-and-codes)).
 
-**Pending decision** (#283): how does the client keep the token out of logs, `repr()` and exception messages, reuse connections, cap response bodies, and behave when one client is shared across threads?
+**Decision** (#283):
+
+#### Token secrecy
+
+- **Wrapped secret.** The token is validated, then kept only inside a private `_Secret` wrapper
+  (`__slots__`; `__repr__` and `__str__` return `'[redacted]'`; no `__eq__` / `__hash__` exposing
+  the value). `vars(client)`, `repr(client)`, debuggers and frame-local capture of the client's own
+  frames see the wrapper, never the value. The raw `Bearer <token>` string is built only at the
+  `putheader` call in the transport module.
+- **`repr(client)`** is `PidgeyClient(base_url='https://pidgey.example.com')`: the validated
+  `base_url` (userinfo is already refused, so it holds no secret) and nothing else.
+- **Not picklable.** `PidgeyClient.__reduce__` raises `TypeError`, so a client never lands in a
+  Celery or multiprocessing payload with its token. `PidgeyError` stays picklable: it never holds
+  the token.
+- **Exception messages.** No message the client builds contains the token (already decided for
+  `CLIENT_CONFIGURATION`, extended to every code). `http.client`'s own `putheader` error
+  (`Invalid header value %r`) cannot fire, because the token is validated as `[\x21-\x7E]+` at
+  construction; a test pins this.
+- **Cause chaining without frames.** A `NETWORK_ERROR` / `INVALID_RESPONSE` built from a Python
+  exception is raised `from original.with_traceback(None)`: `__cause__` keeps the original's type
+  and message (the decided cause chaining) but not its `http.client` frames, whose locals hold the
+  `Authorization` header and which Sentry or Django's debug page would capture.
+- **Redaction of responses (parity with Node).** The token is replaced with `[redacted]` in the
+  whole response text **before** the cut and before the JSON parse, so it is absent from
+  `message`, `details`, `smtp`, `body` and the success result.
+- **No logging in the core library.** The library emits no log records and never turns on
+  `http.client`'s `debuglevel` (which prints headers to stdout). Logging stays the caller's, and
+  the Django backend's (already decided without the token).
+- **No environment fallback in the library.** `token` stays a required argument (parity with the
+  Node library; reading the environment is a CLI or application concern).
+- **Proxies are not supported in v1.** `HTTP(S)_PROXY` is ignored (`http.client` does not read
+  it), so the token never goes to a proxy the environment silently injects. A proxy option can be
+  added later.
+- **Rejected:**
+  - Keeping the token as a plain `str` attribute: it shows in `vars()`, frame locals and pickles.
+  - A custom `__repr__` only: it does not cover `vars()` or pickling.
+  - Logging a masked token prefix: no consumer, and a prefix narrows guessing.
+  - Keeping the original's frames and relying on reporters' scrubbing: not every reporter
+    scrubs, and the header sits in positional locals such as `values`.
+  - `raise ... from None`: it drops the decided cause chaining.
+
+#### Connection reuse and thread-safety
+
+- **A small, lock-protected pool of idle connections per client** (the `urllib3` model):
+  - `send` takes an idle connection (LIFO) under a `threading.Lock`, or opens a new one when none
+    is idle. The lock is held only to take or return, **never across I/O**, so concurrent sends on
+    one client run in parallel on distinct connections.
+  - After a response fully read with no `Connection: close`, the connection goes back to the pool.
+    After any error, an over-cap body, an unread body or `Connection: close`, it is closed and
+    dropped.
+  - At most **10 idle** connections are kept (extra ones are closed on return); not configurable
+    in v1 (an option can be added later without a breaking change). There is no cap on in-use
+    connections: concurrency is bounded by the caller's threads.
+  - The stale keep-alive check already decided runs on each connection taken from the pool.
+- **Fork safety.** The pool records `os.getpid()`. When a `send` runs in a different PID, the
+  inherited idle connections are dropped (references discarded, not shut down, so the parent's
+  sockets are untouched) and the pool starts empty. This covers gunicorn `--preload`,
+  multiprocessing and Celery prefork without `os.register_at_fork`.
+- **`close()`** closes every idle connection and marks connections in use to be closed when
+  returned; the client stays usable (already decided).
+- **Thread-safety statement (README):** one `PidgeyClient` may be shared freely across threads; it
+  keeps no per-call state.
+- **Rejected:**
+  - One connection behind a lock: it serialises sends, so one slow SMTP send blocks every other
+    thread for up to the timeout.
+  - A connection per thread via `threading.local`: connections of dead threads leak until GC, and
+    `close()` cannot reach other threads' connections.
+  - No reuse: a TCP + TLS handshake per message, the cost this is meant to avoid.
+  - `os.register_at_fork` hooks: global state per client, and a PID check is simpler and equally
+    correct.
+
+#### Response body cap
+
+- **Parity with Node:** at most **64 KiB** of response bytes are read. The client reads up to
+  64 KiB + 1 byte; more means over the cap: `INVALID_RESPONSE` (`possibly_sent` per the
+  [existing table](errors-and-retry.md#failure-classification)), the rest is not read, and the
+  connection is dropped. A `Content-Length` above the cap fails the same way without reading the
+  body.
+- Invalid UTF-8 is decoded with replacement; the token is redacted (see
+  [Token secrecy](#token-secrecy)); then the text is parsed. `body` keeps the redacted text cut to
+  **4 KiB of UTF-8 without splitting a character**, and `body_truncated` says whether it was cut
+  (parity).
+- Response headers are bounded by `http.client`'s own limits (65 536 bytes per line, 100
+  headers); a violation is `INVALID_RESPONSE`.
+- `Accept-Encoding: identity` is sent. A response carrying a `Content-Encoding` anyway is read as
+  raw bytes (it fails the JSON parse, so `INVALID_RESPONSE`) and never decompressed: no
+  decompression bomb.
+- **Rejected:**
+  - No cap: a misbehaving proxy can exhaust worker memory.
+  - A configurable cap: no consumer, and Pidgey's bodies are small.
+
+#### Edge cases
+
+- `close()` from one thread while another sends: the in-use connection is closed on return.
+- A send after `fork()` with idle connections inherited: they are dropped, a fresh connection is
+  opened.
+- A server echoing the token in an error body: redacted before the parse and the cut.
+- A response larger than the cap, chunked or with `Content-Length`: `INVALID_RESPONSE`, connection
+  dropped.
+- A 3xx (already decided): `INVALID_RESPONSE`, no redirect, so the token goes nowhere else.
+
+Out of scope: token rotation, mTLS / client certificates, an `ssl_context` option (already
+deferred), request signing, and client-side rate limiting. The later additions named above (pool
+size, proxy and token-file options, `ssl_context`) are additive: nothing has shipped, so there is
+no compatibility concern.
+
+The required test cases are in [testing.md](testing.md#tests).
 
 ## Deviations from the Node client
 
