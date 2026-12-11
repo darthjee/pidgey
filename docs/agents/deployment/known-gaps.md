@@ -81,17 +81,22 @@ do it. A global limit belongs to the open rate-limit decision in
 
 ## npm publishing from CI not exercised yet
 
-The [npm publish chain](pipeline.md#npm-publish-chain) publishes with
-[trusted publishing](pipeline.md#trusted-publisher), but its real publish path has never run:
-only dry runs and tests against stand-in `npm` and `circleci` commands. It is first exercised at
-the next release, with the
+The [npm publish chain](pipeline.md#npm-publish-chain) publishes with `NPM_TOKEN`
+([token mode](pipeline.md#token-mode)) or with
+[trusted publishing](pipeline.md#trusted-publisher) (OIDC mode), but neither real publish path
+has run: only dry runs and tests against stand-in `npm` and `circleci` commands. Token mode is
+first exercised at the next release made with a token (see
+[set up token publishing](operations.md#set-up-token-publishing)); OIDC mode with the
 [first trusted publish](operations.md#first-trusted-publish) checklist.
 
 State on 2026-11-30: `pidgey-client@0.1.0` is on npm, published by hand (#254); `pidgey-cli` is
 not, so its trusted publisher cannot be configured yet; the identifiers in
 `clients/scripts/trust_setup.sh` are empty.
 
-Only the first real setup and publish can confirm:
+For token mode, only a real publish can confirm that npm expands the `${NPM_TOKEN}` reference
+in the work-directory npmrc and accepts the granular token with "bypass 2FA" from CI.
+
+For OIDC mode, only the first real setup and publish can confirm:
 
 - that `circleci run oidc get` works in the publish job, and that the empty `pidgey-npm`
   context appears in the token's `context-ids` claim. CircleCI's documentation shows the command
@@ -101,6 +106,18 @@ Only the first real setup and publish can confirm:
   answer as "none" and refuses on any error, so an error answer would need a script change;
 - whether reading the publishers asks for 2FA, and whether skipping 2FA for 5 minutes covers
   the script's following read.
+
+## npm token mode stores a long-lived secret
+
+In [token mode](pipeline.md#token-mode), `NPM_TOKEN` in the `pidgey-npm` context can publish
+any version of `pidgey-client` and `pidgey-cli` until it is revoked or expires, from anywhere,
+not only from CI. A leak (from CircleCI, or from a job that gets the context) is therefore a
+publish right. OIDC mode has no such secret. Mitigations: a granular token limited to the two
+packages, the shortest practical expiry, the context's restrictions, and revoking the token
+when leaving token mode (see [operations.md](operations.md#set-up-token-publishing)). npm has
+announced the removal of direct publishing with a stored granular token in January 2027 (see
+[clients.md](../clients.md#releases)), after which token mode stops working. It closes when the
+project publishes only with OIDC. Not tracked yet.
 
 ## npm packages published without provenance
 

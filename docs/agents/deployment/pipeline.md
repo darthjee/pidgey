@@ -142,10 +142,20 @@ tag, and its jobs run **only on that tag** (`branches: ignore: /.*/`):
 Neither filter matches the other, nor the deploy filter `/^\d+\.\d+\.\d+$/`: a client tag
 never deploys the backend, and a deploy tag never publishes to npm.
 
-Publishing uses npm **trusted publishing** (OIDC): no npm token is stored anywhere and no
-human approves a publish. A release is "merge the release PR, push the tag". Each publish job
-proves its identity to npm with a CircleCI ID token (see
-[Trusted publisher](#trusted-publisher)).
+Publishing has two authentication modes, and each run uses exactly one, chosen from the
+`pidgey-npm` context:
+
+- **token mode**, when `NPM_TOKEN` is set in the context and not empty: the publish job
+  authenticates with that npm token (see [Token mode](#token-mode));
+- **OIDC mode**, when `NPM_TOKEN` is unset or empty: npm **trusted publishing**, where each
+  publish job proves its identity to npm with a CircleCI ID token (see
+  [ID token](#id-token) and [Trusted publisher](#trusted-publisher)). No npm secret is stored.
+
+The maintainer switches modes by adding or removing `NPM_TOKEN` in the context (see
+[operations.md](operations.md#set-up-token-publishing)); there is no other mode setting. In both
+modes no human approves a publish: a release is "merge the release PR, push the tag". Token
+mode can also publish the first version of a package, which OIDC cannot, since a trusted
+publisher needs an existing package.
 
 `pidgey-client@0.1.0` was
 [published by hand](operations.md#publish-a-client-release-manually) on 2026-11-30, and
@@ -192,8 +202,9 @@ It prints the tarball path.
 
 `release_publish.sh [--dry-run] <tag> <tarball>` does not trust the tarball, which was built
 in a job that runs third-party code. npm is never given it, and nothing is decided from its
-`package.json`. A real publish first fails, before packing anything, when `NPM_TOKEN` is set
-and not empty, so a leftover secret never sits unnoticed in the publish job. Then the script:
+`package.json`. A real publish first picks its [mode](#npm-publish-chain) and logs it, on
+stderr, as `Publishing with NPM_TOKEN` or `Publishing with OIDC trusted publishing` (never the
+token). Then the script:
 
 1. takes the package and version from the **tag**, and checks them against the `package.json`
    of the checkout;
@@ -206,31 +217,57 @@ and not empty, so a leftover secret never sits unnoticed in the publish job. The
    other than "not found" fails the job;
 5. for the CLI, polls npm for the library floor (the `^X.Y.Z` it depends on) every 10 s for
    up to 5 minutes;
-6. fetches a CircleCI OIDC **ID token** for npm (see [ID token](#id-token)). It fails when
-   `circleci` is not on the `PATH`, when the command fails and when it prints nothing;
+6. in OIDC mode only, fetches a CircleCI OIDC **ID token** for npm (see [ID token](#id-token)).
+   It fails when `circleci` is not on the `PATH`, when the command fails and when it prints
+   nothing. Token mode does not call `circleci`;
 7. publishes the reference (the same bytes) with
    `npm publish <tarball> --access public --ignore-scripts`, without `--provenance` (see
-   [known-gaps.md](known-gaps.md#npm-packages-published-without-provenance)). A failure ends
-   the job with a hint to check the package's trusted publisher. There is no retry;
+   [known-gaps.md](known-gaps.md#npm-packages-published-without-provenance)), with the
+   credential of its mode. A failure ends the job with a hint for that mode: in token mode, to
+   check that `NPM_TOKEN` is valid, not expired, read-write on the package, allowed to bypass
+   2FA, and that the package's publishing access allows tokens; in OIDC mode, to check the
+   package's trusted publisher. There is no retry, and no fallback to the other mode;
 8. polls every 10 s, for up to 5 minutes, until npm serves the new version.
 
-The token is fetched after every check and wait, so a long wait for the library cannot expire
-it. A rerun of a job whose publish already succeeded stops at step 4 and needs no token.
+The ID token is fetched after every check and wait, so a long wait for the library cannot
+expire it. A rerun of a job whose publish already succeeded stops at step 4 and uses no
+credential, in either mode.
 
 The byte comparison needs `npm pack` to give the same bytes in both jobs, so both run on the
 same executor and both pack from a staging copy with normalized file modes. A difference fails
 the publish; nothing is published.
 
+In both modes the `npm publish` command gets its own npm user configuration and an **empty**
+global one (two files in the work directory, since npm refuses to load one twice), so no
+credential stored in a user or global npmrc on the executor is read. npm still reads its builtin
+npmrc and honours the `npm_config_*` environment variables.
+
+### Token mode
+
+The user npmrc of `npm publish` holds a single line, with a literal environment reference that
+npm expands itself:
+
+```
+//registry.npmjs.org/:_authToken=${NPM_TOKEN}
+```
+
+The token value is never written to a file or printed, and no release script enables shell
+tracing. `npm publish` runs with `NPM_TOKEN` and without `NPM_ID_TOKEN`. `NPM_TOKEN` stays in
+the environment of the script's other npm calls (`npm pack`, `npm view`), which do not use it.
+An expired or under-scoped token, or one that needs a one-time password (2FA without bypass),
+fails the publish with `E401`, `E403`, `EOTP` or `ENEEDAUTH`.
+
 ### ID token
+
+Used in OIDC mode only.
 
 The script gets it with
 `circleci run oidc get --claims '{"aud":"npm:registry.npmjs.org"}'`, keeps it in a shell
 variable that is not exported, passes it as `NPM_ID_TOKEN` in the environment of the
 `npm publish` command only, and unsets it afterwards. It is never printed or written to a
-file, and no release script enables shell tracing. That command also gets an **empty** npm user
-configuration and an **empty** global one (two files, since npm refuses to load one twice), so no
-credential stored in a user or global npmrc can stand in for the token exchange. npm still reads
-its builtin npmrc and honours the `npm_config_*` environment variables.
+file, and no release script enables shell tracing. In this mode the user npmrc of that command
+is empty too, so no stored credential can stand in for the token exchange, and the command runs
+without `NPM_TOKEN`, even an empty one.
 
 Inside `npm publish`, npm exchanges the ID token for a short-lived token for that one package.
 A rejected exchange is not an error by itself: npm logs it at `verbose` level only, and the
@@ -247,22 +284,27 @@ read 2026-11-30).
 
 `--dry-run` runs the same path without publishing: the same checks, comparison and
 "already published" no-op; the CLI floor is checked once and a missing floor is only a
-warning; `npm publish --dry-run` runs with no ID token, so `circleci` is not needed;
-`NPM_TOKEN` is not checked; there is no wait for npm. CI never passes it. See
+warning; no mode is picked and no credential is used: `npm publish --dry-run` runs with no ID
+token, so `circleci` is not needed, and `NPM_TOKEN` is not read; there is no wait for npm. CI never passes it. See
 [operations.md](operations.md#dry-run-a-client-release-locally).
 
 ### Release script tests
 
 `clients/scripts/test/release_scripts_test.sh` tests `release_publish.sh` and
 `trust_setup.sh` against stand-in `npm` and `circleci` executables: nothing is published or
-configured. `clients/scripts/checks.sh` runs it last, so
+configured. It covers both publish modes: in token mode, that `circleci` is not called, that the
+npmrc given to `npm publish` holds the `${NPM_TOKEN}` reference and not the value, and that no ID
+token is passed; that an empty `NPM_TOKEN` selects OIDC mode and that `NPM_TOKEN` never reaches
+npm in OIDC mode; each mode's failure hint; and that the token value never appears in the
+output. `clients/scripts/checks.sh` runs it last, so
 [`clients_checks`](#check-jobs) and `make clients-checks` cover it. It packs both packages with
 `release_pack.sh`, so the checks also fail when a package's `CHANGELOG.md` has no heading for
 the version in its `package.json`.
 
 ### Trusted publisher
 
-Each package's trusted publisher on npm is what accepts the ID token. It is configured by hand
+Used in OIDC mode only. Each package's trusted publisher on npm is what accepts the ID token.
+It is configured by hand
 with `clients/scripts/trust_setup.sh` (see
 [operations.md](operations.md#set-up-trusted-publishing)), the same way for both packages:
 
@@ -304,8 +346,8 @@ Read on 2026-11-30 in [trusted publishers](https://docs.npmjs.com/trusted-publis
   [variables.md](variables.md)). They install and build nothing; they only run
   `deploy_frontend.sh` actions on files already built.
 - **Publish jobs** (`publish_client`, `publish_cli`) use the `pidgey-npm` context, which holds
-  no variable: they have no npm secret. They install nothing and run no package lifecycle
-  script; they run the committed release scripts and the tools of the image.
+  either no variable (OIDC mode) or `NPM_TOKEN` (token mode). They install nothing and run no
+  package lifecycle script; they run the committed release scripts and the tools of the image.
 
 Why: third-party code never runs next to the deploy key, or in a job that can publish to npm.
 A compromised dependency in a build job finds no secret to read; at worst it alters the release
@@ -337,10 +379,11 @@ Why: the restriction is enforced by CircleCI, outside the repository, so no chan
 can reach the deploy key (see [Who can deploy](#who-can-deploy)).
 
 The `pidgey-npm` context is a separate context, so the deploy key and the right to publish are
-never reachable from the same job. It holds **no variable** (see
-[variables.md](variables.md#npm-context)): it is the publish gate, since each
-[trusted publisher](#trusted-publisher) accepts only jobs that use it. It takes two
-restrictions (see [operations.md](operations.md#set-up-trusted-publishing)):
+never reachable from the same job. It holds no variable, or only `NPM_TOKEN` (see
+[variables.md](variables.md#npm-context)). It is the publish gate in both modes: in OIDC mode
+each [trusted publisher](#trusted-publisher) accepts only jobs that use it, and in token mode
+only jobs that get it receive the token; the pack jobs, which run third-party code, never do. It
+takes two restrictions (see [operations.md](operations.md#set-up-trusted-publishing)):
 
 - a **project restriction** to the Pidgey project. Without one, every project of the CircleCI
   organization can use a context;
@@ -490,8 +533,10 @@ CircleCI can also start a pipeline by hand (web app and API), so rights to trigg
 the project count too; how far they reach is
 [not verified](known-gaps.md#client-tags-are-not-protected).
 
-CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish. Each
-package's publishing access is set by hand to disallow tokens after its first publish (see
-[operations.md](operations.md#set-up-trusted-publishing)). Outside CI, publishing takes the npm
+In OIDC mode CircleCI stores no npm credential, so a leaked CircleCI variable cannot publish,
+and each package's publishing access may be set by hand to disallow tokens (see
+[operations.md](operations.md#set-up-trusted-publishing)). In token mode `NPM_TOKEN` itself can
+publish both packages until it is revoked or expires (see
+[known-gaps.md](known-gaps.md#npm-token-mode-stores-a-long-lived-secret)). Outside CI, publishing takes the npm
 account that owns the packages, with 2FA (see
 [operations.md](operations.md#publish-a-client-release-manually)).
