@@ -67,6 +67,9 @@ final class DatabaseCommand
      * wait-for-db connects as the app user (DB_USER); create-db, drop-db and migrate connect as
      * the migration user (DB_MIGRATE_USER, falling back to DB_USER).
      *
+     * All the commands' sessions run in strict SQL mode, so migrations can alter foreign-key
+     * columns in place.
+     *
      * @param string   $migrationsDirectory Migrations directory.
      * @param resource $stdout              Stream for normal output.
      * @param resource $stderr              Stream for error output.
@@ -75,7 +78,7 @@ final class DatabaseCommand
      */
     public static function fromEnvironment(string $migrationsDirectory, $stdout, $stderr): self
     {
-        $factory = new PdoFactory();
+        $factory = new PdoFactory(strictSqlMode: true);
 
         return new self(
             static fn (): DatabaseConfig => DatabaseConfig::fromEnv(),
