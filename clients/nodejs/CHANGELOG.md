@@ -7,6 +7,8 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+## 0.2.0
+
 ### Added
 
 - The `integration` message field of `send`, naming which of the token's integrations sends.
