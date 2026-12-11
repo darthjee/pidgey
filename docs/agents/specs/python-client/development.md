@@ -181,7 +181,8 @@ image combining the two runtimes.
   warm runs, and are git-ignored, next to `.venv`.
 - **Image moving to a newer Python:** the checks still target 3.11 through ruff's
   `target-version` and mypy's `python_version`, so a newer interpreter does not let newer syntax
-  or APIs in. When the floor moves (#282), both settings and the classifiers move together.
+  or APIs in. When the floor moves (a breaking change, decided by #282,
+  [packaging.md > Releases](packaging.md#versioning-and-breaking-changes)), both settings and the classifiers move together.
 - **Tool upgrade bringing new findings:** the tools are pinned exactly, so new findings come only
   with a `poetry.lock` change, and that change fixes them.
 

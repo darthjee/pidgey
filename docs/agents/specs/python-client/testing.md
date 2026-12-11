@@ -241,7 +241,8 @@ index:
    the `pidgey_client-<version>` prefix stripped, so a version bump needs no list change) with
    the committed `clients/python/wheel-files.txt` and `clients/python/sdist-files.txt`. These are
    the counterpart of Node's `pack-files.txt`, regenerated with a documented one-liner. They also
-   guard the release (#282). Both lists include the `py.typed` marker (`pidgey_client/py.typed`
+   guard the release (decided by #282, [packaging.md > Releases](packaging.md#trigger-and-job-chain)).
+   Both lists include the `py.typed` marker (`pidgey_client/py.typed`
    in the wheel, `src/pidgey_client/py.typed` in the sdist), so a missing marker fails the check
    ([development.md](development.md#pytyped)).
 3. **Wheel, clean environment:** `python -m venv` (no system site packages), then
@@ -269,7 +270,8 @@ A failure prints one line naming the failed step and the offending file or value
 - Installing `pidgey-client[django]` from the index in the smoke check: it breaks the "no
   package index" rule and makes the checks depend on the network.
 - `twine check` and `check-wheel-contents`: two more tools. `twine check` (README rendering)
-  belongs to the release (#282), and the file lists cover wheel contents.
+  belongs to the release (decided by #282,
+  [packaging.md > Releases](packaging.md#trigger-and-job-chain)), and the file lists cover wheel contents.
 - Testing the sdist only through `pip install <sdist>`: with build isolation, pip fetches
   `poetry-core` from the index.
 
@@ -341,8 +343,10 @@ on the newest Python.
 
 The jobs below are not built yet: the `.circleci/config.yml`, `python_checks.sh` and
 `pyproject.toml` changes belong to the implementation work of the epic. The PyPI release and
-publish jobs, their images and contexts are #282's
-([packaging.md > Releases](packaging.md#releases)), and the owning agent is #284's
+publish jobs are decided by #282: `python_release_build`, `python_publish_testpypi` and
+`python_publish_pypi`, with the contexts `pidgey-testpypi` and `pidgey-pypi`
+([packaging.md > Releases](packaging.md#trigger-and-job-chain)). Their executor image is still
+pending ([same section](packaging.md#trigger-and-job-chain)). The owning agent is #284's
 ([Ownership](../python-client.md#ownership)).
 
 ### Job
@@ -483,7 +487,9 @@ reason.
   other check jobs), and `matrix.parameters.python_image` with the three [images](#images).
 - `clients_integration` and `coverage_final` require it.
 - **`release_checks` includes `clients_python_checks`.** The anchor is documented as "every check
-  job". It gates the npm releases now and the PyPI release (#282) later, and a red Python job
+  job". It gates the npm releases now and the PyPI release (decided by #282) later:
+  `python_release_build` requires `*release_checks`
+  ([packaging.md > Releases](packaging.md#trigger-and-job-chain)), and a red Python job
   means a red `main` anyway. An npm release therefore also waits for the Python checks.
 - It is not in the `requires` of `build_backend` or `build_frontend`: those deploy jobs do not
   depend on `clients_checks` either.
