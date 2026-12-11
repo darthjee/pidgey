@@ -34,10 +34,9 @@ status.
     client-level oversize spec: a `502` over the cap → `true`, a `404` over the cap → `false`.
   - `specs/lib/RetryPolicy_spec.js`: the `['INTERNAL_SERVER_ERROR', 500, false]` row becomes
     `true`; it must still be sent once with `retryAmbiguous` both off and on. Add: a non-JSON
-    `502` page is not retried with `retryAmbiguous: true` and reports `possiblySent: true`; an
-    attempt failing with `SMTP_CONNECTION_FAILED` then a final non-JSON `404`... is not needed —
-    instead add an earlier retried failure followed by a final `500`, ending with
-    `possiblySent: true`, to pin the "any attempt" outcome.
+    `502` page is not retried with `retryAmbiguous: true` and reports `possiblySent: true`; a
+    retried `SMTP_CONNECTION_FAILED` followed by a final `500` is sent twice and ends with
+    `possiblySent: true` (the final `500` is not retried).
   - Keep coverage at its current threshold (`yarn coverage`).
 
 ### Step 2 — Guide and changelog
