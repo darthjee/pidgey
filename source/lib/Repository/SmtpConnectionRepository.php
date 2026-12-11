@@ -15,8 +15,8 @@ use SensitiveParameter;
  * Reads and writes the `smtp_connections` table.
  *
  * A connection belongs to the organization of its integration: every organization-scoped query
- * joins `integrations` and filters on its `organization_id`. The `organization_id` column of
- * `smtp_connections` is neither read nor written.
+ * joins `integrations` and filters on its `organization_id`. The `smtp_connections` table has no
+ * organization column of its own.
  *
  * Wherever a transaction locks a connection, it locks the integration row first (shared, or
  * exclusive by the caller), so that writers of one integration cannot deadlock.

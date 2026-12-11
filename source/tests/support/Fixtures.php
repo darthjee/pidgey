@@ -236,11 +236,10 @@ final class Fixtures
      * inactive connection. `$password` is stored as raw bytes (the ciphertext a service would
      * produce).
      *
-     * `$integrationId` false (the default) holds it in the organization's `default` integration,
-     * created when missing (as is the organization when none is given). An id holds it in that
-     * integration, whose organization is then the connection's. Both leave the
-     * `organization_id` column null, as the application does. Null stores the legacy row of a
-     * release older than integrations: `organization_id` set and no integration.
+     * `$integrationId` null (the default) holds it in the `default` integration of
+     * `$organizationId`, created when missing (as is the organization when none is given). An id
+     * holds it in that integration, whose organization is then the connection's, and
+     * `$organizationId` is ignored.
      */
     public function smtpConnection(
         ?int $organizationId = null,
@@ -252,20 +251,11 @@ final class Fixtures
         ?string $password = null,
         string $fromAddress = 'noreply@example.com',
         bool $active = false,
-        int|false|null $integrationId = false,
+        ?int $integrationId = null,
     ): int {
-        $legacyOrganizationId = null;
-
-        if ($integrationId === null) {
-            $legacyOrganizationId = $organizationId ?? $this->organization();
-        }
-
-        if ($integrationId === false) {
-            $integrationId = $this->defaultIntegration($organizationId ?? $this->organization());
-        }
+        $integrationId ??= $this->defaultIntegration($organizationId ?? $this->organization());
 
         return $this->insert('smtp_connections', [
-            'organization_id' => $legacyOrganizationId,
             'name' => $name ?? $this->unique('smtp'),
             'host' => $host,
             'port' => $port,

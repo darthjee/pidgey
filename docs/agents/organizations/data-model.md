@@ -5,8 +5,7 @@ organizations 1──N integrations 1──N smtp_connections
 organizations 1──N api_tokens   N──N integrations      (through api_token_integrations)
 ```
 
-An SMTP connection reaches its organization through its integration. The legacy
-`smtp_connections.organization_id` column still exists, unused, until it is dropped (S6).
+An SMTP connection reaches its organization through its integration.
 
 | File | Content |
 | --- | --- |

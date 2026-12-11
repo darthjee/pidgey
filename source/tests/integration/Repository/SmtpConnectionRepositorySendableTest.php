@@ -116,12 +116,4 @@ final class SmtpConnectionRepositorySendableTest extends SendableConnectionTestC
 
         $this->assertNull($this->resolve());
     }
-
-    public function testNeverReturnsAConnectionHeldByNoIntegration(): void
-    {
-        $this->linkedIntegration();
-        $this->fixtures->smtpConnection(organizationId: $this->organizationId, active: true, integrationId: null);
-
-        $this->assertNull($this->resolve());
-    }
 }

@@ -365,7 +365,9 @@ The three deploy context jobs share
 serial-group: << pipeline.project.slug >>/pidgey-deploy
 ```
 
-so deploys run one at a time. Pushing or rerunning an older tag redeploys that older code.
+so deploys run one at a time. Pushing or rerunning an older tag deploys that older code only
+when no migration was applied after it; otherwise `bin/migrate` stops before the swap (see
+[operations.md](operations.md#rerun-a-failed-workflow)).
 
 The two publish jobs share their own group,
 

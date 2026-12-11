@@ -73,6 +73,24 @@ Integration management, compatible with the previous release's queries (which st
 | `0023_make_smtp_connections_organization_id_nullable.sql` | `smtp_connections.organization_id` becomes nullable. |
 | `0024_drop_smtp_connections_active_organization_unique.sql` | Drops the one-active-connection-per-organization unique index. |
 
+Contract, shipped in a release after the one with integration management, so the previous
+release's queries neither read nor write the dropped columns:
+
+| File | Change |
+| --- | --- |
+| `0025_rerun_backfill_default_integrations.sql` | Data: a `default` integration for the organizations that have none and hold a row needing it. |
+| `0026_rerun_backfill_smtp_connections_integration_id.sql` | Data: `0021` again. |
+| `0027_rerun_backfill_api_token_integrations.sql` | Data: `0022` again, only for non-revoked tokens. |
+| `0028_make_smtp_connections_integration_id_not_null.sql` | `smtp_connections.integration_id` becomes `NOT NULL`. |
+| `0029_drop_smtp_connections_active_organization_id.sql` | Drops the generated column `active_organization_id`. |
+| `0030_drop_smtp_connections_organization_id.sql` | Drops `smtp_connections.organization_id`, its foreign key and index. |
+
+`0025`–`0027` catch the rows a release older than integrations wrote after the earlier
+backfills ran. `0025` is narrower than `0020` because a `default` integration can be deleted:
+inserting it for every organization without one would bring it back. It therefore looks for the
+rows that would otherwise stay orphaned: a connection with no integration, or a non-revoked
+token with no link.
+
 Table definitions are in [organizations/data-model.md](../organizations/data-model.md).
 
 ## Example

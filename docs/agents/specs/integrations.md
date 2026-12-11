@@ -1,10 +1,10 @@
 # Integrations (spec)
 
-Spec of a feature **partly built**: slices S1 (schema expand and backfill, #317), S2
+Spec of a **built** feature, kept until it is removed (#324): slices S1 (schema expand and backfill, #317), S2
 (integration links on API token creation, #318), S3 (token-scoped send resolution, #319),
-S4 (integration management: the API, #320, and the admin UI screens, #321) and S5 (the request
-selector, #322) are built and described in the as-built docs; slice S6 is not. Parent epic: #311 ("Group SMTP
-connections into integrations linked to API tokens").
+S4 (integration management: the API, #320, and the admin UI screens, #321), S5 (the request
+selector, #322) and S6 (the contract migrations, #323) are built and described in the as-built
+docs. Parent epic: #311 ("Group SMTP connections into integrations linked to API tokens").
 
 The current behaviour is described as built in
 [email/smtp-connections.md](../email/smtp-connections.md),

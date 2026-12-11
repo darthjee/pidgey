@@ -129,7 +129,6 @@ final class SchemaKeysTest extends SchemaTestCase
                 'smtp_connections',
                 [
                     'ix_smtp_connections_integration_id' => ['integration_id'],
-                    'ix_smtp_connections_organization_id' => ['organization_id'],
                 ],
             ],
             'integrations' => [
@@ -203,7 +202,6 @@ final class SchemaKeysTest extends SchemaTestCase
                 'smtp_connections',
                 [
                     'fk_smtp_connections_integration_id' => self::INTEGRATION_FK,
-                    'fk_smtp_connections_organization_id' => self::ORGANIZATION_FK,
                 ],
             ],
             'integrations' => [

@@ -123,7 +123,6 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertMatchesRegularExpression(self::TIMESTAMP, $item['createdAt']);
         $row = $this->row('smtp_connections', 'id', $item['id']);
         $this->assertSame($this->integrationOf($user), (int) $row['integration_id']);
-        $this->assertNull($row['organization_id']);
         $this->assertNull($row['username']);
         $this->assertNull($row['password']);
         $this->assertOperatorLogged(OperatorLog::SMTP_CONNECTION_CREATE, $user, $item['id']);
@@ -176,7 +175,6 @@ final class SmtpConnectionsHandlerTest extends SmtpConnectionEndpointTestCase
         $this->assertSame($integrationId, $item['integrationId']);
         $row = $this->row('smtp_connections', 'id', $item['id']);
         $this->assertSame($integrationId, (int) $row['integration_id']);
-        $this->assertNull($row['organization_id']);
         $this->assertSame([], self::json($this->sendTo($user, 'GET'))['smtpConnections']);
     }
 

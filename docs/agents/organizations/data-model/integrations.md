@@ -57,6 +57,9 @@ deleted; no token gains the new integration.
   organization that has none (idempotent).
 - `0020_rerun_backfill_default_integrations.sql` runs the same insert again, for organizations
   written by the previous release after `0017` ran.
+- `0025_rerun_backfill_default_integrations.sql` inserts it a last time, **only** for an
+  organization that has none and holds a row needing it: an SMTP connection with no integration,
+  or a non-revoked API token with no link. A `default` deleted on purpose is not brought back.
 
 ## Pending decisions
 

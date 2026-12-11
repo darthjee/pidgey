@@ -1,6 +1,6 @@
 # Integrations: Rollout (spec)
 
-Part of the [integrations spec](../integrations.md) (epic #311; S1 to S5 are built). This part
+Part of the [integrations spec](../integrations.md) (epic #311; S1 to S6 are built). This part
 is temporary by nature: it is not folded into the as-built docs and is deleted with the spec.
 The implementation sub-issues point at it.
 
@@ -154,6 +154,17 @@ The Python client is not part of S5 (follow-up #315).
 
 ### S6 — Contract migrations
 
+**Built** (#323), as `0025`–`0030`. As built:
+[smtp-connections.md](../../organizations/data-model/smtp-connections.md#migrations),
+[schema-migrations.md](../../persistence/schema-migrations.md#integrations-files) and
+[operations.md](../../deployment/operations.md#rerun-a-failed-workflow). **Release gating:** it
+is merged only once the release containing S4 and S5 is tagged and live.
+
+- The backfills run a last time (`0025`–`0027`), for rows written by a release older than S1
+  during the deploy window. `0025` is **narrowed** compared with `0020`: it creates `default`
+  only for an organization that has none and holds an orphan row (a connection with no
+  integration, or a non-revoked token with no link), so a `default` deleted under S4 is not
+  brought back. `0027` links only non-revoked tokens with no link.
 - `smtp_connections.integration_id` becomes `NOT NULL`.
 - `smtp_connections.active_organization_id` and `smtp_connections.organization_id` are
   dropped (the generated column first, since it depends on the other).
@@ -202,7 +213,7 @@ S1 to S3: if S1 to S4 ship in one release, a rollback to 0.6.0 has not been anal
 
 ### Operator repair
 
-Run once, **while S3 is serving**:
+It applies only **before S6**, which drops the column. Run once, **while S3 is serving**:
 
 ```sql
 UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
@@ -254,6 +265,9 @@ Before and after the repair:
 - After S4's migrations, the S3 queries still work (insert with `organization_id`, list and
   activate per organization), a connection without `organization_id` is valid, and two active
   connections in two integrations of one organization are accepted.
+- S6, on a database migrated only up to `0024`: window rows are fixed, a deleted `default` is
+  not brought back, a connection without an integration stops `0028`, and stored passwords
+  still decrypt after `0030`. The S4 queries still work on the contracted schema.
 
 ## Removing the spec
 

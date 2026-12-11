@@ -42,6 +42,9 @@ The table has no `id`, `created_at` or `updated_at`: the pair is the row's ident
   condition: only tokens with **no link at all** are linked to `default`, so a token that
   already has links is never widened. It covers tokens written without a link by the release
   before the links existed.
+- `0027_rerun_backfill_api_token_integrations.sql` runs it a last time, only for **non-revoked**
+  tokens with no link at all: a revoked token that lost its links to a deleted integration stays
+  without any.
 
 ## Pending decisions
 
