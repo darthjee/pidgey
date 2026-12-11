@@ -12,9 +12,25 @@ use Pdo\Mysql;
  *
  * Every connection throws on errors, fetches associative arrays, uses native prepared
  * statements, refuses stacked (multi-statement) queries and runs its session in UTC.
+ *
+ * Strict SQL mode is opt-in: connections that run migrations enable it so that schema changes
+ * such as turning a foreign-key column NOT NULL are executed in place instead of through a
+ * table copy, which MySQL refuses on foreign-key columns (error 1832).
  */
 final class PdoFactory implements ConnectionFactory
 {
+    private const TIME_ZONE_COMMAND = "SET time_zone = '+00:00'";
+
+    private const STRICT_COMMAND = self::TIME_ZONE_COMMAND
+        . ", sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES')";
+
+    /**
+     * @param boolean $strictSqlMode Whether sessions should additionally enforce STRICT_TRANS_TABLES.
+     */
+    public function __construct(private readonly bool $strictSqlMode = false)
+    {
+    }
+
     /**
      * Opens a connection to the configured database.
      *
@@ -70,7 +86,7 @@ final class PdoFactory implements ConnectionFactory
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_EMULATE_PREPARES => false,
             Mysql::ATTR_MULTI_STATEMENTS => false,
-            Mysql::ATTR_INIT_COMMAND => "SET time_zone = '+00:00'",
+            Mysql::ATTR_INIT_COMMAND => $this->strictSqlMode ? self::STRICT_COMMAND : self::TIME_ZONE_COMMAND,
         ];
     }
 }

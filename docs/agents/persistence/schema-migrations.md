@@ -25,6 +25,9 @@ set-based and idempotent.
   - foreign key: `fk_<table>_<column>`.
 - No `IF NOT EXISTS`: the runner's version tracking makes the file run once, and a
   pre-existing table should fail loudly.
+- Migrations run in a strict SQL session (`STRICT_TRANS_TABLES` added on top of the server's
+  `sql_mode`, see [connection.md](connection.md#strict-sql-mode)), whatever the server is
+  configured with.
 - Once merged, a migration file is never edited (the runner's checksum check rejects it); a
   change is a new file.
 

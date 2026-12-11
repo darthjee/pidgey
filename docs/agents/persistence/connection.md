@@ -24,9 +24,27 @@ The connection is built by the existing `Pidgey\Infra\PdoFactory` (implementing
   | `PDO::ATTR_DEFAULT_FETCH_MODE` | `FETCH_ASSOC` | Rows are column-keyed arrays, the input of `fromRow()` ([entities.md](entities.md)). |
   | `PDO::ATTR_EMULATE_PREPARES` | `false` | Native prepares; integer columns come back as PHP `int`. |
   | `Pdo\Mysql::ATTR_MULTI_STATEMENTS` | `false` | No stacked statements. |
-  | `Pdo\Mysql::ATTR_INIT_COMMAND` | `SET time_zone = '+00:00'` | **New.** Column defaults (`CURRENT_TIMESTAMP`) and `ON UPDATE` are written in UTC, matching the `DATETIME`-holds-UTC convention ([data-model/conventions.md](../organizations/data-model/conventions.md#timestamps)). |
+  | `Pdo\Mysql::ATTR_INIT_COMMAND` | `SET time_zone = '+00:00'` (see [Strict SQL mode](#strict-sql-mode) for the variant) | Column defaults (`CURRENT_TIMESTAMP`) and `ON UPDATE` are written in UTC, matching the `DATETIME`-holds-UTC convention ([data-model/conventions.md](../organizations/data-model/conventions.md#timestamps)). |
 
 - The DSN sets `charset=utf8mb4`.
+
+### Strict SQL mode
+
+`new PdoFactory(strictSqlMode: true)` (default `false`) extends the init command, still one
+statement because multi-statements are off:
+
+```sql
+SET time_zone = '+00:00', sql_mode = CONCAT_WS(',', NULLIF(@@SESSION.sql_mode, ''), 'STRICT_TRANS_TABLES')
+```
+
+- It keeps the server's `sql_mode` and adds `STRICT_TRANS_TABLES`; `NULLIF` avoids a leading
+  comma when the server's mode is empty, and a duplicate flag is accepted by MySQL.
+- Only the `bin/` database commands use it (`DatabaseCommand::fromEnvironment`); the web app's
+  `Container` connection is unchanged and keeps the server's `sql_mode`.
+- Why: `ALTER TABLE ... MODIFY integration_id BIGINT NOT NULL` (migration `0028`) runs in place
+  only in strict mode. In a non-strict session MySQL copies the table, which it refuses on a
+  foreign-key column (error 1832, seen on release).
+  `StrictMigrationSessionTest` reproduces it.
 
 ## One connection per request
 
