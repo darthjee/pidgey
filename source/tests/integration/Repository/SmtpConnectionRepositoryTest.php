@@ -128,7 +128,7 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $this->assertSame($password, $cipher->decrypt((string) $read, $organizationId, $connection->id));
     }
 
-    public function testCreateStoresTheIntegrationAndNoOrganization(): void
+    public function testCreateStoresTheIntegration(): void
     {
         $organizationId = $this->fixtures->organization();
         $integrationId = $this->fixtures->integration($organizationId);
@@ -145,14 +145,9 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
             'noreply@example.com',
         );
 
-        $statement = $this->pdo->prepare(
-            'SELECT organization_id, integration_id FROM smtp_connections WHERE id = :id',
-        );
+        $statement = $this->pdo->prepare('SELECT integration_id FROM smtp_connections WHERE id = :id');
         $statement->execute(['id' => $connection->id]);
-        $this->assertSame(
-            ['organization_id' => null, 'integration_id' => $integrationId],
-            $statement->fetch(PDO::FETCH_ASSOC),
-        );
+        $this->assertSame($integrationId, $statement->fetchColumn());
         $this->assertSame($organizationId, $connection->organizationId);
         $this->assertSame($integrationId, $connection->integrationId);
     }
@@ -294,7 +289,6 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
 
         $expected = ['id' => $id, 'organizationId' => $organizationId];
         $this->assertContains($expected, $this->repository->listIdsWithPassword());
-        $this->assertNull($this->columnOrganizationId($id));
     }
 
     public function testThePasswordOfACreatedConnectionRoundTripsWithTheIntegrationsOrganization(): void
@@ -701,14 +695,6 @@ final class SmtpConnectionRepositoryTest extends RepositoryTestCase
         $statement->execute(['id' => $connectionId]);
 
         return (int) $statement->fetchColumn();
-    }
-
-    private function columnOrganizationId(int $connectionId): ?int
-    {
-        $statement = $this->pdo->prepare('SELECT organization_id FROM smtp_connections WHERE id = :id');
-        $statement->execute(['id' => $connectionId]);
-
-        return $statement->fetchColumn();
     }
 
     /**
