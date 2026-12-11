@@ -306,6 +306,10 @@ published this way also follows [First trusted publish](#first-trusted-publish).
 1. **Release PR:** bump `version` in the package's `package.json` (`clients/nodejs/` or
    `clients/cli/`) and add its `CHANGELOG.md` entry, a `## X.Y.Z` heading (optionally
    `## X.Y.Z - YYYY-MM-DD`). A release of both packages bumps both in the same PR.
+   `scripts/bump-version.sh nodejs-client [X.Y.Z]` and `scripts/bump-version.sh cli [X.Y.Z]` do
+   all of it: the `package.json` version, the `VERSION` constant (`lib/version.js`,
+   `cli/version.js`), the `CHANGELOG.md` heading and, for the library, the `pidgey-client`
+   entry of `clients/cli/yarn.lock`. Without a version they bump the patch.
 2. After the merge, check that CI is green on `main`, then tag the merge commit and push the
    tag. When releasing both, push **only the library tag** first:
 

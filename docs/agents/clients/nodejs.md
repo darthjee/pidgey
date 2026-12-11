@@ -491,7 +491,8 @@ The CLI's `yarn.lock` records the `file:../nodejs` entry with the library versio
 `yarn install --frozen-lockfile` in `clients/cli/` still **passes** and leaves the lockfile as
 it was, so a stale entry does not fail the checks. Refresh it in the same change anyway, with a
 plain `yarn install` in `clients/cli/` (in the compose `clients` service), so the lockfile does
-not drift. The packed range follows `package.json` on its own, with no manual edit.
+not drift. `scripts/bump-version.sh nodejs-client` already rewrites that entry. The packed range
+follows `package.json` on its own, with no manual edit.
 
 ## Commands
 

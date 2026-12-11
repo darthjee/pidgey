@@ -881,7 +881,7 @@ path-scurry@^2.0.2:
     minipass "^7.1.2"
 
 "pidgey-client@file:../nodejs":
-  version "0.1.0"
+  version "0.2.0"
 
 prelude-ls@^1.2.1:
   version "1.2.1"
