@@ -130,7 +130,6 @@ final class SchemaColumnsTest extends SchemaTestCase
                 'smtp_connections',
                 [
                     'id' => self::ID,
-                    'organization_id' => self::NULLABLE_BIGINT,
                     'name' => self::VARCHAR_255,
                     'host' => self::VARCHAR_255,
                     'port' => ['type' => 'int', 'nullable' => false, 'default' => null, 'extra' => ''],
@@ -146,13 +145,7 @@ final class SchemaColumnsTest extends SchemaTestCase
                     'active' => ['type' => 'tinyint(1)', 'nullable' => false, 'default' => '0', 'extra' => ''],
                     'created_at' => self::CREATED_AT,
                     'updated_at' => self::UPDATED_AT,
-                    'active_organization_id' => [
-                        'type' => 'bigint',
-                        'nullable' => true,
-                        'default' => null,
-                        'extra' => 'STORED GENERATED',
-                    ],
-                    'integration_id' => self::NULLABLE_BIGINT,
+                    'integration_id' => self::BIGINT,
                     'active_integration_id' => [
                         'type' => 'bigint',
                         'nullable' => true,
@@ -239,30 +232,18 @@ final class SchemaColumnsTest extends SchemaTestCase
         $this->assertSame(['api_token_id', 'integration_id'], $statement->fetchAll(PDO::FETCH_COLUMN));
     }
 
-    /**
-     * @return array<string, array{string, string}>
-     */
-    public static function activeColumnsProvider(): array
-    {
-        return [
-            'per organization' => ['active_organization_id', 'organization_id'],
-            'per integration' => ['active_integration_id', 'integration_id'],
-        ];
-    }
-
-    #[DataProvider('activeColumnsProvider')]
-    public function testSmtpConnectionsActiveColumnIsGeneratedFromActive(string $column, string $source): void
+    public function testSmtpConnectionsActiveColumnIsGeneratedFromActive(): void
     {
         $statement = self::pdo()->prepare(
             'SELECT generation_expression FROM information_schema.columns '
             . 'WHERE table_schema = DATABASE() AND table_name = :table AND column_name = :column',
         );
-        $statement->execute(['table' => 'smtp_connections', 'column' => $column]);
+        $statement->execute(['table' => 'smtp_connections', 'column' => 'active_integration_id']);
         $expression = strtolower((string) $statement->fetchColumn());
 
         $this->assertStringContainsString('if(', str_replace(' ', '', $expression));
         $this->assertStringContainsString('`active`', $expression);
-        $this->assertStringContainsString("`{$source}`", $expression);
+        $this->assertStringContainsString('`integration_id`', $expression);
         $this->assertStringContainsString('null', $expression);
     }
 }
