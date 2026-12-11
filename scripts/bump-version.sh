@@ -1,59 +1,84 @@
 #!/usr/bin/env bash
 #
-# bump-version.sh — bump pidgey's release version across the places that
-# must stay in sync:
-#   - README.md              (Current Version / Next Release lines)
-#   - frontend/package.json  ("version" field)
+# bump-version.sh — bump the version of pidgey or of one of its clients
+# across the places that must stay in sync.
 #
 # Usage:
-#   scripts/bump-version.sh [X.Y.Z]
+#   scripts/bump-version.sh [X.Y.Z]                  # the project
+#   scripts/bump-version.sh cli [X.Y.Z]              # pidgey-cli
+#   scripts/bump-version.sh nodejs-client [X.Y.Z]    # pidgey-client
 #
-# With no argument, the new version defaults to README's current
-# "Next Release" value. Plain semver only (X.Y.Z, no "v" prefix).
+# Without a version, the project uses README's current "Next Release" and a
+# client uses the next patch of its current package.json version. Plain
+# semver only (X.Y.Z, no "v" prefix).
+#
+# The per-target logic lives in scripts/bump-version/*.sh. Every check runs
+# before any file is written, and re-running a bump is harmless.
 #
 # This script only edits files — it does not git add/commit/tag anything.
 
 set -euo pipefail
 
-ROOT="$(git rev-parse --show-toplevel)"
-README="$ROOT/README.md"
-PACKAGE="$ROOT/frontend/package.json"
-REPO_SLUG="darthjee/pidgey"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# ROOT and CHECK_ONLY are read by the sourced scripts.
+# shellcheck disable=SC2034
+ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# Exit with an error unless $1 is in X.Y.Z format
-validate_semver() {
-  if ! echo "$1" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    echo "Error: version must be in X.Y.Z format" >&2
-    exit 1
-  fi
+# shellcheck source=bump-version/lib.sh
+source "$SCRIPT_DIR/bump-version/lib.sh"
+# shellcheck source=bump-version/project.sh
+source "$SCRIPT_DIR/bump-version/project.sh"
+# shellcheck source=bump-version/nodejs-client.sh
+source "$SCRIPT_DIR/bump-version/nodejs-client.sh"
+# shellcheck source=bump-version/cli.sh
+source "$SCRIPT_DIR/bump-version/cli.sh"
+
+usage() {
+  echo "Usage: $0 [X.Y.Z] | $0 cli|nodejs-client [X.Y.Z]" >&2
+  exit 1
 }
 
-# Extract current Next Release version from README
-current_next=$(grep -oE '\*\*Next Release:\*\* \[[0-9]+\.[0-9]+\.[0-9]+' "$README" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')
+TARGET="project"
+REQUESTED_VERSION=""
 
-new_version="${1:-$current_next}"
-validate_semver "$new_version"
+case $# in
+  0) ;;
+  1)
+    if [[ "$1" =~ ^(cli|nodejs-client)$ ]]; then
+      TARGET="$1"
+    else
+      REQUESTED_VERSION="$1"
+    fi
+    ;;
+  2)
+    [[ "$1" =~ ^(cli|nodejs-client)$ ]] || usage
+    TARGET="$1"
+    REQUESTED_VERSION="$2"
+    ;;
+  *) usage ;;
+esac
 
-# Compute next release (increment patch)
-IFS='.' read -r major minor patch <<< "$new_version"
-next_release="${major}.${minor}.$((patch + 1))"
+VERSION="$REQUESTED_VERSION"
+if [[ -z "$VERSION" ]]; then
+  case "$TARGET" in
+    project) VERSION="$(project_default_version)" ;;
+    cli) VERSION="$(cli_default_version)" ;;
+    nodejs-client) VERSION="$(nodejs_client_default_version)" ;;
+  esac
+fi
+validate_semver "$VERSION"
 
-echo "New version:  $new_version"
-echo "Next release: $next_release"
+run_bump() {
+  case "$TARGET" in
+    project) bump_project "$VERSION" ;;
+    cli) bump_cli "$VERSION" ;;
+    nodejs-client) bump_nodejs_client "$VERSION" ;;
+  esac
+}
 
-# Update README Current Version line
-sed -i '' \
-  "s|\*\*Current Version:\*\* \[[0-9.]*\](https://github.com/${REPO_SLUG}/releases/tag/[0-9.]*)|\*\*Current Version:\*\* [${new_version}](https://github.com/${REPO_SLUG}/releases/tag/${new_version})|" \
-  "$README"
+CHECK_ONLY="true"
+run_bump
 
-# Update README Next Release line
-sed -i '' \
-  "s|\*\*Next Release:\*\* \[[0-9.]*\](https://github.com/${REPO_SLUG}/compare/[0-9.]*\.\.\.main)|\*\*Next Release:\*\* [${next_release}](https://github.com/${REPO_SLUG}/compare/${new_version}...main)|" \
-  "$README"
-
-# Update frontend/package.json version (top-level field only)
-sed -i '' \
-  "s|^  \"version\": \"[0-9.]*\"|  \"version\": \"${new_version}\"|" \
-  "$PACKAGE"
-
-echo "Done."
+# shellcheck disable=SC2034
+CHECK_ONLY="false"
+run_bump

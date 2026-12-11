@@ -353,6 +353,9 @@ within npm's 72-hour window, together with rotating that secret
   ([cli.md](clients/cli.md#the-dependency-on-the-library)).
 - Each package keeps a `CHANGELOG.md` ([Releases](#releases)); a version bump adds its heading
   in the same change.
+- Bump with `scripts/bump-version.sh cli [X.Y.Z]` or `scripts/bump-version.sh nodejs-client
+  [X.Y.Z]` rather than by hand: besides `package.json`, it updates the `VERSION` constant, the
+  changelog heading and the CLI's lockfile entry for the library.
 
 ### What is breaking
 
