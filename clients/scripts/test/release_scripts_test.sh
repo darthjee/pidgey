@@ -5,6 +5,8 @@
 #
 # Stub `npm` and `circleci` executables come first on PATH. They record their
 # calls and answer as each scenario needs; only `npm pack` reaches the real npm.
+# A stub `env` records its arguments and runs the real one, so a credential put
+# on a command line (where a process listing shows it) is caught.
 # Nothing is published or configured, and the scenarios use no network. Writes
 # only under a mktemp -d directory and the git-ignored folders of the packages.
 #
@@ -52,34 +54,66 @@ CLI_TGZ="$(pack "$CLI_TAG")"
 
 export STUB_DIR="${T}/stub"
 export STUB_REAL_NPM
+STUB_REAL_ENV="$(command -v env)"
+export STUB_REAL_ENV
 STUB_REAL_NPM="$(command -v npm)"
 
 mkdir -p "$STUB_DIR" "${T}/bin-npm" "${T}/bin-circleci" "${T}/trust"
 printf '%s\n' "$TOKEN" > "${STUB_DIR}/token"
+printf '%s\n' "$SECRET" > "${STUB_DIR}/secret"
 # Not empty, so a publish must replace them with empty files.
 echo "# userconfig of the release script tests" > "${T}/userconfig"
 echo "# global config of the release script tests" > "${T}/globalconfig"
 
 # Records: <call> TAB <variables holding the ID token> TAB <userconfig state>
-# TAB <global config state>.
+# TAB <global config state> TAB <NPM_TOKEN state> TAB <variables holding the
+# NPM_TOKEN value> TAB <whether the NPM_TOKEN value is in a file of the folder of
+# the userconfig, for npm publish only>.
 cat > "${T}/bin-npm/npm" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 
 token="$(cat "${STUB_DIR}/token")"
+secret="$(cat "${STUB_DIR}/secret")"
 token_vars="$(env | { grep -F -- "$token" || true; } | cut -d= -f1 | LC_ALL=C sort | tr '\n' ' ')"
+secret_vars="$(env | { grep -F -- "$secret" || true; } | cut -d= -f1 | LC_ALL=C sort | tr '\n' ' ')"
+
+# The only content a token-mode userconfig may have: a reference npm expands.
+# shellcheck disable=SC2016
+AUTHTOKEN_REF='//registry.npmjs.org/:_authToken=${NPM_TOKEN}'
 
 config_state() {
   if [ -z "$1" ]; then
     echo unset
   elif [ ! -f "$1" ]; then
     echo missing
+  elif [ "$(cat "$1")" = "$AUTHTOKEN_REF" ] && [ "$(wc -l < "$1")" -eq 1 ]; then
+    echo authtoken-ref
   elif [ -s "$1" ]; then
     echo nonempty
   else
     echo empty
   fi
 }
+
+if [ -z "${NPM_TOKEN+set}" ]; then
+  npm_token=unset
+elif [ -z "$NPM_TOKEN" ]; then
+  npm_token=empty
+elif [ "$NPM_TOKEN" = "$secret" ]; then
+  npm_token=secret
+else
+  npm_token=other
+fi
+
+secret_on_disk=-
+if [ "${1:-}" = publish ] && [ -n "${NPM_CONFIG_USERCONFIG:-}" ]; then
+  if grep -rqF -- "$secret" "$(dirname "$NPM_CONFIG_USERCONFIG")"; then
+    secret_on_disk=yes
+  else
+    secret_on_disk=no
+  fi
+fi
 
 userconfig="$(config_state "${NPM_CONFIG_USERCONFIG:-}")"
 globalconfig="$(config_state "${NPM_CONFIG_GLOBALCONFIG:-}")"
@@ -89,8 +123,9 @@ if [ -n "${NPM_CONFIG_GLOBALCONFIG:-}" ] \
   globalconfig=userconfig
 fi
 
-printf 'npm %s\ttoken_vars=%s\tuserconfig=%s\tglobalconfig=%s\n' \
-  "$*" "${token_vars% }" "$userconfig" "$globalconfig" >> "${STUB_DIR}/calls"
+printf 'npm %s\ttoken_vars=%s\tuserconfig=%s\tglobalconfig=%s\tnpm_token=%s\tsecret_vars=%s\tsecret_on_disk=%s\n' \
+  "$*" "${token_vars% }" "$userconfig" "$globalconfig" "$npm_token" "${secret_vars% }" \
+  "$secret_on_disk" >> "${STUB_DIR}/calls"
 
 unexpected() {
   echo "stub npm: unexpected call" >&2
@@ -112,7 +147,7 @@ case "${1:-}" in
   publish)
     case " $* " in *" --dry-run "*) exit 0 ;; esac
     if [ "${STUB_PUBLISH:-ok}" != ok ]; then
-      echo "npm error code ENEEDAUTH" >&2
+      echo "npm error code ${STUB_PUBLISH_CODE:-ENEEDAUTH}" >&2
       exit 1
     fi
     # <name>-<version>.tgz: npm serves it from now on.
@@ -178,7 +213,14 @@ case "${STUB_CIRCLECI:-ok}" in
 esac
 STUB
 
-chmod +x "${T}/bin-npm/npm" "${T}/bin-circleci/circleci"
+# Records the arguments of every `env` run from PATH, one line each.
+cat > "${T}/bin-npm/env" <<'STUB'
+#!/bin/sh
+printf 'env %s\n' "$*" >> "${STUB_DIR}/argv"
+exec "$STUB_REAL_ENV" "$@"
+STUB
+
+chmod +x "${T}/bin-npm/npm" "${T}/bin-npm/env" "${T}/bin-circleci/circleci"
 
 # Prints PATH without any circleci: CircleCI jobs, and some machines, have a real
 # one. A folder that holds one is replaced by links to everything else in it.
@@ -219,6 +261,7 @@ scenario() {
   rm -f "${STUB_DIR}/otp-approved" "${STUB_DIR}"/trust-*
   : > "${STUB_DIR}/published"
   : > "${STUB_DIR}/calls"
+  : > "${STUB_DIR}/argv"
 }
 
 # run [NAME=value ...] <command> [argument ...]: runs it with the stubs.
@@ -241,6 +284,14 @@ verdict() {
   if grep -qF -- "$TOKEN" "${T}/stdout" "${T}/stderr"; then
     PROBLEMS="${PROBLEMS}    expected: the ID token never in stdout or stderr"$'\n'
   fi
+  if grep -qF -- "$SECRET" "${T}/stdout" "${T}/stderr"; then
+    PROBLEMS="${PROBLEMS}    expected: the NPM_TOKEN value never in stdout or stderr"$'\n'
+  fi
+  # The arguments of the stubs and of every `env`: what a process listing shows.
+  if cut -f1 "${STUB_DIR}/calls" | cat - "${STUB_DIR}/argv" \
+    | grep -qF -e "$TOKEN" -e "$SECRET"; then
+    PROBLEMS="${PROBLEMS}    expected: the ID token and the NPM_TOKEN value on no command line"$'\n'
+  fi
 
   if [ -z "$PROBLEMS" ]; then
     echo "ok   ${SCENARIO}"
@@ -252,7 +303,8 @@ verdict() {
   printf '%s' "$PROBLEMS"
   echo "    exit status: ${STATUS}"
   # The token is masked, also in a failure report.
-  cat "${T}/stdout" "${T}/stderr" "${STUB_DIR}/calls" | sed -e "s/${TOKEN}/<ID token>/g" -e 's/^/    | /'
+  cat "${T}/stdout" "${T}/stderr" "${STUB_DIR}/calls" "${STUB_DIR}/argv" \
+    | sed -e "s/${TOKEN}/<ID token>/g" -e "s/${SECRET}/<NPM_TOKEN>/g" -e 's/^/    | /'
 }
 
 succeeded() { [ "$STATUS" -eq 0 ]; }
@@ -278,16 +330,36 @@ calls_are() {
 }
 
 # Only `npm publish` has the ID token, in NPM_ID_TOKEN alone, with an empty
-# userconfig and an empty global config, in two different files.
+# userconfig and an empty global config, in two different files, and without
+# NPM_TOKEN, not even an empty one.
 only_publish_gets_token() {
   awk -F '\t' '
     $1 ~ /^npm publish / {
       publishes++
       if ($2 != "token_vars=NPM_ID_TOKEN") bad = 1
       if ($3 != "userconfig=empty" || $4 != "globalconfig=empty") bad = 1
+      if ($5 != "npm_token=unset" || $6 != "secret_vars=") bad = 1
       next
     }
     $1 ~ /^npm / && $2 != "token_vars=" { bad = 1 }
+    END { exit (bad || publishes != 1) }
+  ' "${STUB_DIR}/calls"
+}
+
+# Token mode: one `npm publish`, with NPM_TOKEN (and no other variable holding
+# its value), no ID token, a userconfig holding only the ${NPM_TOKEN} reference,
+# an empty global config, and the value in no file next to the userconfig. The
+# other npm calls are not checked: they get the caller's environment, which a
+# scenario may give an NPM_ID_TOKEN.
+publish_gets_npm_token() {
+  awk -F '\t' '
+    $1 ~ /^npm publish / {
+      publishes++
+      if ($2 != "token_vars=") bad = 1
+      if ($3 != "userconfig=authtoken-ref" || $4 != "globalconfig=empty") bad = 1
+      if ($5 != "npm_token=secret" || $6 != "secret_vars=NPM_TOKEN") bad = 1
+      if ($7 != "secret_on_disk=no") bad = 1
+    }
     END { exit (bad || publishes != 1) }
   ' "${STUB_DIR}/calls"
 }
@@ -319,6 +391,7 @@ expect "pack, published check, ID token, publish, wait, in this order" calls_are
   "$(view_call "pidgey-client@${LIB_VERSION}")"
 expect "the claims in one argument" grep -qF "${OIDC_CALL}"$'\t'"argc=5" "${STUB_DIR}/calls"
 expect "the token for npm publish only, with empty user and global configs" only_publish_gets_token
+expect "the OIDC mode logged" printed_line "Publishing with OIDC trusted publishing"
 expect "the published message" printed_line "Published pidgey-client@${LIB_VERSION}"
 verdict
 
@@ -333,16 +406,63 @@ expect "the ID token fetched after the published check and the floor wait" calls
   "$OIDC_CALL" \
   "npm publish <reference>/pidgey-cli-${CLI_VERSION}.tgz ${PUBLISH_FLAGS}" \
   "$(view_call "pidgey-cli@${CLI_VERSION}")"
-expect "the token for npm publish only, with empty user and global configs" only_publish_gets_token
+expect "the token for npm publish only, with empty user and global configs, no NPM_TOKEN" \
+  only_publish_gets_token
+expect "OIDC mode for an empty NPM_TOKEN" printed_line "Publishing with OIDC trusted publishing"
+expect "no token mode" not_printed "Publishing with NPM_TOKEN"
 verdict
 
-scenario "release_publish: NPM_TOKEN set"
-run NPM_TOKEN="$SECRET" "$PUBLISH" "$LIB_TAG" "$LIB_TGZ"
+scenario "release_publish: NPM_TOKEN set, real publish of pidgey-client"
+# An NPM_ID_TOKEN of the environment must not reach npm publish in token mode.
+run NPM_TOKEN="$SECRET" NPM_ID_TOKEN="$TOKEN" "$PUBLISH" "$LIB_TAG" "$LIB_TGZ"
+expect "success" succeeded
+expect "pack, published check, publish, wait, with no ID token, in this order" calls_are \
+  "$PACK_CALL" \
+  "$(view_call "pidgey-client@${LIB_VERSION}")" \
+  "npm publish <reference>/pidgey-client-${LIB_VERSION}.tgz ${PUBLISH_FLAGS}" \
+  "$(view_call "pidgey-client@${LIB_VERSION}")"
+expect "NPM_TOKEN and the \${NPM_TOKEN} reference for npm publish, no ID token" \
+  publish_gets_npm_token
+expect "the token mode logged" printed_line "Publishing with NPM_TOKEN"
+expect "no OIDC mode" not_printed "Publishing with OIDC trusted publishing"
+expect "the published message" printed_line "Published pidgey-client@${LIB_VERSION}"
+verdict
+
+scenario "release_publish: NPM_TOKEN set, real publish of pidgey-cli without circleci"
+echo "pidgey-client@${LIB_VERSION}" > "${STUB_DIR}/published"
+run PATH="$NO_CIRCLECI_PATH" NPM_TOKEN="$SECRET" "$PUBLISH" "$CLI_TAG" "$CLI_TGZ"
+expect "success without circleci" succeeded
+expect "the floor wait, then the publish" calls_are \
+  "$PACK_CALL" \
+  "$(view_call "pidgey-cli@${CLI_VERSION}")" \
+  "$(view_call "pidgey-client@${LIB_VERSION}")" \
+  "npm publish <reference>/pidgey-cli-${CLI_VERSION}.tgz ${PUBLISH_FLAGS}" \
+  "$(view_call "pidgey-cli@${CLI_VERSION}")"
+expect "NPM_TOKEN and the \${NPM_TOKEN} reference for npm publish, no ID token" \
+  publish_gets_npm_token
+expect "the token mode logged" printed_line "Publishing with NPM_TOKEN"
+verdict
+
+scenario "release_publish: NPM_TOKEN set, npm publish fails"
+run NPM_TOKEN="$SECRET" STUB_PUBLISH=fail STUB_PUBLISH_CODE=EOTP "$PUBLISH" "$LIB_TAG" "$LIB_TGZ"
 expect "failure" failed
-expect "the remove-from-context message" printed_line \
-  "Release publish failed: NPM_TOKEN is set: remove it from the pidgey-npm context"
-expect "nothing packed or called" no_calls
-expect "the value of NPM_TOKEN not printed" not_printed "$SECRET"
+expect "the error of npm passed through" printed "npm error code EOTP"
+expect "the token hint" printed_line \
+  "Release publish failed: npm publish failed for pidgey-client@${LIB_VERSION}. If npm reported an auth error (E401/E403/EOTP/ENEEDAUTH), check NPM_TOKEN in the pidgey-npm context: valid, not expired, read-write on pidgey-client, allowed to bypass 2FA, and the package's publishing access allows tokens"
+expect "no trusted publisher hint" not_printed "the OIDC exchange was rejected"
+expect "no ID token fetched" not_called "circleci "
+expect "no retry" called_once "npm publish "
+expect "no wait for npm" called_once "npm view "
+verdict
+
+scenario "release_publish: NPM_TOKEN set, version already on npm"
+echo "pidgey-client@${LIB_VERSION}" > "${STUB_DIR}/published"
+run NPM_TOKEN="$SECRET" "$PUBLISH" "$LIB_TAG" "$LIB_TGZ"
+expect "success" succeeded
+expect "the nothing-to-publish message" printed_line \
+  "pidgey-client@${LIB_VERSION} is already on npm: nothing to publish"
+expect "no ID token fetched" not_called "circleci "
+expect "no publish" not_called "npm publish "
 verdict
 
 scenario "release_publish: circleci missing"
@@ -377,6 +497,7 @@ expect "failure" failed
 expect "the error of npm passed through" printed "npm error code ENEEDAUTH"
 expect "the trusted publisher hint" printed_line \
   "Release publish failed: npm publish failed for pidgey-client@${LIB_VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of pidgey-client (organization, project, pipeline definition, pidgey-npm context) with npm trust list pidgey-client"
+expect "no token hint" not_printed "check NPM_TOKEN in the pidgey-npm context"
 expect "no retry" called_once "npm publish "
 expect "no wait for npm" called_once "npm view "
 verdict
@@ -400,6 +521,7 @@ expect "no ID token fetched" not_called "circleci "
 expect "npm publish --dry-run" called "npm publish .* --dry-run"
 expect "one publish only" called_once "npm publish "
 expect "no token for npm" no_npm_call_gets_token
+expect "no mode logged" not_printed "Publishing with"
 verdict
 
 scenario "release_publish: --dry-run without circleci"

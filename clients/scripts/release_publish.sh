@@ -19,26 +19,36 @@
 #    must be byte-identical to <tarball>.
 # 4. If npm already serves the version, ends as a no-op success.
 # 5. For pidgey-cli, waits until npm serves the pidgey-client floor.
-# 6. Fetches a CircleCI OIDC ID token (circleci run oidc get).
-# 7. Publishes the reference with that token, then waits until npm serves the new
-#    version.
+# 6. In OIDC mode, fetches a CircleCI OIDC ID token (circleci run oidc get).
+# 7. Publishes the reference with the credential of the mode, then waits until
+#    npm serves the new version.
 #
-# No NPM_TOKEN: publishes with a CircleCI OIDC ID token exchanged by npm (trusted
-# publishing). The token is passed to `npm publish` only. That command also gets
-# an empty userconfig and an empty global config, so it reads no credential from a
-# user-level or global npmrc. npm still reads its builtin npmrc and honours the
-# npm_config_* environment variables. A real publish needs `circleci` and a
-# CircleCI job that matches the trusted publisher of the package
-# (trust_setup.sh). It fails at the start when NPM_TOKEN is set: a leftover secret
-# must not stay in the publish job.
+# Two authentication modes, chosen from the environment (the pidgey-npm context):
 #
-# A dry run fetches no token, needs no `circleci` and does not check NPM_TOKEN.
-# It runs `npm publish --dry-run`, checks the floor once (a missing floor is only
-# a warning) and does not wait for npm.
+# - Token mode, when NPM_TOKEN is set and not empty: no ID token is fetched and
+#   `circleci` is not needed. `npm publish` gets a userconfig that holds only
+#   //registry.npmjs.org/:_authToken=${NPM_TOKEN}, a literal reference npm expands
+#   from its environment, so the token is never written to disk.
+# - OIDC mode, when NPM_TOKEN is unset or empty: publishes with a CircleCI OIDC ID
+#   token exchanged by npm (trusted publishing). The ID token is passed to
+#   `npm publish` only, in NPM_ID_TOKEN, and NPM_TOKEN is removed from that
+#   command's environment. A real publish needs `circleci` and a CircleCI job that
+#   matches the trusted publisher of the package (trust_setup.sh).
+#
+# In both modes the global config of `npm publish` is an empty file, and the
+# userconfig holds nothing else, so it reads no credential from a user-level or
+# global npmrc. npm still reads its builtin npmrc and honours the npm_config_*
+# environment variables. The mode is logged, never a credential.
+#
+# A dry run uses no credential in either mode: it fetches no token, needs no
+# `circleci` and does not read NPM_TOKEN. It runs `npm publish --dry-run`, checks
+# the floor once (a missing floor is only a warning) and does not wait for npm.
 #
 # No --provenance: npm skips provenance on CircleCI, also with trusted publishing.
 #
-# Never enable shell tracing in a release script, and never print the ID token.
+# Never enable shell tracing in a release script, never print the ID token or
+# NPM_TOKEN, and never put either on a command line (such as an argument of
+# `env`): a process listing shows the arguments of every command.
 set -euo pipefail
 
 CLIENTS_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -139,8 +149,17 @@ fi
 
 [ "$#" -eq 2 ] && [ -n "$1" ] && [ -n "$2" ] || usage
 
-if [ "$DRY_RUN" = false ] && [ -n "${NPM_TOKEN:-}" ]; then
-  fail "NPM_TOKEN is set: remove it from the pidgey-npm context"
+# The authentication mode of a real publish: token when NPM_TOKEN is set and not
+# empty, else oidc. A dry run uses no credential and does not read NPM_TOKEN.
+AUTH_MODE=none
+if [ "$DRY_RUN" = false ]; then
+  if [ -n "${NPM_TOKEN:-}" ]; then
+    AUTH_MODE=token
+    log "Publishing with NPM_TOKEN"
+  else
+    AUTH_MODE=oidc
+    log "Publishing with OIDC trusted publishing"
+  fi
 fi
 
 # Tag and version gate: sets what is published, whatever the tarball says.
@@ -210,23 +229,49 @@ if [ "$DRY_RUN" = true ]; then
   exit 0
 fi
 
-# An empty userconfig and an empty global config: npm publish reads no credential
-# stored in a user-level or global npmrc. Two files, as npm refuses to load one
-# file twice.
+# A userconfig and a global config of the script's own: npm publish reads no
+# credential stored in a user-level or global npmrc. Two files, as npm refuses to
+# load one file twice.
 : > "${WORK}/npmrc"
 : > "${WORK}/global-npmrc"
 
-# Fetched after every check and wait, so it cannot expire before the publish.
-fetch_id_token
+# Each npm publish runs in a subshell, whose exports are meant to stay there.
+# shellcheck disable=SC2030,SC2031
+if [ "$AUTH_MODE" = token ]; then
+  # The literal ${NPM_TOKEN} reference, expanded by npm from the environment of
+  # npm publish: the token itself is never written to disk.
+  # shellcheck disable=SC2016
+  printf '%s:_authToken=${NPM_TOKEN}\n' "//${REGISTRY_HOST}" > "${WORK}/npmrc"
 
-# npm does not fail on a rejected OIDC exchange: it only reports, afterwards, that
-# it has no credential. No retry.
-if ! NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
-  NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc" \
-  npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"; then
-  fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of ${PACKAGE_NAME} (organization, project, pipeline definition, pidgey-npm context) with npm trust list ${PACKAGE_NAME}"
+  # No NPM_ID_TOKEN, and NPM_TOKEN exported to this command only, by a subshell:
+  # the token is never put on a command line (as `env NPM_TOKEN=...` would), where
+  # a process listing shows it. No retry.
+  if ! (
+    unset NPM_ID_TOKEN
+    export NPM_TOKEN NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+      NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc"
+    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"
+  ); then
+    fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/EOTP/ENEEDAUTH), check NPM_TOKEN in the pidgey-npm context: valid, not expired, read-write on ${PACKAGE_NAME}, allowed to bypass 2FA, and the package's publishing access allows tokens"
+  fi
+else
+  # Fetched after every check and wait, so it cannot expire before the publish.
+  fetch_id_token
+
+  # npm does not fail on a rejected OIDC exchange: it only reports, afterwards,
+  # that it has no credential. NPM_TOKEN, even empty, never reaches npm. The ID
+  # token is exported to this command only, by a subshell, never put on a command
+  # line. No retry.
+  if ! (
+    unset NPM_TOKEN
+    export NPM_ID_TOKEN="$ID_TOKEN" NPM_CONFIG_USERCONFIG="${WORK}/npmrc" \
+      NPM_CONFIG_GLOBALCONFIG="${WORK}/global-npmrc"
+    npm publish "$REFERENCE" --access public --ignore-scripts --registry "$REGISTRY"
+  ); then
+    fail "npm publish failed for ${PACKAGE_NAME}@${VERSION}. If npm reported an auth error (E401/E403/ENEEDAUTH), the OIDC exchange was rejected: check the trusted publisher of ${PACKAGE_NAME} (organization, project, pipeline definition, pidgey-npm context) with npm trust list ${PACKAGE_NAME}"
+  fi
+  unset ID_TOKEN
 fi
-unset ID_TOKEN
 
 wait_for_version "${PACKAGE_NAME}@${VERSION}" \
   || fail "npm does not serve ${PACKAGE_NAME}@${VERSION} after ${WAIT_TIMEOUT} s; re-run the job to check again"

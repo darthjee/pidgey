@@ -24,7 +24,7 @@ The `clients/` folder:
 | --- | --- | --- |
 | `clients/nodejs/` | The Node.js library `pidgey-client`. | Built: send, retries, errors, validation, the types generated from the OpenAPI document and the contract spec. |
 | `clients/cli/` | The command-line client `pidgey-cli`. | Built: the send flags, the token file and environment, the body and capped stdin, the output, the exit codes and SIGINT. |
-| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing and `test/release_scripts_test.sh` tests the publish and trust setup scripts ([Releases](#releases)). | Built. |
+| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing (OIDC mode) and `test/release_scripts_test.sh` tests the publish script, in token and OIDC mode, and the trust setup script ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
 the repository root, so `make tests` stays the single command that runs every check. A root
@@ -151,7 +151,7 @@ The smoke test needs neither the network nor `pidgey-client` on the registry, be
 library tarball satisfies the CLI's dependency.
 
 Last, it runs the **release script tests** (`clients/scripts/test/release_scripts_test.sh`)
-once. They test `release_publish.sh` and `trust_setup.sh` against stand-in `npm` and
+once. They test `release_publish.sh` (in token and OIDC mode) and `trust_setup.sh` against stand-in `npm` and
 `circleci` commands, so nothing is published or configured
 ([deployment/pipeline.md](deployment/pipeline.md#release-script-tests)). They pack both
 packages with `release_pack.sh`, so the checks also fail when a package's `CHANGELOG.md` has
@@ -282,27 +282,44 @@ version already on npm, their publish jobs end as a no-op. Why manual:
 - neither name existed on npm when this was decided. The `0.1.0` publish claims both names; the
   `0.0.0` placeholders once planned were never published.
 
+Token mode (#339, see below) was added later and can publish a first version from CI. A tag runs
+the scripts of its own commit, so this applies only to a tagged commit that includes #339.
+
 Not enforced by a pipeline: the maintainer runs the checks and keeps the order, and the dry run
 only warns when the CLI's library floor is missing from npm.
 
 **CI releases.** Each package is released on its own, by its own tag (`pidgey-client-vX.Y.Z`
-or `pidgey-cli-vX.Y.Z`): a CircleCI pack job, then a publish job. Neither holds an npm secret.
-The publish job uses npm **trusted publishing**: it proves its identity to npm with a CircleCI
-ID token, so after the tag is pushed nobody approves anything
-([deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)). The first release
-published this way also follows a one-time
+or `pidgey-cli-vX.Y.Z`): a CircleCI pack job, then a publish job. The pack job never holds an
+npm secret. The publish job has two authentication modes, and each run uses exactly one
+([deployment/pipeline.md](deployment/pipeline.md#npm-publish-chain)):
+
+| Mode | When | How it authenticates | Log line |
+| --- | --- | --- | --- |
+| Token mode | `NPM_TOKEN` is set and not empty in the `pidgey-npm` CircleCI context. | With that npm granular access token ([details](deployment/pipeline.md#token-mode)). It can publish a package's first version. | `Publishing with NPM_TOKEN` |
+| OIDC mode | `NPM_TOKEN` is unset or empty. | npm **trusted publishing**: the job proves its identity to npm with a CircleCI ID token, and no npm secret is stored ([details](deployment/pipeline.md#trusted-publisher)). It cannot publish a first version, since a trusted publisher needs an existing package. | `Publishing with OIDC trusted publishing` |
+
+The maintainer switches modes by adding or removing `NPM_TOKEN` in the context; there is no
+other setting, no fallback from one mode to the other, and the token value is never written to
+disk or printed ([runbook](deployment/operations.md#set-up-token-publishing),
+[variable](deployment/variables.md#npm-context)). In both modes, after the tag is pushed nobody
+approves anything. The first release published with OIDC also follows a one-time
 [checklist](deployment/operations.md#first-trusted-publish), which sets up the trusted
 publishers.
 
 - **Who can publish:** whoever can push a client release tag (today only the owner), the same
   access model as the backend deploy
-  ([deployment/pipeline.md](deployment/pipeline.md#who-can-publish)). No npm token exists: none
-  is committed, stored in CircleCI or available to a pull request.
-- **Why trusted publishing:** npm removes direct publishing with a stored granular token in
-  January 2027, and trusted publishing needs no stored secret and no human step at release time,
-  on the one CI system. Staged publishing (`npm stage publish`, then a 2FA `npm stage approve`
-  per release) is a last resort only, if trusted publishing turns out not to work from
-  CircleCI; it would need its own change.
+  ([deployment/pipeline.md](deployment/pipeline.md#who-can-publish)). No npm token is committed
+  or available to a pull request. In OIDC mode none is stored in CircleCI either; in token mode
+  `NPM_TOKEN` lives only in the `pidgey-npm` context and can publish both packages until it is
+  revoked or expires
+  ([known gap](deployment/known-gaps.md#npm-token-mode-stores-a-long-lived-secret)).
+- **Why both modes:** token mode works without a trusted publisher, so it can publish the first
+  `pidgey-cli` version, which OIDC cannot. OIDC remains the long-term mode: npm removes direct
+  publishing with a stored granular token in January 2027, after which token mode stops working,
+  and trusted publishing needs no stored secret and no human step at release time, on the one
+  CI system. Staged publishing (`npm stage publish`, then a 2FA `npm stage approve` per
+  release) is a last resort only, if trusted publishing turns out not to work from CircleCI; it
+  would need its own change.
 - **Rejected mechanisms:** one `X.Y.Z` tag releasing every package not yet on npm (the navi
   model: a client-only release would need a backend tag, and so a backend deploy; its "skip if
   already on npm" and "wait for npm" ideas are kept); a manual `npm publish` of every release
@@ -317,10 +334,10 @@ run locally:
 | Script | Role |
 | --- | --- |
 | `release_pack.sh` | The pack job: the tag, version and changelog gates, an install without lifecycle scripts, the pack and the file-list check. |
-| `release_publish.sh` | The publish job: packs a reference from the checkout and publishes only if the pack job's tarball is byte-identical to it, with an ID token requested right before the publish. A real publish works only in CircleCI; its [dry-run mode](deployment/operations.md#dry-run-a-client-release-locally) needs no credential. |
+| `release_publish.sh` | The publish job: packs a reference from the checkout and publishes only if the pack job's tarball is byte-identical to it, in token mode with `NPM_TOKEN` or in OIDC mode with an ID token requested right before the publish ([publish script](deployment/pipeline.md#publish-script)). A real publish works only in CircleCI; its [dry-run mode](deployment/operations.md#dry-run-a-client-release-locally) needs no credential. |
 | `release_lib.sh` | Shared by the two, so both read the tag, pack and check the file list in the same way. Sourced, never run. |
 | `trust_setup.sh` | Not part of a job: the maintainer runs it by hand, never in CI, to set up the trusted publisher of both packages ([runbook](deployment/operations.md#run-the-trust-setup)). |
-| `test/release_scripts_test.sh` | The tests of `release_publish.sh` and `trust_setup.sh`, run by `checks.sh` ([Checks](#checks)). |
+| `test/release_scripts_test.sh` | The tests of `release_publish.sh`, in both modes, and of `trust_setup.sh`, run by `checks.sh` ([Checks](#checks)). |
 
 The pack and publish scripts pack the CLI through `pack_cli.sh`
 ([clients/cli.md](clients/cli.md#the-dependency-on-the-library)).
@@ -403,9 +420,14 @@ variable for `--allow-insecure-http`, or a `--max-body-size` flag); documentatio
 - **Pack smoke test** on every build, not only before a publish, so a broken tarball is found
   before the release ([Checks](#checks)).
 - **No install scripts** in either package: installing them runs no code.
-- **No stored credential.** CI publishes only as each package's trusted publisher, people need
-  2FA, and each package's publishing access disallows tokens
-  ([deployment/operations.md](deployment/operations.md#set-up-trusted-publishing)).
+- **Publishing credentials.** In OIDC mode CI publishes as each package's trusted publisher
+  with no stored credential, and each package's publishing access may disallow tokens
+  ([deployment/operations.md](deployment/operations.md#set-up-trusted-publishing)). In token
+  mode CI publishes with a granular `NPM_TOKEN` (read-write on the two packages only, bypass
+  2FA, shortest practical expiry) held only in the restricted `pidgey-npm` context, and the
+  publishing access must allow such a token
+  ([deployment/operations.md](deployment/operations.md#set-up-token-publishing)). People need
+  2FA in both modes.
 - **Frozen installs.** The checks and the release pack install from the committed lockfile
   (`--frozen-lockfile`), so a release never resolves new dependency versions; the release pack
   also passes `--ignore-scripts`.
@@ -413,7 +435,7 @@ variable for `--allow-insecure-http`, or a `--max-body-size` flag); documentatio
   lifecycle script and publishes only bytes identical to a pack of the checkout
   ([deployment/pipeline.md](deployment/pipeline.md#publish-script)).
 - The approach follows darthjee/navi's `navi-hey-client` package (a `files` allowlist), adding
-  the pack check and publishing with no stored npm credential.
+  the pack check and, in OIDC mode, publishing with no stored npm credential.
 
 ## Owners
 
@@ -432,5 +454,9 @@ the library folder `clients/nodejs/` names the runtime and leaves room for other
 
 - the manual publish of `pidgey-cli@0.1.0`, which completes the first release (#254), see
   [Releases](#releases);
-- the first publish by CI, with the one-time setup of the trusted publishers
-  ([checklist](deployment/operations.md#first-trusted-publish)).
+- the first publish by CI: in token mode after
+  [setting up the token](deployment/operations.md#set-up-token-publishing), or in OIDC mode with
+  the one-time setup of the trusted publishers
+  ([checklist](deployment/operations.md#first-trusted-publish));
+- publishing only with OIDC before npm removes token publishing in January 2027, which closes
+  the [token-mode gap](deployment/known-gaps.md#npm-token-mode-stores-a-long-lived-secret).

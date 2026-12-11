@@ -2,7 +2,7 @@
 
 Runbooks for releasing Pidgey, for the manual tasks the deploy does not automate, and for
 publishing the client packages to npm (from
-[Set up trusted publishing](#set-up-trusted-publishing) on).
+[Set up token publishing](#set-up-token-publishing) on).
 
 Placeholders: `<live>` is the live folder (`$SSH_REMOTE_DIR`), `<domain>` is Pidgey's domain.
 Commands on the host run over SSH as the host user (see [variables.md](variables.md)).
@@ -248,10 +248,38 @@ the rotation above, with no previous key) **before** deploying that release, oth
 release stops before going live. No SMTP rows exist in production yet, so nothing needs
 migrating.
 
+## Set up token publishing
+
+CI publishes the client packages in one of two modes (see
+[pipeline.md](pipeline.md#npm-publish-chain)): with `NPM_TOKEN` when the `pidgey-npm` context
+holds it, otherwise with trusted publishing (OIDC, see
+[Set up trusted publishing](#set-up-trusted-publishing)). Token mode needs no trusted publisher,
+so it can also publish the first version of a package, such as the first `pidgey-cli`.
+
+1. Enable 2FA on the npm account.
+2. Create a **granular access token** on npm: read-write on `pidgey-client` and `pidgey-cli`
+   only, **bypass 2FA** enabled, and the shortest practical expiry. A token that needs a
+   one-time password cannot publish from CI.
+3. In each package's **Settings** → **Publishing access**, select **Require two-factor
+   authentication or a granular access token with bypass 2FA enabled**. "Require two-factor
+   authentication and disallow tokens" blocks token mode.
+4. Create the CircleCI context `pidgey-npm` with the project restriction and the expression
+   restriction in [pipeline.md](pipeline.md#context-restriction), if it does not exist, and add
+   the variable `NPM_TOKEN` with the token. Never store it as a project variable. After saving,
+   check that **both** restrictions are listed on the context page.
+5. Check that "Pass secrets to builds from forked pull requests" is off.
+
+The publish job logs `Publishing with NPM_TOKEN`. Renew the token before it expires: replace the
+value in the context, then revoke the old token on npm.
+
+**Switching modes.** The presence of `NPM_TOKEN` is the only switch. To move to OIDC, complete
+[Set up trusted publishing](#set-up-trusted-publishing), delete `NPM_TOKEN` from the context, and
+revoke the token on npm. To move back to token mode, follow the steps above, including step 3.
+
 ## Set up trusted publishing
 
-CI publishes the client packages with npm trusted publishing (see
-[pipeline.md](pipeline.md#trusted-publisher)): no npm token exists, and no one approves a
+In OIDC mode CI publishes the client packages with npm trusted publishing (see
+[pipeline.md](pipeline.md#trusted-publisher)): no npm secret is stored, and no one approves a
 publish. The setup is done by hand and only part of it is in the repository.
 
 Needed first: both packages on npm, since a trusted publisher can only be configured for an
@@ -259,15 +287,19 @@ existing package. `pidgey-client` is; `pidgey-cli` was not on 2026-11-30, so its
 be [published by hand](#publish-a-client-release-manually).
 
 1. Enable 2FA on the npm account.
-2. In each package's **Settings** → **Publishing access**, select **Require two-factor
-   authentication and disallow tokens** and save, right after the package's first publish.
-   People and tokens then need 2FA or are refused; trusted publishers keep working
-   ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30).
-3. Create the CircleCI context `pidgey-npm` with **no variable**, with the project restriction
-   and the expression restriction in [pipeline.md](pipeline.md#context-restriction). If an
-   `NPM_TOKEN` was ever stored in it, delete it. After saving, check that **both** restrictions
-   are listed on the context page: without them any job of the project could publish. To prove
-   it, a job on a throwaway branch that attaches the context must be refused as unauthorized.
+2. Only when publishing exclusively with OIDC: in each package's **Settings** → **Publishing
+   access**, select **Require two-factor authentication and disallow tokens** and save, right
+   after the package's first publish. People and tokens then need 2FA or are refused; trusted
+   publishers keep working
+   ([trusted publishers](https://docs.npmjs.com/trusted-publishers), read 2026-11-30). This
+   setting blocks [token mode](#set-up-token-publishing); while token mode may still be used,
+   keep "Require two-factor authentication or a granular access token with bypass 2FA enabled".
+3. Create the CircleCI context `pidgey-npm`, if it does not exist, with the project restriction
+   and the expression restriction in [pipeline.md](pipeline.md#context-restriction). To use
+   OIDC, remove `NPM_TOKEN` from the context (and revoke that token on npm): while it is set, the
+   publish uses token mode. After saving, check that **both** restrictions are listed on the
+   context page: without them any job of the project could publish. To prove it, a job on a
+   throwaway branch that attaches the context must be refused as unauthorized.
 4. Check that no `NPM_TOKEN` project variable exists and that "Pass secrets to builds from
    forked pull requests" is off.
 5. Fill in the four identifiers at the top of `clients/scripts/trust_setup.sh`, which are empty
@@ -381,7 +413,8 @@ ready to ship.
       (`already on npm: nothing to publish`) before it looks for the token. It needs the
       `pidgey-npm` context to exist, since that configuration attaches it, and the version to be
       on npm: for a version that is not, the job fails with `NPM_TOKEN is not set` and publishes
-      nothing.
+      nothing. (That message comes from the configuration of `75f290d`, not from today's
+      script.)
 - [ ] Remove
       [npm publishing from CI not exercised yet](known-gaps.md#npm-publishing-from-ci-not-exercised-yet)
       from the known gaps, recording anything that had to change.
@@ -418,17 +451,17 @@ succeeds without publishing and without an ID token.
 | Failure | Action |
 | --- | --- |
 | A gate of the pack job (tag, version, `CHANGELOG.md`, file list) | Fix it in a new commit on `main`. If the version was never published, delete the tag and push it on the new commit, or release the next patch version. |
-| `NPM_TOKEN is set` | Delete `NPM_TOKEN` from the `pidgey-npm` context (and any project variable), revoke that token on npm, then rerun. |
 | The publish job reports that the tarball differs from the checkout | Nothing was published. Rerun the **whole** workflow, so the tarball is packed again. If it differs again, treat the pack job as suspect (a dependency changing files) and investigate before retrying. |
 | The CLI gave up waiting for the library floor | Publish the library first, then rerun the CLI workflow. |
 | A publish job shows as skipped | The npm serial group was busy with a newer pipeline. Rerun the workflow once no publish job is running or waiting. |
-| `circleci is not on PATH`, `circleci run oidc get failed` or `printed nothing` | Nothing was published. Check that the job runs on the `client-release` executor with the `pidgey-npm` context, and CircleCI's message above the failure. |
-| `npm publish failed`, with `E401`, `E403` or `ENEEDAUTH` | See [Troubleshoot an npm authentication failure](#troubleshoot-an-npm-authentication-failure). |
+| `circleci is not on PATH`, `circleci run oidc get failed` or `printed nothing` (OIDC mode) | Nothing was published. Check that the job runs on the `client-release` executor with the `pidgey-npm` context, and CircleCI's message above the failure. |
+| `npm publish failed`, with `E401`, `E403`, `EOTP` or `ENEEDAUTH`, after `Publishing with NPM_TOKEN` | Token mode. Check that `NPM_TOKEN` in the `pidgey-npm` context is valid and not expired, is read-write on the package, has "bypass 2FA" enabled, and that the package's publishing access allows tokens (see [Set up token publishing](#set-up-token-publishing)). Replace the token if needed, then rerun. |
+| `npm publish failed`, with `E401`, `E403` or `ENEEDAUTH`, after `Publishing with OIDC trusted publishing` | See [Troubleshoot an npm authentication failure](#troubleshoot-an-npm-authentication-failure). |
 | npm did not serve the new version within 5 minutes | Rerun: the job succeeds once npm answers. |
 
 ## Troubleshoot an npm authentication failure
 
-npm reports a rejected OIDC exchange only as a generic authentication error; the reason is
+For OIDC mode. npm reports a rejected OIDC exchange only as a generic authentication error; the reason is
 logged at `verbose` level, which the release script does not enable. Check, in order:
 
 1. `npm trust list <pkg>` shows a publisher. If there is none, or it was not used within 2 days
