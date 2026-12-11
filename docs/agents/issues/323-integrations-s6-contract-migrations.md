@@ -32,14 +32,16 @@ Since S4a, the application neither reads nor writes `smtp_connections.organizati
 
 ### Edge cases
 
-- **A `NULL` `integration_id` the re-run can't fix** (the organization's `default` integration was deleted under S4, and a window row still points at that organization): `0028` fails with `Invalid use of NULL value`. The deploy stops before the swap and the live release is untouched. The operator assigns the row to an integration by hand (or deletes it) and reruns. Document this in `deployment/operations.md`.
+- **The `default` integration was deleted under S4 and a window row remains** (a connection of that organization with `integration_id` `NULL`): `0025` creates `default` again and `0026` assigns the row to it. An organization with no orphan row keeps its `default` deleted.
+- **A `NULL` `integration_id` still there at `0028`** (a backstop, for a row written while the migrations ran): `0028` fails with `Invalid use of NULL value`. The deploy stops before the swap and the live release is untouched. The operator assigns the row to an integration by hand (or deletes it) and reruns. Document this in `deployment/operations.md`.
 - **Rows created by S4+ code** always carry `integration_id`, so they're unaffected.
 - **Password associated data** (`pidgey:smtp-connection:v1:<organization_id>:<connection_id>`) already uses `integrations.organization_id`. Dropping the column changes no ciphertext, and key rotation keeps working.
 
 ### Backward compatibility and rollback
 
-- Redeploying the **S4/S5 release** over the S6 schema **works**: that code neither reads nor writes the dropped columns, and it always writes `integration_id`.
-- Redeploying **S3 or anything earlier** (including 0.6.0) over S6 is **impossible**: the column is gone. The S3 operator repair in `deployment/operations.md` stops applying and is replaced by this hard limit.
+- The **S4/S5 code works** against the S6 schema: it neither reads nor writes the dropped columns, and it always writes `integration_id`.
+- Rerunning an **older workflow**, or tagging an **older commit**, does **not** deploy it: `bin/migrate` stops before the swap, because the database has an applied migration that commit has no file for. Going back needs a **new tag** with the old code and **all migration files** (see [operations.md](https://github.com/darthjee/pidgey/blob/main/docs/agents/deployment/operations.md#rerun-a-failed-workflow), "Rerun a failed workflow").
+- Going back to **S3 or anything earlier** (including 0.6.0) over S6 is **impossible**, even with a new tag: the column is gone. The S3 operator repair in `deployment/operations.md` stops applying and is replaced by this hard limit.
 
 ### Done when
 
@@ -54,7 +56,7 @@ Each file holds exactly one statement (enforced by the runner). In order:
 
 | File | Statement | Why |
 | --- | --- | --- |
-| `0025_rerun_backfill_default_integrations.sql` | Same as `0020`: insert a `default` integration for every organization that has none | Organizations registered by 0.6.0 during the S1–S5 deploy window |
+| `0025_rerun_backfill_default_integrations.sql` | Narrower than `0020`: insert a `default` integration only for an organization that has none **and** holds an orphan row (a connection with `integration_id` `NULL`, or a non-revoked token with no link) | Organizations registered by 0.6.0 during the S1–S5 deploy window. A `default` deleted on purpose, with no orphan row, is not brought back |
 | `0026_rerun_backfill_smtp_connections_integration_id.sql` | Same as `0021`: set `integration_id` to the organization's `default` integration where it is `NULL` | Connections written by 0.6.0 in that window; must run while `organization_id` still exists |
 | `0027_rerun_backfill_api_token_integrations.sql` | Like `0022`, but limited to **non-revoked** tokens with no link at all | Tokens created by 0.6.0 in that window. Since S4a, a non-revoked token can't have zero links (creation needs at least one link, and deleting an integration with live tokens answers `409`), so this widens no real token. Revoked tokens can lose all their links when an integration is deleted, so they are excluded so that `default` isn't attached to them |
 | `0028_make_smtp_connections_integration_id_not_null.sql` | `ALTER TABLE smtp_connections MODIFY integration_id BIGINT NOT NULL` | The contract |
