@@ -15,7 +15,9 @@ You own everything inside `clients/nodejs/`:
 - Jasmine specs and their fixtures (including the `.d.ts` consumer fixture)
 - `package.json`, `yarn.lock`, `eslint.config.mjs`, the package README
 
-Do NOT touch `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/nodejs/`.
+You also own the consumer-facing guide for this package, `docs/guides/pidgey-nodejs/`: you write it and update it in the same change set as any change to the library's options or behaviour.
+
+Do NOT touch `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/nodejs/` and `docs/guides/pidgey-nodejs/`.
 
 ## Stack
 

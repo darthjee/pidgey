@@ -21,7 +21,12 @@ point for consumers of Pidgey.
    update the affected docs in `docs/agents/` in the same change set as the code, and the
    affected files of `docs/guides/` too: the API guide when it alters the public `/v1` surface
    or the token-acquisition path, a client guide when it alters that client's options or
-   behaviour.
+   behaviour. The agent that changes behaviour updates the guide it owns; for a guide it does
+   not own (e.g. `backend` altering `/v1`), the guide's owner updates it and `architect`
+   dispatches that owner in the same task. A change to the public `/v1` surface also triggers a
+   check of every client guide. Guide owners: `product-owner` for `docs/guides/pidgey-api/` and
+   `docs/README.md`, `nodejs` for `docs/guides/pidgey-nodejs/`; `architect` owns no guide files and
+   only routes guide work.
 3. **Respect pending decisions.** Items marked "Pending decision" must not be
    implemented by guessing; raise them or record the decision in the doc first.
 
@@ -48,8 +53,8 @@ Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-f
 | [Contributing](docs/agents/contributing.md) | Commit guidelines, PR standards, code organization, and refactoring rules. |
 | [Plans](docs/agents/plans/) | Implementation plans for ongoing or upcoming features. |
 | [Issues](docs/agents/issues/) | Detailed issue files. |
-| [Pidgey API guide](docs/guides/pidgey-api/README.md) | Consumer-facing guide for third-party client authors: tokens, sending, idempotency, errors, retries, limits. |
-| [Pidgey Node.js client guide](docs/guides/pidgey-nodejs/README.md) | Consumer-facing guide for users of the `pidgey-client` library: installation, authentication, sending, idempotency, errors, retries, compatibility. |
+| [Pidgey API guide](docs/guides/pidgey-api/README.md) | Consumer-facing guide for third-party client authors: tokens, sending, idempotency, errors, retries, limits. Owner: `product-owner`. |
+| [Pidgey Node.js client guide](docs/guides/pidgey-nodejs/README.md) | Consumer-facing guide for users of the `pidgey-client` library: installation, authentication, sending, idempotency, errors, retries, compatibility. Owner: `nodejs`. |
 
 ### Issues (`docs/agents/issues/`)
 

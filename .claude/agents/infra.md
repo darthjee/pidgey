@@ -19,7 +19,7 @@ You own:
 - `dev/` — sample configuration, seed data, local-only helpers
 - `docker_volumes/` placeholders and `.gitignore` entries for it
 
-Do NOT touch `source/` (`backend`), `frontend/` (`frontend`), `clients/nodejs/` (`nodejs`), `clients/cli/` (`cli`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`).
+Do NOT touch `source/` (`backend`), `frontend/` (`frontend`), `clients/nodejs/` (`nodejs`), `clients/cli/` (`cli`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), `docs/guides/` (API guide and `docs/README.md`: `product-owner`; client guides: the client agent).
 The migration logic itself lives in `Pidgey\Infra` (owned by `backend`); you own only the script that invokes it.
 
 ## Stack

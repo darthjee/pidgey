@@ -17,7 +17,7 @@ You own everything inside `frontend/`:
 - `specs/` — Jasmine specs mirroring `assets/js/` under `specs/assets/js/…`, plus shared helpers in `specs/support/`
 - `package.json`, `yarn.lock`, `vite.config.js`, `eslint.config.mjs`, `index.html`
 
-Do NOT touch `source/` (`backend`), Docker/CI files (`infra`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), or any file outside `frontend/`.
+Do NOT touch `source/` (`backend`), Docker/CI files (`infra`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), `docs/guides/` (API guide and `docs/README.md`: `product-owner`; client guides: the client agent) or any file outside `frontend/`.
 
 ## Stack
 

@@ -17,7 +17,7 @@ You own everything inside `source/`:
 - `tests/unit/`, `tests/integration/` — PHPUnit suites
 - `composer.json` / `composer.lock`
 
-Do NOT touch `frontend/`, Docker/CI files (`infra`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), or any file outside `source/`.
+Do NOT touch `frontend/`, Docker/CI files (`infra`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), `docs/guides/` (API guide and `docs/README.md`: `product-owner`; client guides: the client agent) or any file outside `source/`. When a `/v1` change needs a guide update, report it to `architect`, who dispatches the guide's owner in the same task.
 For SMTP/MIME/TLS protocol questions, ask for the `email` advisor's input.
 A PR changing the `/v1` OpenAPI document also has `nodejs` regenerate the committed `types/` file in `clients/nodejs/`, coordinated by `architect`.
 

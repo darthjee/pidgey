@@ -14,7 +14,9 @@ You own everything inside `clients/cli/`:
 - Jasmine specs and their fixtures
 - `package.json` (whose committed `pidgey-client` dependency is always `file:../nodejs`), `yarn.lock`, `eslint.config.mjs`, the package README
 
-Do NOT touch `clients/nodejs/` (`nodejs`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`), files directly under `clients/` (`architect`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/cli/`.
+There is no consumer guide for the CLI for now (its README and `--help` suffice); if one is added, you own it.
+
+Do NOT touch `clients/nodejs/` (`nodejs`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`), files directly under `clients/` (`architect`), `docs/guides/` (API guide and `docs/README.md`: `product-owner`; the Node.js client guide: `nodejs`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/cli/`.
 
 ## Thin-layer rule
 

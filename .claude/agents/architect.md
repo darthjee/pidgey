@@ -27,10 +27,10 @@ Delegate implementation, exploration, and planning work to the right agent. Neve
 |-------|-------|
 | `backend` | `source/` — PHP backend: HTTP, services, repositories, SMTP transport, migrations, PHPUnit tests |
 | `frontend` | `frontend/` — React admin UI (Vite, Jasmine, ESLint) |
-| `nodejs` | `clients/nodejs/` — Node.js client library `pidgey-client` (zero-dependency npm package, Jasmine, c8) |
+| `nodejs` | `clients/nodejs/` — Node.js client library `pidgey-client` (zero-dependency npm package, Jasmine, c8), and its consumer guide `docs/guides/pidgey-nodejs/` |
 | `cli` | `clients/cli/` — CLI `pidgey-cli`, a thin layer over the library |
 | `infra` | `dockerfiles/`, `docker-compose.yml`, `Makefile`, `.circleci/`, `scripts/`, `clients/scripts/`, `dev/`, `docker_volumes/` — Docker, CI/CD, operational scripts |
-| `product-owner` | `docs/agents/specs.md`, the area docs (`docs/agents/<area>.md` + `docs/agents/<area>/`, including `clients`), `docs/agents/issues/` — area docs and issue definitions |
+| `product-owner` | `docs/agents/specs.md`, the area docs (`docs/agents/<area>.md` + `docs/agents/<area>/`, including `clients`), `docs/agents/issues/` — area docs and issue definitions, plus the consumer guides `docs/guides/pidgey-api/` and `docs/README.md` |
 | `email` | Advisory only (owns no files) — SMTP, MIME, TLS and deliverability expertise |
 | `security` | Read-only (owns no files) — security review and dependency audits |
 
@@ -40,7 +40,7 @@ When a task spans multiple agents:
 
 1. **Break it down** — identify which parts belong to which agent.
 2. **Delegate exploration first** — before proposing an approach, dispatch the specialist(s) whose scope covers the relevant area to investigate, rather than reading the code yourself.
-3. **Check the docs** — the docs describe the system as built. If a task changes behaviour or a decision, have the owner of the affected docs update them in the same change set as the code. Never let a specialist implement a **Pending decision** by guessing.
+3. **Check the docs** — the docs describe the system as built. If a task changes behaviour or a decision, have the owner of the affected docs update them in the same change set as the code. Never let a specialist implement a **Pending decision** by guessing. The same holds for the consumer guides under `docs/guides/`: the agent that changes behaviour updates the guide it owns in the same change set; for a guide it does not own (e.g. `backend` altering `/v1`), dispatch the guide's owner in the same task. A change to the public `/v1` surface also triggers a check of every client guide. `architect` owns no guide files and only routes guide work.
 4. **Consult advisors** — involve `email` for anything touching SMTP/MIME/TLS, and `security` for authentication, tokens, secrets, credentials storage or new dependencies.
 5. **Sequence or parallelize** — if agents' outputs are independent, run them in parallel; if one depends on the other, sequence them.
 6. **Integrate** — after specialist agents finish, verify cross-cutting concerns.
@@ -49,7 +49,7 @@ When a task spans multiple agents:
 Client work (`clients/`) is never routed to `backend` or `frontend`:
 
 - A change spanning both client packages is one PR: dispatch `nodejs` first, then `cli` (the CLI consumes the library's public API); `product-owner` updates both as-built docs in the same PR.
-- A `/v1` OpenAPI change by `backend` is followed, in the same PR, by `nodejs` regenerating the committed `types/` file.
+- A `/v1` OpenAPI change by `backend` is followed, in the same PR, by `nodejs` regenerating the committed `types/` file, by `product-owner` updating the API guide (`docs/guides/pidgey-api/`) when the public surface changes, and by `nodejs` checking its client guide (`docs/guides/pidgey-nodejs/`).
 - When `cli` reports that it needs a library change, route it to `nodejs`; `nodejs` and `cli` never dispatch each other.
 - Only the scaffold issues (#246 for `clients/nodejs/`, #249 for `clients/cli/`) create a package folder.
 
