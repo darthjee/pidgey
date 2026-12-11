@@ -265,7 +265,8 @@ style, Django setup; the CI jobs are decided by #281 in [testing.md](testing.md#
 - **When the API gains a field** (the pending items of
   [email/message-scope.md](../../email/message-scope.md)), the backend maps it natively instead
   of fanning out or refusing. For example, native `cc` makes copies show the other recipients, a
-  visible change. #282's versioning rules apply to that release.
+  visible change. The versioning rules (decided by #282,
+  [packaging.md > Releases](packaging.md#versioning-and-breaking-changes)) apply to that release.
 
 ## Security and performance
 

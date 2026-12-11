@@ -13,8 +13,18 @@ The model is the Node.js clients, described as built in [clients.md](../../clien
 - **Lives in this repository**, in `clients/python/` ([Location](#location)).
 - **Named `pidgey-client`** on PyPI, imported as `pidgey_client`
   ([Distribution and import names](#distribution-and-import-names)).
-- **Published on PyPI**, the public Python package index.
-- **Dry run on TestPyPI** before the release on PyPI.
+- **Published on PyPI**, the public Python package index, from CircleCI with project-scoped API
+  tokens kept in restricted contexts ([Publish mechanism](#publish-mechanism)).
+- **Dry run on TestPyPI** before the release on PyPI, on every release
+  ([Trigger and job chain](#trigger-and-job-chain)).
+- **Released by the tag `pidgey-client-python-vX.Y.Z`** ([Release tag](#release-tag)).
+- **Python-specific release scripts**, with their own tests
+  ([Release scripts and their tests](#release-scripts-and-their-tests)).
+- **A `CHANGELOG.md`** with a heading per version ([Changelog](#changelog)).
+- **`0.x` semver**, first release `0.1.0`, published by CI
+  ([Versioning and breaking changes](#versioning-and-breaking-changes),
+  [First release](#first-release-010)).
+- **Yank, never delete** ([Rollback](#rollback)).
 - **One distribution** holds the library and the optional Django backend; Django support is an
   optional extra ([django.md](django.md#decided)).
 - **Python 3.11 or later**, no upper bound ([Python versions](#python-versions)).
@@ -89,9 +99,9 @@ for the Node clients ([clients.md](../../clients.md#integration)).
   project-scoped token needs an existing project) and deleted right after. No token is stored in
   CircleCI or committed.
 - `0.0.0` is **yanked** on PyPI right after the upload, so `pip install pidgey-client` never
-  resolves to it. The first real release ([Releases](#releases), #282) supersedes it.
-- With the project existing, #282 can configure a trusted publisher on it directly (no pending
-  publisher).
+  resolves to it. The first real release ([Releases](#releases), decided by #282) supersedes it.
+- With the project existing, project-scoped API tokens can be created before the first real
+  release ([Releases](#releases)).
 
 **Why it differs from npm:** the npm `0.0.0` placeholders were dropped because `0.1.0` was
 published by hand soon after ([clients.md](../../clients.md#releases)). Here the first PyPI release
@@ -112,16 +122,17 @@ credential. When ready, the maintainer:
 5. Deletes the API token.
 6. Confirms both projects (PyPI and TestPyPI) are owned by the maintainer's 2FA account.
 
-#282 marks this step as done, with its date, when it writes [Releases](#releases), so #286 can
-fold it into the as-built docs.
+Not done as of 2026-12-03. It is the first prerequisite of the
+[first-release checklist](#first-release-010). Its date is recorded when it is done, in the change
+that does it or later in the as-built docs (#286).
 
 ### Constraints for other sub-issues
 
 These are handed to the owning markers, not decided here:
 
 - **Release tag:** the npm library is released by `pidgey-client-vX.Y.Z` tags, so the Python
-  package must not reuse that pattern although its distribution name is the same
-  ([Releases](#releases), #282).
+  package must not reuse that pattern although its distribution name is the same. Decided by
+  #282: `pidgey-client-python-vX.Y.Z` ([Release tag](#release-tag)).
 - **Django backend module path** (decided by #277): `pidgey_client.django`, class
   `EmailBackend` ([django.md](django.md#packaging-and-versions)).
 - **Checks:** `clients/scripts/checks.sh` loops over the Node packages and stays Node-only; the
@@ -179,7 +190,8 @@ or later".
   on 3.15).
 - **Raising the floor:** at the latest when the floor reaches end-of-life (3.11: October 2027), it
   moves to the next minor, provided the house images run that minor or a newer one. A floor raise
-  is breaking (versioning rules in [Releases](#releases), #282). Moving the house version or the
+  is breaking (versioning rules decided by #282, in
+  [Releases](#versioning-and-breaking-changes)). Moving the house version or the
   newest tested minor is not breaking.
 
 **Rejected:**
@@ -290,6 +302,8 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
 - **Frozen installs**, the counterpart of the Node `--frozen-lockfile`: the checks install from
   the lock (`poetry sync`, [development.md](development.md#dependencies-and-cache)), and
   `poetry check --lock` fails the checks when `poetry.lock` is stale against `pyproject.toml`.
+- `twine` sits in a separate `release` Poetry group, locked in `poetry.lock` and installed only by
+  the publish jobs ([Releases](#release-scripts-and-their-tests)).
 - The lock pins the development tools only; consumers resolve the published metadata, never the
   lock.
 - **Test tools** in the group: `pytest`, `coverage`, `pytest-timeout`, `trustme`, `django` and
@@ -363,8 +377,8 @@ These are handed to the owning markers, not decided here:
 - **Locked development tools** (decided by #280): `ruff`, `mypy` and `django-stubs`, pinned
   exactly in the development group
   ([development.md > Lint and types](development.md#lint-and-types)).
-- **Releases** (#282, [Releases](#releases)): adding a runtime dependency to the core, raising an
-  extra's floor or renaming or removing an extra is a breaking change; adding an extra is not
+- **Releases** (decided by #282, [Releases](#versioning-and-breaking-changes)): adding a
+  runtime dependency to the core, raising an extra's floor or renaming or removing an extra is a breaking change; adding an extra is not
   (no released Python package exists yet, so nothing breaks now). The expected-file-list check
   also guards the release.
 - **Connection reuse and safety** (#283): how a kept connection is shared across threads, the
@@ -382,8 +396,170 @@ These are handed to the owning markers, not decided here:
 
 The Node packages are released by tag from CircleCI with npm trusted publishing, no stored
 credential, a pack check, a changelog gate and `0.x` semver rules
-([clients.md](../../clients.md#releases)).
+([clients.md](../../clients.md#releases)). The Python client follows the same gate chain, with
+one difference: PyPI Trusted Publishing does not support CircleCI, so the publish step uses
+project-scoped API tokens.
 
 A floor raise is a breaking change ([Python versions](#python-versions)).
 
-**Pending decision** (#282): how is the package published (Trusted Publishing from CircleCI or GitHub Actions, or a scoped token), what triggers a release, which release scripts exist and how are they tested, what are the versioning and breaking-change rules and the changelog, and how is the first release made?
+### Publish mechanism
+
+**Decision:** project-scoped **API tokens** used from **CircleCI**, one for TestPyPI and one for
+PyPI. Each token is kept in its own restricted CircleCI context (`pidgey-testpypi`,
+`pidgey-pypi`), and only the tag-only publish job of that index uses the context.
+
+- One CI system and the same gate chain as npm: tag gate, build, expected-file check, byte check,
+  publish.
+- The tokens are **project-scoped** to `pidgey-client`, which is possible because the
+  [placeholder](#name-reservation) creates the project. The contexts are restricted to the
+  maintainer and to tag pipelines. No token is committed or available to a pull request.
+- The PyPI token is never in the TestPyPI job, and the reverse.
+- Tokens are rotated by hand; the runbook covers rotation and revocation
+  ([Docs updated later](#docs-updated-later)).
+- **Known gap:** no PEP 740 attestations, the same as the npm packages, which have no provenance.
+  It is recorded in `known-gaps.md` and closes when PyPI accepts CircleCI identities. A
+  long-lived token is the price of keeping one CI system.
+
+**Rejected:**
+
+- PyPI Trusted Publishing from CircleCI: not supported (docs.pypi.org, read 2026-12-03). Its
+  providers are GitHub Actions, GitLab CI/CD (gitlab.com only), Google Cloud and ActiveState.
+- A GitHub Actions publish workflow (Trusted Publishing plus attestations): a second CI system
+  that splits the release gate; rejected for the npm packages for the same reason (#223, #266).
+- Manual `twine` uploads for every release: no automated gate, and artifacts built on a laptop.
+  Kept as the emergency path.
+- A human approval job: the npm chain has none, and the context restriction is the gate.
+
+### Release tag
+
+**Decision:** `pidgey-client-python-vX.Y.Z`, tag filter
+`/^pidgey-client-python-v\d+\.\d+\.\d+$/`.
+
+- It matches none of the existing filters: not the npm `client_tags` (`^pidgey-client-v…`) or
+  `cli_tags` (`^pidgey-cli-v…`), not the deploy filter `deploy_tags` (`^\d+\.\d+\.\d+$`), and
+  not `RELEASE_TAG_PATTERN` in `release_lib.sh`, which expects `v` right after `client-`.
+- It follows the `<distribution name>-v<version>` convention, with the runtime added to tell it
+  apart from the npm library of the same name.
+- Versions are plain `X.Y.Z` only: no PEP 440 pre-, post- or dev-releases on `0.x`, the same as
+  npm.
+
+**Rejected:** `pidgey-client-py-vX.Y.Z` (abbreviated), `python-client-vX.Y.Z` (breaks the
+`<distribution>-v` convention), and a shared tag with the npm library (the two release
+independently).
+
+### Trigger and job chain
+
+**Decision:** three tag-only jobs (`branches: ignore: /.*/`), in this order:
+
+1. `python_release_build`, with no context and `requires: *release_checks` (the existing anchor,
+   which includes `clients_python_checks` and `clients_integration`,
+   [testing.md](testing.md#ci)). It runs:
+   - the tag/version gate (tag version = the `[project] version` in `pyproject.toml`);
+   - the changelog gate ([Changelog](#changelog));
+   - the build of the sdist and wheel, with `SOURCE_DATE_EPOCH` set to the commit time;
+   - `twine check`, the expected-file lists and the build smoke check
+     ([testing.md](testing.md#build-smoke-check), #279);
+   - the persist of `dist/` to the workspace.
+2. `python_publish_testpypi`, with context `pidgey-testpypi`. It rebuilds a reference from the
+   checkout and requires byte-identical artifacts. If the version is already on TestPyPI, it ends
+   as a no-op. Otherwise it uploads, waits until TestPyPI serves the version, then installs it from
+   TestPyPI into a clean environment with `--no-deps` and imports `pidgey_client`.
+3. `python_publish_pypi`, with context `pidgey-pypi`. It requires the TestPyPI job and runs the
+   same byte check. If the version is already on PyPI, it ends as a no-op. Otherwise it uploads and
+   waits until PyPI serves the version.
+
+- TestPyPI runs **on every release**, as [Decided](#decided) already says ("dry run before the
+  release on PyPI"); it is not a one-off rehearsal.
+- Like npm, a rerun after a successful upload stops at the "already served" check.
+- **Why the byte check:** the build job runs third-party code (the build backend) without a
+  secret, while the publish jobs hold one. In the publish jobs the rebuild runs with the token
+  removed from its environment and with the build tools installed from `poetry.lock`.
+
+**Pending decision** (#282 follow-up): the executor image of `python_release_build` and of the
+publish jobs, and whether it is pinned by digest. The existing decisions do not settle it:
+[testing.md](testing.md#images) keeps "the digest pin for the release executor" without naming a
+Python one, and the npm publish job's digest-pinned image
+([clients.md](../../clients.md#supply-chain)) is Node-specific. It must provide Poetry 2, Python
+and `twine` (from the `release` group), and run as the `circleci` user.
+
+### Release scripts and their tests
+
+**Decision:** new **Python-specific** scripts in `clients/scripts/`, following the npm scripts'
+conventions (`set -euo pipefail`, `fail()`, no shell tracing, logic in scripts so it also runs
+locally).
+
+| Script | Role |
+| --- | --- |
+| `python_release_lib.sh` | Sourced, never run. Reads the tag, checks the `pyproject.toml` version, and builds reproducibly. |
+| `python_release_build.sh <tag> <out_dir>` | The build job: tag, version and changelog gates, build, `twine check`, expected-file lists, smoke check. |
+| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | The publish jobs: rebuilds and compares bytes, checks "already served" through the JSON API (`/pypi/pidgey-client/<v>/json`), uploads with `twine` using `TWINE_USERNAME=__token__` and the token from the environment, then waits until the index serves the version. It fails if the wrong index's token is present. `--dry-run` needs no token and skips the upload and the wait. |
+| `test/python_release_scripts_test.sh` | Tests of the gates, the "already served" no-op, the wrong-token refusal and the dry run, using stub `twine` and `curl`. Run by `clients/scripts/python_checks.sh` ([development.md](development.md#makefile-targets-and-scripts), #278). |
+
+- **The npm scripts are not extended:** `release_lib.sh` is npm-specific (`node -p`, `npm pack`,
+  `pack_cli.sh`).
+- `twine` lives in a Poetry dependency group of its own (`release`), locked in `poetry.lock`. The
+  publish jobs install that group only.
+
+### Changelog
+
+**Decision:** `clients/python/CHANGELOG.md`, in the same format as the Node packages: an empty
+`## Unreleased` heading, then `## X.Y.Z` or `## X.Y.Z - YYYY-MM-DD` entries.
+
+- The build job fails without a heading for the tag version.
+- The Python checks also require a heading for the current `pyproject.toml` version, so a version
+  bump adds its heading in the same change.
+- It is not shipped in the wheel. Whether it ships in the sdist follows the sdist expected-file
+  list (#279).
+
+### Versioning and breaking changes
+
+**Decision:** the same rules as the Node packages. The first real release is `0.1.0`. On `0.x`, a
+breaking change bumps the minor and anything else bumps the patch. Moving to `1.0.0` is a later,
+explicit decision. The version is static in `[project] version`, independent of the npm library
+and of the backend.
+
+**Breaking:** removing or renaming a public name, a keyword argument or a `PidgeyError` field;
+changing a default (timeouts, retries, ambiguous-retry); retrying more cases; changing an error
+code; changing a Django backend setting name or its documented behaviour (`fail_silently`, the
+message mapping); raising the Python floor; adding a core runtime dependency; raising an extra's
+floor; renaming or removing an extra.
+
+**Not breaking:** adding an extra, moving the house or newest tested Python version, or adding an
+optional keyword argument with a default that keeps today's behaviour.
+
+### Rollback
+
+**Decision:** no deletion. A bad release is **yanked** on PyPI and fixed forward with a patch
+release. PyPI never allows a deleted filename to be reused, so deleting buys nothing. The
+exception: if a secret leaks inside an artifact, the release is deleted and the secret rotated.
+
+### First release (`0.1.0`)
+
+**Decision:** `0.1.0` is published **by CI**, not by hand. Unlike npm, nothing forces a manual
+first publish: the placeholder creates the project, so project-scoped tokens can be created before
+the first real release. The steps:
+
+1. Prerequisite: the [name reservation](#name-reservation) placeholder is done.
+2. The maintainer creates a TestPyPI token and a PyPI token, each scoped to `pidgey-client`,
+   stores them in the restricted `pidgey-testpypi` and `pidgey-pypi` contexts, and deletes any
+   account-wide token.
+3. The release PR (version `0.1.0`, changelog heading) is merged, and the tag
+   `pidgey-client-python-v0.1.0` is pushed on the merge commit.
+4. The chain runs build, then TestPyPI, then PyPI. The maintainer checks
+   `pip install pidgey-client==0.1.0` and that `0.0.0` stays yanked.
+
+The manual `twine upload` of the artifacts from `python_release_build.sh` stays as the emergency
+runbook path.
+
+### Docs updated later
+
+As-built docs, written by the implementation or #286, not by this spec:
+
+- `deployment/pipeline.md`: a "PyPI publish chain" section (jobs, tag filter, contexts, byte
+  check).
+- `deployment/operations.md`: release a Python client, the first-PyPI-publish checklist, manual
+  emergency upload, yank a release, rotate or revoke a token.
+- `deployment/variables.md`: the `pidgey-testpypi` and `pidgey-pypi` contexts and their token
+  variables.
+- `deployment/known-gaps.md`: no PEP 740 attestations, and the PyPI chain not exercised yet until
+  `0.1.0`.
