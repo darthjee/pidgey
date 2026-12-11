@@ -81,9 +81,7 @@ pidgey:smtp-connection:v1:<organization_id>:<connection_id>
 - Decimal ids, `:` separator, rebuilt identically on every encrypt and decrypt. It is **not
   stored**.
 - `<organization_id>` is the organization of the connection's integration
-  (`integrations.organization_id`), never the legacy `smtp_connections.organization_id`
-  column. The two are equal for every row that has the latter, so no password was
-  re-encrypted.
+  (`integrations.organization_id`).
 - A ciphertext copied to another connection or organization fails to decrypt.
 - Rejected:
   - reserving the id first (would need UUIDs or a sequence table);

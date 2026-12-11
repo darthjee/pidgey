@@ -52,26 +52,19 @@ refills the same staging folder instead of starting a new one. Every step is saf
 `upload` (rsync), `link` (`ln -sfn`), `bin/check-config` and `bin/migrate` (already applied
 migrations are skipped).
 
-Rerunning an older workflow, or pushing an older tag, redeploys that older code over the
-current one. That works because every migration keeps working with the previous release's code
-(expand first, contract in a later release; see
-[architecture/database.md](../architecture/database.md)).
+Going back to older code works only because every migration keeps working with the previous
+release's code (expand first, contract in a later release; see
+[architecture/database.md](../architecture/database.md#compatibility-with-the-previous-release)).
+Rerunning an older workflow, or tagging an older commit, runs that commit's `bin/migrate`, which
+stops before the swap when the database has an applied migration the commit has no file for
+([validation](../architecture/database.md#validation)). To go back past a migration, release a
+new tag that restores the older code and keeps every migration file.
 
-**One limit: redeploying token-scoped sending code (#319) over the integration management API
-(#320).** Connections created under #320 have `organization_id = NULL`, which the older code
-cannot read, so `/v1` sending answers `500` for the tokens that resolve to one. Once the older
-code is serving, repair the rows:
-
-```sql
-UPDATE smtp_connections c JOIN integrations i ON i.id = c.integration_id
-SET c.organization_id = i.organization_id WHERE c.organization_id IS NULL;
-```
-
-The repair was tried once by hand on a local database; no automated test covers it. After it,
-activating a connection in the older code also deactivates the active connections of the
-organization's other integrations; activate them again once the newer code is back. Do not
-rotate the password key while the older code is serving. Redeploying release 0.6.0 or earlier
-over #320 was not analysed.
+**One limit: the contract migrations (`0028`–`0030`, #323).** They drop
+`smtp_connections.organization_id` and `active_organization_id`, so only the code of the release
+with integration management and the request selector (#320 to #322), or later, works on that
+schema. Older code, release 0.6.0 included, uses the dropped column and fails. There is no down
+migration and no repair: fix forward.
 
 ## Failure before the swap
 
@@ -81,12 +74,40 @@ check, never a value), fix the cause and push a new tag. Fix a shared `.env` pro
 host, then rerun the workflow instead.
 
 A failed migration stops at the first failing file; each file is atomic. Fix it with a **new**
-migration in a new tag, never by editing an applied one.
+migration in a new tag, never by editing an applied one. The exception is a failure caused by
+the data, such as the one below: repair the rows and rerun the workflow.
 
 Migrations run before the swap, so a failure after them (or between them and the swap) leaves
 the old release running on the new schema. That is safe because every migration keeps working
 with the previous release's code (expand first, contract in a later release; see
 [architecture/database.md](../architecture/database.md#compatibility-with-the-previous-release)).
+
+### A connection without an integration blocks `0028`
+
+`0028_make_smtp_connections_integration_id_not_null.sql` fails with `Invalid use of NULL value`
+when an SMTP connection still has no integration (`0025` and `0026` give every such row the
+organization's `default` one, so only a row written while the migrations ran can be left). The
+files before it stay applied, and rerunning the workflow does not run them again.
+
+1. Find the rows:
+
+   ```sql
+   SELECT id, organization_id, name, active FROM smtp_connections WHERE integration_id IS NULL;
+   ```
+
+2. Delete each row, or assign it to an integration **of the same `organization_id`**: another
+   organization would receive the connection, and its stored password could not be decrypted
+   there. Assign it as inactive (an integration accepts one active connection) and activate it
+   in the admin UI afterwards if wanted:
+
+   ```sql
+   SELECT id, slug FROM integrations WHERE organization_id = <organization_id>;
+   UPDATE smtp_connections SET active = FALSE, integration_id = <integration_id>
+   WHERE id = <connection_id>;
+   ```
+
+   If the organization has no integration, create one in the admin UI first.
+3. [Rerun the workflow](#rerun-a-failed-workflow).
 
 ## Failure in `Cleanup`
 

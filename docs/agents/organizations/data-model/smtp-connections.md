@@ -9,8 +9,7 @@ Field meanings and security rules are defined in
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | BIGINT | no | auto | PK |
-| `organization_id` | BIGINT | yes | null | FK → `organizations.id`; indexed. **Legacy:** neither read nor written by the application; `null` on new rows; dropped in slice S6 |
-| `integration_id` | BIGINT | yes | null | FK → `integrations.id`; indexed, not unique; the integration holding the connection (see [Integration](#integration)); never changes; exposed as `integrationId` |
+| `integration_id` | BIGINT | no | | FK → `integrations.id`; indexed, not unique; the integration holding the connection (see [Integration](#integration)); never changes; exposed as `integrationId` |
 | `name` | VARCHAR(255) | no | | Label shown in the UI |
 | `host` | VARCHAR(255) | no | | SMTP server hostname |
 | `port` | INT | no | | SMTP port |
@@ -19,14 +18,12 @@ Field meanings and security rules are defined in
 | `password` | VARBINARY(2048) | yes | null | Encrypted at rest, see [email/password-encryption.md](../../email/password-encryption.md); never returned by the API |
 | `from_address` | VARCHAR(255) | no | | Envelope sender and `From:` header |
 | `active` | BOOLEAN | no | `false` | At most one active connection per integration |
-| `active_organization_id` | BIGINT | yes | generated | **Legacy:** generated **stored** column `IF(active, organization_id, NULL)`, no longer indexed or read; dropped in slice S6 |
 | `active_integration_id` | BIGINT | yes | generated | Generated **stored** column `IF(active, integration_id, NULL)`; never written by the application, never exposed by the API |
 | `created_at` | DATETIME | no | now | |
 | `updated_at` | DATETIME | no | now, on update | |
 
-Indexes: `organization_id`; `integration_id`
-(`ix_smtp_connections_integration_id`); unique `active_integration_id`
-(`uq_smtp_connections_active_integration_id`).
+Indexes: `integration_id` (`ix_smtp_connections_integration_id`); unique
+`active_integration_id` (`uq_smtp_connections_active_integration_id`).
 
 ## Integration
 
@@ -36,9 +33,8 @@ Indexes: `organization_id`; `integration_id`
   [associated data](../../email/password-encryption.md#associated-data).
 - A connection is created inside the integration named in the request path and never moves:
   an update never writes `integration_id`.
-- `integration_id` is still nullable in the schema until slice S6
-  ([rollout.md](../../specs/integrations/rollout.md#s6--contract-migrations)); the application
-  always writes it, and a row without one would belong to no organization and be unreachable.
+- `integration_id` is `NOT NULL`: the schema allows no connection without an integration, and
+  the table has no organization column of its own.
 - Deleting an integration deletes its connections in the same transaction.
 
 ## At most one active connection
@@ -54,7 +50,6 @@ have one active connection in each of its integrations.
   is a bug and answers `500 INTERNAL_ERROR`.
 - Deactivate, create (always inactive) and update (never writes `active`) cannot violate it.
 - [Sending](../../api/endpoints/sending.md#connection-resolution) relies on it.
-- The former per-organization rule (the unique index on `active_organization_id`) is gone.
 
 ## Migrations
 
@@ -84,6 +79,16 @@ have one active connection in each of its integrations.
 - `0024_drop_smtp_connections_active_organization_unique.sql` drops
   `uq_smtp_connections_active_organization_id`, since several connections of one organization
   can now be active.
+- `0026_rerun_backfill_smtp_connections_integration_id.sql` runs the `0021` update a last time,
+  after `0025` created any
+  [`default` integration](integrations.md#migrations) it needs.
+- `0028_make_smtp_connections_integration_id_not_null.sql` makes `integration_id` `NOT NULL`. A
+  row still without an integration makes it fail
+  ([recovery](../../deployment/operations.md#a-connection-without-an-integration-blocks-0028)).
+- `0029_drop_smtp_connections_active_organization_id.sql` drops the generated column
+  `active_organization_id`, before the column it depends on.
+- `0030_drop_smtp_connections_organization_id.sql` drops `organization_id`, with its foreign key
+  and index.
 
 ## Pending decisions
 
