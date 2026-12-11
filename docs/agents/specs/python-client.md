@@ -77,6 +77,7 @@ Out of scope (non-goals of the epic):
 | [django.md](python-client/django.md) | The optional Django email backend: packaging as an extra, supported Django versions, settings, message mapping, `send_messages` and `fail_silently` semantics, required test cases, logging. |
 | [packaging.md](python-client/packaging.md) | Location, distribution and import names, name reservation, Python version support, runtime dependencies and extras, build backend, development tooling lock, versioning, the PyPI and TestPyPI release. |
 | [development.md](python-client/development.md) | Docker image, docker-compose service, `Makefile` targets, linter, formatter, type checking, `py.typed`. |
+| [agent.md](python-client/agent.md) | The `python` specialist agent: when it is created, its name, scope, boundaries with `infra` and the other agents, the contents of its definition, the files its creation updates, and the rejected alternatives. |
 | [testing.md](python-client/testing.md) | Test framework, layout, local test server, coverage, fast time handling, Django test setup, build smoke check with its expected-file lists, integration tests, CI jobs. |
 
 The layout is a proposal: a file that grows to mix topics is split further, and the new file is
@@ -87,7 +88,9 @@ indexed here.
 The Python client gets a specialist agent, as `clients/nodejs/` and `clients/cli/` have the
 `nodejs` and `cli` agents ([clients.md](../clients.md#owners)).
 
-**Pending decision** (#284): which agent owns the Python client, and with what scope?
+The `python` agent owns `clients/python/`, the Django backend included. It is created by the
+first implementation sub-issue of the epic, before the scaffold. Name, scope, boundaries and the
+rejected alternatives are in [agent.md](python-client/agent.md) (#284).
 
 ## Pending decisions
 
@@ -114,12 +117,11 @@ The performance and security considerations are decided (#283): token secrecy (t
 frame-free cause chains, redaction of the raw, JSON-escaped and URL-encoded forms), a
 lock-protected and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_TOKEN` as the only
 token source, debug-report filtering and a bounded (LRU) process-wide client cache for the Django
-backend.
+backend. The specialist agent is decided (#284, [agent.md](python-client/agent.md)).
 
 | Issue | Question | File |
 | --- | --- | --- |
 | #282 follow-up | Which executor image runs `python_release_build` and the publish jobs, and is it pinned by digest? | [packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain) |
-| #284 | Which agent owns the Python client, and with what scope? | [Ownership](#ownership) |
 
 ## Conventions
 

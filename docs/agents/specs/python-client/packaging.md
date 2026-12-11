@@ -59,8 +59,8 @@ belongs to an unrelated library ([clients.md](../../clients.md)). PyPI availabil
   on its own, by its own tag ([clients.md](../../clients.md#releases)).
 - Consumers (Majora first) depend on it through PyPI, so where the source lives does not affect
   them.
-- The folder is named after the runtime, like `clients/nodejs/`. Its owning agent is decided in
-  [Ownership](../python-client.md#ownership) (#284). Inside the folder: `pyproject.toml`, the
+- The folder is named after the runtime, like `clients/nodejs/`. Its owning agent is `python`, named
+  after the folder ([agent.md](agent.md)). Inside the folder: `pyproject.toml`, the
   package in a `src/` layout ([Build backend and layout](#build-backend-and-layout)); the
   development environment is decided in [development.md](development.md#development-environment)
   (#278).

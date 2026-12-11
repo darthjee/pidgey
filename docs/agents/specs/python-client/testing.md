@@ -383,8 +383,8 @@ The jobs below are not built yet: the `.circleci/config.yml`, `python_checks.sh`
 publish jobs are decided by #282: `python_release_build`, `python_publish_testpypi` and
 `python_publish_pypi`, with the contexts `pidgey-testpypi` and `pidgey-pypi`
 ([packaging.md > Releases](packaging.md#trigger-and-job-chain)). Their executor image is still
-pending ([same section](packaging.md#trigger-and-job-chain)). The owning agent is #284's
-([Ownership](../python-client.md#ownership)).
+pending ([same section](packaging.md#trigger-and-job-chain)). `infra` owns the jobs and `python` the package files they run
+([agent.md > Boundary with `infra`](agent.md#boundary-with-infra)).
 
 ### Job
 
