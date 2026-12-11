@@ -51,9 +51,9 @@ recipient_list=[user.email])`, so it has one recipient, no HTML, no attachments 
 message mapping, the `send_messages` / `fail_silently` / partial-failure semantics, the Django
 versions, the backend's required test cases, and logging. Not owned here:
 
-- the token setting's name and its environment fallback, keeping it out of debug and error
-  reports, and whether one `PidgeyClient` is reused across `send_messages` calls (and so what
-  `open()` / `close()` keep) are #283's ([Security and performance](#security-and-performance));
+- the token setting (the only token source), keeping it out of debug and error reports, and the
+  shared client (and so what `open()` / `close()` keep) are decided by #283
+  ([Security and performance](#security-and-performance));
 - the test framework is decided ([testing.md](testing.md#django-test-setup)), and so are the CI
   jobs (#281, [testing.md](testing.md#ci)); this section only lists the backend's required cases
   and the Django matrix constraint ([Testing](#testing)).
@@ -94,7 +94,7 @@ versions, the backend's required test cases, and logging. Not owned here:
   | Setting | Default | Library option |
   | --- | --- | --- |
   | `PIDGEY_BASE_URL` | required | `base_url` |
-  | token setting | required, named by #283 | `token` |
+  | `PIDGEY_TOKEN` | required | `token` |
   | `PIDGEY_TIMEOUT` | `30.0` | `timeout` |
   | `PIDGEY_TOTAL_TIMEOUT` | `None` | `total_timeout` |
   | `PIDGEY_MAX_RETRIES` | `2` | `max_retries` |
@@ -104,7 +104,9 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 - **Keyword overrides:** `EmailBackend(fail_silently=False, *, base_url=None, timeout=None, ...)`.
   A keyword argument given to `get_connection(...)` overrides the setting, as Django's SMTP
-  backend does with `host` and `timeout`. The token override is #283's.
+  backend does with `host` and `timeout`. **There is no `token` keyword**: `PIDGEY_TOKEN` is the
+  only source of the token, and `get_connection(token=...)` is Python's own `TypeError`
+  ([Security and performance](#security-and-performance)).
 - **Django's `EMAIL_*` settings are not read.** `EMAIL_TIMEOUT` does not mean the same thing as
   `timeout`, and `EMAIL_HOST` and the other SMTP settings have no counterpart.
 - **Configuration errors:**
@@ -195,8 +197,9 @@ versions, the backend's required test cases, and logging. Not owned here:
   message's remaining recipients and the remaining messages, so as much is delivered as possible.
   A message with any failed recipient is not counted. `possibly_sent` is not surfaced, beyond the
   log.
-- `open()`, `close()` and the context manager follow `BaseEmailBackend`. What they keep open is
-  #283's client-reuse decision ([Security and performance](#security-and-performance)).
+- `open()`, `close()` and the context manager follow `BaseEmailBackend`. The backend uses a
+  process-wide shared client, so `open()` returns `False` and `close()` does not close its
+  connections ([Security and performance](#security-and-performance)).
 
 **Edge cases:**
 
@@ -212,8 +215,8 @@ versions, the backend's required test cases, and logging. Not owned here:
 - Lazy strings in the subject, body or addresses: converted with `str()`.
 - A non-ASCII or IDN address: passed as is; the API refuses it (`VALIDATION_FAILED`), unlike
   Django's SMTP backend.
-- `connection=` reuse (`with get_connection() as conn: ...`) works through `open()` / `close()`
-  (#283).
+- `connection=` reuse (`with get_connection() as conn: ...`) works: `open()` and `close()` leave
+  the shared client's connections alone, which stay pooled for later `send_messages` calls.
 
 **Rejected:**
 
@@ -238,7 +241,18 @@ style, Django setup; the CI jobs are decided by #281 in [testing.md](testing.md#
     - the return count, with full success, a partial failure and an empty list;
     - `fail_silently` both ways, including that the failed request is logged without an address;
     - `ImproperlyConfigured` for a missing or invalid setting, also with `fail_silently=True`;
-    - each setting and its keyword override.
+    - each setting and its keyword override; `get_connection(token=...)` is a `TypeError`;
+    - a missing `PIDGEY_TOKEN` raises `ImproperlyConfigured`;
+    - `PIDGEY_TOKEN` is cleansed by `SafeExceptionReporterFilter`, and a debug report of an
+      `ImproperlyConfigured` raised for an invalid setting (built with
+      `get_traceback_frame_variables`) shows no frame variable holding the token;
+    - two `send_mail` calls with the same settings share one client (one TCP connection), and
+      `override_settings` yields a different client, including when only
+      `PIDGEY_ALLOW_INSECURE_HTTP` changes;
+    - the client cache is bounded at 8 entries: a ninth distinct configuration evicts the least
+      recently used client, which is closed, and a recently used one survives;
+    - after `os.fork()` (POSIX only) with the cache lock held by another thread, the child's
+      `send_mail` completes (no deadlock).
 - **Without Django:** the build smoke check ([testing.md](testing.md#build-smoke-check),
   [packaging.md](packaging.md#constraints-handed-on))
   installs the wheel **without** the extra in a clean environment, imports `pidgey_client`,
@@ -275,7 +289,7 @@ The library's own rules (token handling, connection reuse, body caps, thread-saf
 token lives: in the project's settings, which Django shows in its debug and error reports unless
 the setting's name is filtered.
 
-**Decision** (the points not owned by #283):
+**Decision:**
 
 - **Logging:**
   - Logger `pidgey_client.django`. Each failed request is logged at `WARNING`, with the error's
@@ -291,4 +305,73 @@ the setting's name is filtered.
 - **`From:` spoofing:** none possible through the backend, since `from_email` is ignored and the
   server sets `From:`.
 
-**Pending decision** (#283): where does the backend read the token from (setting name, environment), how is it kept out of Django's debug and error reports, and does the backend reuse one client across `send_messages` calls?
+- **Token source (decided by #283):**
+  - **`PIDGEY_TOKEN`**, required, completes the flat `PIDGEY_*` table.
+  - **No environment fallback inside the backend.** The project's settings module reads the
+    environment (`PIDGEY_TOKEN = os.environ["PIDGEY_TOKEN"]`), as Django projects do for every
+    secret; the README shows it.
+  - **No keyword override of the token.** Django's `get_connection(backend, fail_silently,
+    **kwds)` keeps `kwds` in its own frame, which `@sensitive_variables` on the backend cannot
+    reach, so a `token=` keyword would sit in a frame that Django's debug page and Sentry capture.
+    The other overrides carry no secret and stay. A call with `token=` is Python's own
+    `TypeError` (naming the keyword, not the value).
+- **Debug and error reports:**
+  - Django's `SafeExceptionReporterFilter` hides every setting whose name matches
+    `API|TOKEN|KEY|SECRET|PASS|SIGNATURE`, so `PIDGEY_TOKEN` is masked in the debug page and in
+    the admin error mails with no extra configuration. A test pins it
+    (`get_safe_settings()["PIDGEY_TOKEN"]` is the cleansed substitute).
+  - The one place the backend reads `settings.PIDGEY_TOKEN` is a single helper (it resolves the
+    options and builds or finds the client), decorated with bare `@sensitive_variables()`, which
+    hides **all** of that frame's locals in Django's reports. Every other frame holds only the
+    library's `_Secret` wrapper ([library.md](library.md#token-secrecy)). A test builds a debug
+    report for an `ImproperlyConfigured` raised there.
+  - The backend never stores the raw token, and `repr(backend)` shows no option values.
+- **Client reuse:**
+  - Django builds a **new backend per `send_mail`** (`get_connection()` each time), so a client
+    per backend instance would pay a TCP + TLS handshake per email.
+  - The backend uses a **process-wide cache of clients keyed by every resolved option**: base
+    URL, a keyed digest of the token (below), `timeout`, `total_timeout`, `max_retries`,
+    `retry_delay`, `retry_ambiguous` **and `allow_insecure_http`**. A client built with one
+    value of any option is never served to a backend resolving another (notably, an
+    `allow_insecure_http=True` client must not serve a backend that did not ask for it). Backend
+    instances with the same configuration share one `PidgeyClient`, whose pool is thread-safe and
+    fork-safe ([library.md](library.md#connection-reuse-and-thread-safety)). A configuration
+    change (for example `override_settings` in tests) resolves to a different key and a new
+    client.
+  - **The cache is bounded: an LRU of 8 entries.** A lookup moves its entry to the most recent
+    end; adding a ninth evicts the least recently used one and `close()`s its client, so rotating
+    settings (tests, a token rotated in a long-running process) cannot grow the cache or leak
+    connections. Closing a client another thread is using is safe: its in-use connections are
+    closed when returned and the client stays usable
+    ([library.md](library.md#connection-reuse-and-thread-safety)).
+  - **The token digest** is `HMAC-SHA-256(salt, token)`, with a random per-process salt
+    (`secrets.token_bytes(32)` at import). It is **not a secrecy control** (the settings and the
+    process memory hold the token anyway): it only keeps the raw token out of the dict keys, so a
+    dump or `repr` of the cache, or a debugger inspecting it, does not show it, and the salt
+    keeps the value from being compared across processes or looked up in a table.
+  - **Fork safety.** The cache's state (its lock, its entries and the PID it was built in) is one
+    object. The PID is checked **before** the lock is taken; in a different PID the state is
+    replaced by a fresh one (a **new `threading.Lock`** and an empty cache) by a single
+    assignment, and the inherited clients are dropped without `close()`, so a lock held by
+    another parent thread at `fork()` cannot deadlock the child and the parent's sockets stay
+    untouched (the same rule as the client's pool,
+    [library.md](library.md#connection-reuse-and-thread-safety)).
+  - `open()` returns `False` and `close()` does nothing to the shared client: connections outlive
+    a single `send_messages`, which is the point. Idle connections are capped by the pool (10).
+
+**Rejected:**
+
+- **Reading `os.environ` in the backend:** two sources of truth, hidden from `diffsettings`.
+- **A `PIDGEY_TOKEN_FILE` setting:** no consumer; it can be added later.
+- **A custom `DEFAULT_EXCEPTION_REPORTER_FILTER`:** projects own that setting.
+- **One client per backend instance, or per `send_messages`:** no reuse between `send_mail`
+  calls.
+- **A single global client ignoring the options:** it breaks `override_settings` and per-call
+  overrides.
+- **Keeping `get_connection(token=...)`, decorated `@sensitive_variables("token", "kwargs")`:**
+  Django's own `get_connection` frame (`kwds`) is outside the backend's reach, so the token would
+  stay visible in debug reports; no consumer needs it, since Majora and other projects set the
+  token in settings.
+- **An unbounded client cache:** it grows with every distinct configuration seen.
+- **A plain SHA-256 digest of the token in the key:** unsalted, it is comparable across processes
+  and tables; the keyed digest costs the same.

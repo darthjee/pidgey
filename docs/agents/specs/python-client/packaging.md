@@ -220,10 +220,10 @@ Checked against the behaviour the client needs:
 | Need | How `http.client` covers it |
 | --- | --- |
 | No redirect following | `http.client` never follows redirects: a 3xx is an ordinary response, which the client turns into an error ([library.md](library.md#timeouts-and-redirects)). The `POST` is never replayed and the token goes to no other host. |
-| Timeouts | `timeout` on the connection bounds the connect and every socket operation. A per-attempt deadline is enforced by resetting the socket timeout to the time remaining before each phase (send, response headers, body read; the body is small and capped by #283). Values and defaults are in [library.md](library.md#timeouts-and-redirects). |
+| Timeouts | `timeout` on the connection bounds the connect and every socket operation. A per-attempt deadline is enforced by resetting the socket timeout to the time remaining before each phase (send, response headers, body read) **and before every `recv` of the body loop**, so a slow-drip response cannot restart the timeout at each chunk (the body is small and capped at 64 KiB, [library.md](library.md#response-body-cap)). Values and defaults are in [library.md](library.md#timeouts-and-redirects). |
 | Sent vs. not sent | The phases are separate calls: `connect()` (DNS, TCP, TLS handshake), `request()` (writes the request), `getresponse()` / `read()`. A failure in `connect()` (`socket.gaierror`, `ConnectionRefusedError`, a connect timeout, `ssl.SSLCertVerificationError`, other `ssl.SSLError` during the handshake) proves nothing was sent. A failure from `request()` on is ambiguous. This is more precise than the Node client's cause-code heuristic; the full rule is in [errors-and-retry.md](errors-and-retry.md#failure-classification). |
 | TLS | `ssl.create_default_context()`: certificate and hostname verification on, the system trust store. |
-| Connection reuse | Keep-alive on a kept `HTTPSConnection`; one is not thread-safe, so how it is shared (per thread, or a lock) is #283's. |
+| Connection reuse | Keep-alive on kept `HTTPSConnection`s; one is not thread-safe, so each client keeps a small lock-protected pool of idle connections, and a connection is used by one thread at a time (decided by #283, [library.md](library.md#connection-reuse-and-thread-safety)). |
 | Async later | Not blocked: the transport is one internal module behind the request building and response classification, so an async transport (e.g. `httpx.AsyncClient` behind a future extra) can be added without changing the sync API. |
 
 Rule: **the core library has no runtime dependency**. Adding one later is a decision recorded in
@@ -332,8 +332,9 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
   or `getresponse()`, which the phase rule classifies as ambiguous. To avoid turning an idle close
   into an ambiguous error, the client probes the socket's readability before reusing it and
   reconnects if it is readable; the remaining race stays ambiguous
-  ([library.md](library.md#timeouts-and-redirects)). How a connection is kept is #283's
-  ([library.md](library.md#performance-and-security)).
+  ([library.md](library.md#timeouts-and-redirects)). How a connection is kept is decided by #283
+  ([library.md](library.md#connection-reuse-and-thread-safety)); the check runs on each
+  connection taken from the pool.
 - **IPv6 / several addresses:** `socket.create_connection` tries each resolved address in turn;
   the connect timeout applies per address. Accepted and stated in the README: a black-holed first
   address can use up the whole attempt ([library.md](library.md#timeouts-and-redirects)).
@@ -381,8 +382,9 @@ These are handed to the owning markers, not decided here:
   runtime dependency to the core, raising an extra's floor or renaming or removing an extra is a breaking change; adding an extra is not
   (no released Python package exists yet, so nothing breaks now). The expected-file-list check
   also guards the release.
-- **Connection reuse and safety** (#283): how a kept connection is shared across threads, the
-  response body cap and token hiding ([library.md](library.md#performance-and-security)).
+- **Connection reuse and safety** (decided by #283): a lock-protected pool of idle connections
+  per client, dropped after a `fork()`, the 64 KiB response body cap and token hiding
+  ([library.md](library.md#performance-and-security)).
 
 ### Security and performance
 
