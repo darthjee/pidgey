@@ -17,6 +17,7 @@ their types and contract spec come from the `/v1` OpenAPI document
 | --- | --- |
 | [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: usage, surface (options, the cleartext rule, `send`, retry policy, `PidgeyError` and client-local codes, failure classification, forward compatibility), the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
 | [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library and its range rules, commands, CI. |
+| [python.md](clients/python.md) | The Python `pidgey-client` package, a scaffold: status, checks, CI job, commands, link to its spec. |
 
 The `clients/` folder:
 
@@ -24,6 +25,7 @@ The `clients/` folder:
 | --- | --- | --- |
 | `clients/nodejs/` | The Node.js library `pidgey-client`. | Built: send, retries, errors, validation, the types generated from the OpenAPI document and the contract spec. |
 | `clients/cli/` | The command-line client `pidgey-cli`. | Built: the send flags, the token file and environment, the body and capped stdin, the output, the exit codes and SIGINT. |
+| `clients/python/` | The Python library `pidgey-client`. | Scaffold: checks only. |
 | `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing (OIDC mode) and `test/release_scripts_test.sh` tests the publish script, in token and OIDC mode, and the trust setup script ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
