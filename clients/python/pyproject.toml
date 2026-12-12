@@ -49,3 +49,10 @@ source = ["pidgey_client"]
 fail_under = 100
 show_missing = true
 exclude_also = ["if TYPE_CHECKING:"]
+
+[tool.poetry.group.dev.dependencies]
+ruff = "==0.17.6"
+mypy = "==2.4.1"
+pytest = "==9.2.0"
+pytest-timeout = "==2.4.0"
+coverage = "==7.18.0"
