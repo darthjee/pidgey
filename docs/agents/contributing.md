@@ -85,6 +85,7 @@ The deploy jobs run only on semver tags, after the check jobs pass, and have no 
 | `frontend/` | `frontend_checks` | `cd frontend && yarn lint && yarn test && yarn coverage` |
 | `clients/` | `clients_checks` | `make clients-checks` |
 | `clients/` | `clients_integration` | `make clients-integration` |
+| `clients/python/` | `clients_python_checks` | `make clients-python-checks` |
 | `dockerfiles/` | `build_images` *(planned)* | `make build` (and `make build-base` / `make build-ci-base` when a base image changes) |
 | — | `build_backend` | none (tag-triggered deploy, see [deployment/pipeline.md](deployment/pipeline.md)) |
 | — | `build_frontend` | none (tag-triggered deploy) |
@@ -92,7 +93,7 @@ The deploy jobs run only on semver tags, after the check jobs pass, and have no 
 | — | `upload_frontend` | none (tag-triggered deploy) |
 | — | `release` | none (tag-triggered deploy) |
 
-`make tests` runs the backend inside the `tests` container, then the frontend, `make clients-checks` and `make clients-integration`.
+`make tests` runs the backend inside the `tests` container, then the frontend, `make clients-checks`, `make clients-python-checks` and `make clients-integration`.
 
 Run only the checks that correspond to the folders you changed. If a new container or application folder is added in the future, its corresponding test and check jobs must be included before merging changes to that folder.
 

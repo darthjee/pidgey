@@ -146,3 +146,16 @@ services:
       - ./source/openapi:/home/node/app/source/openapi:ro
       - ./docker_volumes/clients_nodejs_node_modules:/home/node/app/clients/nodejs/node_modules
       - ./docker_volumes/clients_cli_node_modules:/home/node/app/clients/cli/node_modules
+
+  # One-off service for the Python client under clients/python/ (see
+  # docs/agents/specs/python-client/development.md). Run it with `make clients-python-checks`.
+  clients_python:
+    image: darthjee/django:0.2.0
+    working_dir: /home/app/app
+    environment:
+      POETRY_VIRTUALENVS_PATH: /home/app/.venvs
+    volumes:
+      - ./clients:/home/app/app/clients
+      - ./source/openapi:/home/app/app/source/openapi:ro
+      - ./docker_volumes/clients_python_venv:/home/app/.venvs
+      - ./docker_volumes/clients_python_poetry_cache:/home/app/.cache/pypoetry

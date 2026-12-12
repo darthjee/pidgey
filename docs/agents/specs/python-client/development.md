@@ -14,8 +14,9 @@ The model is the Node.js clients: the `clients` compose service, `make clients-c
 - **Stock image `darthjee/django:0.2.0`**, used as is: no folder under `dockerfiles/`
   ([Image](#image)).
 - **One-off docker-compose service `clients_python`**, with the virtualenv and the Poetry cache in
-  bind-mounted volumes ([Dependencies and cache](#dependencies-and-cache),
-  [Compose service](#compose-service)).
+  bind-mounted volumes; the virtualenv lives in Poetry's virtualenvs path
+  (`POETRY_VIRTUALENVS_PATH=/home/app/.venvs`), not in the project
+  ([Dependencies and cache](#dependencies-and-cache), [Compose service](#compose-service)).
 - **`make clients-python-checks`**, run by `make tests`
   ([Makefile targets and scripts](#makefile-targets-and-scripts)).
 - **ruff** lints and formats, **mypy `--strict`** with `django-stubs` type-checks, and the package
@@ -64,23 +65,31 @@ clients, which have no image of their own and run the stock `darthjee/node:0.2.1
 
 ### Dependencies and cache
 
-**Decision:** Poetry's virtualenv lives in the project (`POETRY_VIRTUALENVS_IN_PROJECT=true`, so
-`clients/python/.venv`) and is kept in a bind-mounted volume, as `node_modules` is for the Node
-clients.
+**Decision:** Poetry's virtualenv lives in Poetry's virtualenvs path
+(`POETRY_VIRTUALENVS_PATH=/home/app/.venvs`, with `POETRY_VIRTUALENVS_IN_PROJECT` unset), not in
+the project, and is kept in a bind-mounted volume, as `node_modules` is for the Node clients.
 
 | Host folder | Container path | Holds |
 | --- | --- | --- |
-| `docker_volumes/clients_python_venv` | `/home/app/app/clients/python/.venv` | The virtualenv. |
+| `docker_volumes/clients_python_venv` | `/home/app/.venvs` | The virtualenv, in a subfolder named by Poetry. |
 | `docker_volumes/clients_python_poetry_cache` | `/home/app/.cache/pypoetry` | Poetry's download cache, so a recreated virtualenv does not download everything again. |
 
 - Both host folders hold a committed `.gitkeep`, as the existing `docker_volumes/` folders do;
-  their content is git-ignored. `clients/python/.venv` is git-ignored too.
+  their content is git-ignored. `clients/python/.venv` is not used.
+- **Why the virtualenv is outside the project:** with an in-project virtualenv mounted as a volume,
+  the first `poetry sync` wipes the mounted folder and deletes its committed `.gitkeep` (checked on
+  2026-12-12, Poetry 2.5.1). In Poetry's virtualenvs path, Poetry writes a named subfolder and the
+  volume's `.gitkeep` stays.
 - The checks start with **`poetry check --lock`**, then **`poetry sync`**.
 - **Why:** the install is frozen (a stale lock fails the checks,
   [packaging.md](packaging.md#development-dependencies-and-lock)), and `poetry sync` installs
   exactly the lock and removes anything not in it, so the virtualenv volume cannot drift from the
   lock. On a warm run it is close to a no-op.
 - Everything is pinned: Python and Poetry by the image tag, the development tools by `poetry.lock`.
+
+**Rejected:** an in-project virtualenv (`POETRY_VIRTUALENVS_IN_PROJECT=true`, so
+`clients/python/.venv`, with the volume mounted there): the first `poetry sync` wipes the mounted
+folder, deleting its committed `.gitkeep` (checked on 2026-12-12, Poetry 2.5.1).
 
 ### Compose service
 
@@ -93,11 +102,11 @@ clients.
     image: darthjee/django:0.2.0
     working_dir: /home/app/app
     environment:
-      POETRY_VIRTUALENVS_IN_PROJECT: "true"
+      POETRY_VIRTUALENVS_PATH: /home/app/.venvs
     volumes:
       - ./clients:/home/app/app/clients
       - ./source/openapi:/home/app/app/source/openapi:ro
-      - ./docker_volumes/clients_python_venv:/home/app/app/clients/python/.venv
+      - ./docker_volumes/clients_python_venv:/home/app/.venvs
       - ./docker_volumes/clients_python_poetry_cache:/home/app/.cache/pypoetry
 ```
 
@@ -169,16 +178,14 @@ image combining the two runtimes.
 
 - **Stale lock:** `poetry check --lock` fails the checks.
 - **Virtualenv drift** (a dependency removed from the lock): `poetry sync` removes it.
-- **Image tag moving to a new Python minor:** the virtualenv in the volume was built for the old
-  interpreter. When the image tag changes, empty `docker_volumes/clients_python_venv` (keep its
-  `.gitkeep`).
+- **Image tag moving to a new Python minor:** Poetry creates a new subfolder in
+  `docker_volumes/clients_python_venv` for the new interpreter, so no manual emptying is needed.
+  The old subfolder can be deleted by hand, keeping `.gitkeep`.
 - **File ownership:** the container runs as uid 1000, as the Node `clients` service does; the same
   behaviour is accepted on Linux hosts with another uid.
-- **Empty host folder:** the volume mount creates `clients/python/.venv` on the host as an empty
-  directory; it is git-ignored.
-- **Cache folders:** ruff and mypy write `.ruff_cache/` and `.mypy_cache/` under
-  `clients/python/`. They persist between runs through the `clients` bind mount, which speeds up
-  warm runs, and are git-ignored, next to `.venv`.
+- **Cache folders:** ruff, mypy and pytest write `.ruff_cache/`, `.mypy_cache/` and
+  `.pytest_cache/`, and coverage writes `.coverage`, under `clients/python/`. They persist between
+  runs through the `clients` bind mount, which speeds up warm runs, and are git-ignored.
 - **Image moving to a newer Python:** the checks still target 3.11 through ruff's
   `target-version` and mypy's `python_version`, so a newer interpreter does not let newer syntax
   or APIs in. When the floor moves (a breaking change, decided by #282,
@@ -336,7 +343,7 @@ generation time into the module's header, which would break the byte-for-byte up
 ### Scope of the checks
 
 **Decision:** ruff covers everything under `clients/python/` (`src/`, `tests/` and any helper
-module), with `.venv` excluded by default. mypy covers `src/` and `tests/`.
+module). The virtualenv is outside the project. mypy covers `src/` and `tests/`.
 
 - The shell scripts under `clients/scripts/` are out of scope, as they are for the Node clients.
 - Every CI version job runs the same `python_checks.sh`, so it gets these checks on its own Python
