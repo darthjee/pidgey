@@ -240,6 +240,33 @@ jobs:
                 report: clients/cli/coverage/lcov.info
                 prefix: clients/cli
 
+  # Checks of the Python client on the floor (3.11, stock cimg/python), house
+  # (3.12, darthjee/circleci_django) and newest (3.15, stock cimg/python)
+  # versions (docs/agents/specs/python-client/testing.md#ci). Coverage is
+  # uploaded once, from the house image only.
+  clients_python_checks:
+    parameters:
+      python_image:
+        type: string
+    docker:
+      - image: << parameters.python_image >>
+    steps:
+      - checkout
+      - run:
+          name: Python client checks
+          command: clients/scripts/python_checks.sh
+      - run:
+          name: Working tree unchanged
+          command: |
+            test -z "$(git status --porcelain)" || { git status --porcelain; exit 1; }
+      - when:
+          condition:
+            equal: [darthjee/circleci_django:0.2.0, << parameters.python_image >>]
+          steps:
+            - upload_codacy_coverage:
+                report: clients/python/coverage/lcov.info
+                prefix: clients/python
+
   # End-to-end check of the Node clients against a real Pidgey, booted with
   # docker compose (see docs/agents/clients.md#integration for the
   # rejected executors). The same command runs locally.
@@ -430,6 +457,7 @@ release_checks: &release_checks
   - backend_tests
   - frontend_checks
   - clients_checks
+  - clients_python_checks
   - clients_integration
 
 workflows:
@@ -446,11 +474,16 @@ workflows:
           matrix:
             parameters:
               node_image: [cimg/node:22.12.0, darthjee/circleci_node:0.2.1]
+      - clients_python_checks:
+          filters: *all_tags
+          matrix:
+            parameters:
+              python_image: [cimg/python:3.11.18, darthjee/circleci_django:0.2.0, cimg/python:3.15.2]
       - clients_integration:
-          requires: [clients_checks]
+          requires: [clients_checks, clients_python_checks]
           filters: *all_tags
       - coverage_final:
-          requires: [backend_tests, frontend_checks, clients_checks]
+          requires: [backend_tests, frontend_checks, clients_checks, clients_python_checks]
           filters: *all_tags
       - build_backend:
           requires: [backend_checks, backend_tests, frontend_checks]

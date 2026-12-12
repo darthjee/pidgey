@@ -378,8 +378,10 @@ integration and coverage on the house version ([packaging.md](packaging.md#pytho
 backend's tests run with Django 5.2 on the Python floor (3.11) and with the newest stable Django
 on the newest Python.
 
-The jobs below are not built yet: the `.circleci/config.yml`, `python_checks.sh` and
-`pyproject.toml` changes belong to the implementation work of the epic. The PyPI release and
+Of the jobs below, `clients_python_checks` is built, with its `.circleci/config.yml` entry and
+`python_checks.sh` (without the later [smoke check](#build-smoke-check)). The remaining
+`.circleci/config.yml`, `python_checks.sh` and `pyproject.toml` changes belong to the
+implementation work of the epic. The PyPI release and
 publish jobs are decided by #282: `python_release_build`, `python_publish_testpypi` and
 `python_publish_pypi`, with the contexts `pidgey-testpypi` and `pidgey-pypi`
 ([packaging.md > Releases](packaging.md#trigger-and-job-chain)). Their executor image is still
