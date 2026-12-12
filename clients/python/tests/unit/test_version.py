@@ -11,3 +11,7 @@ def test_version_matches_pyproject():
 
     assert isinstance(pidgey_client.__version__, str)
     assert pidgey_client.__version__ == project["version"]
+
+
+def test_public_exports():
+    assert pidgey_client.__all__ == ["PidgeyClient", "PidgeyError", "__version__"]

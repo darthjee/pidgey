@@ -28,7 +28,7 @@ docs of its area cover it.
 
 | Spec | Purpose |
 | --- | --- |
-| [python-client](specs/python-client.md) | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Not built yet; open decisions are owned by #273–#284. |
+| [python-client](specs/python-client.md) | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Library core built ([clients/python.md](clients/python.md)), the rest not; open decisions are owned by #273–#284. |
 | [integrations](specs/integrations.md) | Integrations grouping SMTP connections, linked to API tokens; token-scoped send resolution (epic #311). Slices S1 (schema and backfill), S2 (integration links on API token creation), S3 (token-scoped send resolution), S4 (integration management API and screens), S5 (the request selector, the optional `integration` body field) and S6 (the contract migrations) are built. |
 
 ## Conventions

@@ -108,7 +108,8 @@ cause-code heuristic.
 | Outcome | Code | `possibly_sent` |
 | --- | --- | --- |
 | Failure in `connect()`: DNS (`socket.gaierror`), refused, unreachable or another `OSError`, connect timeout, TLS handshake or certificate failure (`ssl.SSLError`, `ssl.SSLCertVerificationError`) | `NETWORK_ERROR` | `False` |
-| Failure from `request()` on: write error, reset, `http.client.RemoteDisconnected`, `http.client.HTTPException` (bad status line, bad headers), a timeout while writing or waiting for or reading the response | `NETWORK_ERROR` | `True` |
+| Failure from `request()` on: write error, reset, `http.client.RemoteDisconnected`, `http.client.HTTPException` (bad status line, bad headers), a timeout while writing or waiting for or reading the response (except the header limits of the next row) | `NETWORK_ERROR` | `True` |
+| A violation of `http.client`'s header limits: a line too long, or too many headers ([library.md](library.md#response-body-cap)) | `INVALID_RESPONSE`, with no `status_code` | `True` |
 | Envelope on a non-2xx | The envelope's `code` | `True` for `SMTP_TIMEOUT`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, any `SMTP_*` on a `504`, and any code on a `500`; `False` otherwise |
 | Non-2xx without the envelope, status `500`–`599` | `INVALID_RESPONSE`, keeping the status | `True` |
 | Non-2xx without the envelope, any other status (1xx, 4xx) | `INVALID_RESPONSE`, keeping the status | `False` |

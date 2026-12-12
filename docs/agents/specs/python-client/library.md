@@ -180,10 +180,11 @@ through per-phase socket timeouts ([packaging.md](packaging.md#http-layer)).
   at a time cannot stretch one attempt past `timeout` (a per-`recv` timeout alone would restart at
   each byte). A separate connect timeout is not added (parity; it can be added later without a
   breaking change).
-- **Several addresses:** `socket.create_connection` tries each resolved address in turn with the
-  remaining time, so a black-holed first address (typically IPv6) can use up the whole attempt.
-  Accepted and stated in the README; such a failure is a connect failure, so it is not sent and
-  is retried.
+- **Several addresses:** each resolved address is tried in turn with the remaining time, so a
+  black-holed first address (typically IPv6) can use up the whole attempt. The client runs its own
+  loop over `socket.getaddrinfo` (`_open_socket` in `_transport.py`), because
+  `socket.create_connection` gives every address the full timeout. Accepted and stated in the
+  README; such a failure is a connect failure, so it is not sent and is retried.
 - **Whole-call bound:** an optional `total_timeout` (seconds, default `None`, so the defaults
   stay Node's).
   - When set, it bounds the whole `send`: each attempt's deadline is

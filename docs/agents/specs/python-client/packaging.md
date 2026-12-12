@@ -336,9 +336,9 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
   ([library.md](library.md#timeouts-and-redirects)). How a connection is kept is decided by #283
   ([library.md](library.md#connection-reuse-and-thread-safety)); the check runs on each
   connection taken from the pool.
-- **IPv6 / several addresses:** `socket.create_connection` tries each resolved address in turn;
-  the connect timeout applies per address. Accepted and stated in the README: a black-holed first
-  address can use up the whole attempt ([library.md](library.md#timeouts-and-redirects)).
+- **IPv6 / several addresses:** each resolved address is tried in turn, with only the time
+  remaining of the attempt. Accepted and stated in the README: a black-holed first address can use
+  up the whole attempt ([library.md](library.md#timeouts-and-redirects)).
 
 ### Constraints handed on
 
