@@ -27,6 +27,8 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "PIE", "RET", "RUF", "S", 
 [tool.ruff.lint.isort]
 known-first-party = ["pidgey_client"]
 
+# tests/ and tests/unit/ are packages (__init__.py), so that mypy names their modules
+# tests.* and the override below applies to them.
 [tool.mypy]
 python_version = "3.11"
 strict = true
