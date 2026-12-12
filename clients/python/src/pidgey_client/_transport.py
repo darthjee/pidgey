@@ -174,6 +174,8 @@ def attempt(
     try:
         lease = pool.take()
         connection = lease.connection
+        # A global ``HTTPConnection.debuglevel`` would print the Authorization header.
+        connection.set_debuglevel(0)
         if connection.sock is None:
             connection.sock = _connect(connection, context, deadline)
         connection.sock.settimeout(_remaining(deadline))

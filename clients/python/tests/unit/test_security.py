@@ -1,6 +1,7 @@
 """The token never shows: not in text, copies, frames or echoed responses."""
 
 import copy
+import http.client
 import json
 import pickle
 import re
@@ -123,13 +124,30 @@ def test_dropped_connection(server):
     assert_clean_chain(failure(make(server.base_url)), ConnectionError)
 
 
-def test_token_echoed_in_the_status_line(server):
-    server.expect(raw(f"Bearer {AWKWARD}\r\n\r\n".encode()))
+@pytest.mark.parametrize(
+    "status_line",
+    [f"Bearer {AWKWARD}", f"HTTP/{AWKWARD} 200 OK"],
+    ids=["status line", "protocol"],
+)
+def test_token_echoed_in_the_status_line(server, status_line):
+    server.expect(raw(f"{status_line}\r\n\r\n".encode()))
 
     error = failure(make(server.base_url))
 
-    assert "[redacted]" in str(error.__cause__)
-    assert AWKWARD not in str(error.__cause__) + str(vars(error.__cause__))
+    cause = error.__cause__
+    assert cause is not None
+    assert "[redacted]" in str(cause)
+    assert AWKWARD not in str(cause) + repr(cause.args)
+    assert not holds_token(vars(cause))
+
+
+def test_the_debug_level_of_http_client_prints_nothing(server, monkeypatch, capsys):
+    monkeypatch.setattr(http.client.HTTPConnection, "debuglevel", 1)
+    server.expect(respond(200, SUCCESS))
+
+    make(server.base_url).send(**MESSAGE)
+
+    assert capsys.readouterr().out == ""
 
 
 def test_bad_option_frames():

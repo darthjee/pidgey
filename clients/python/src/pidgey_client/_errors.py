@@ -73,8 +73,9 @@ def _clear_chain(
 
     The frames of ``http.client`` hold the ``Authorization`` header. ``keep`` is
     an exception the caller was already handling: it and its chain are left
-    alone. ``redact`` rewrites the strings of each message, for a server that
-    echoes the request where ``http.client`` quotes it (the status line).
+    alone. ``redact`` rewrites the strings of each message and attribute, for a
+    server that echoes the request where ``http.client`` quotes it (the status
+    line).
     """
     seen = {id(keep)}
     pending: list[BaseException | None] = [error]
@@ -85,7 +86,7 @@ def _clear_chain(
         seen.add(id(current))
         current.__traceback__ = None
         current.args = tuple(redact(arg) if isinstance(arg, str) else arg for arg in current.args)
-        line = getattr(current, "line", None)
-        if isinstance(line, str):
-            current.line = redact(line)  # type: ignore[attr-defined]
+        for name, value in list(vars(current).items()):
+            if isinstance(value, str):
+                setattr(current, name, redact(value))
         pending += (current.__cause__, current.__context__)
