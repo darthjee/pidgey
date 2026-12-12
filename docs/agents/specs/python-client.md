@@ -119,9 +119,30 @@ lock-protected and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_T
 token source, debug-report filtering and a bounded (LRU) process-wide client cache for the Django
 backend. The specialist agent is decided (#284, [agent.md](python-client/agent.md)).
 
-| Issue | Question | File |
-| --- | --- | --- |
-| #282 follow-up | Which executor image runs `python_release_build` and the publish jobs, and is it pinned by digest? | [packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain) |
+No pending decision is open. The release executor (#282 follow-up) is decided in #285: the house
+image `darthjee/circleci_django:0.2.0`, pinned by digest, shared by the build and publish jobs
+([packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain)).
+
+## Implementation breakdown
+
+Decided in #285 and created as sub-issues of #271, in dependency order. Rows 3 and 10 are
+maintainer steps.
+
+| Row | Issue | Sub-issue | Owner | Depends on |
+| --- | --- | --- | --- | --- |
+| 1 | `python` agent | #346 | `architect` | — |
+| 2 | Scaffold and checks | #347 | `python` | 1 |
+| 3 | Name reservation | #348 | maintainer | — |
+| 4 | Library core | #349 | `python` | 2 |
+| 5 | Retry policy and `Idempotency-Key` | #350 | `python` | 4 |
+| 6 | Django backend | #351 | `python` | 4, 5 |
+| 7 | Integration tests | #352 | `python` + `infra` | 4, 5 |
+| 8 | Release scripts, changelog and smoke check | #353 | `infra` | 2, 6 |
+| 9 | Release pipeline | #354 | `infra` + `architect` | 3, 7, 8 |
+| 10 | First release `0.1.0` | #355 | `python` + maintainer | 9, 3 |
+
+#286 (fold the specs into the as-built docs) stays the final sub-issue. #315 (integration
+selector) stays open and outside the breakdown.
 
 ## Conventions
 

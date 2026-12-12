@@ -477,12 +477,13 @@ independently).
   secret, while the publish jobs hold one. In the publish jobs the rebuild runs with the token
   removed from its environment and with the build tools installed from `poetry.lock`.
 
-**Pending decision** (#282 follow-up): the executor image of `python_release_build` and of the
-publish jobs, and whether it is pinned by digest. The existing decisions do not settle it:
-[testing.md](testing.md#images) keeps "the digest pin for the release executor" without naming a
-Python one, and the npm publish job's digest-pinned image
-([clients.md](../../clients.md#supply-chain)) is Node-specific. It must provide Poetry 2, Python
-and `twine` (from the `release` group), and run as the `circleci` user.
+**Decided** (#285, #282 follow-up): `python_release_build` and both publish jobs share one
+executor, the house image `darthjee/circleci_django:0.2.0`, pinned by its multi-arch index digest
+in `.circleci/config.yml`, run as the `circleci` user. It provides Poetry 2 and Python 3.12;
+`twine` comes from the locked `release` group. One executor keeps the byte-identical check
+meaningful, as the Node release does ([clients.md](../../clients.md#supply-chain)). Rejected: a
+stock `cimg/python` image, a second toolchain to track. The digest value is resolved by the
+release-pipeline sub-issue (#354).
 
 ### Release scripts and their tests
 
