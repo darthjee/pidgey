@@ -1,5 +1,7 @@
 """Python client library for the Pidgey email-delivery API."""
 
-__all__ = ["__version__"]
+from ._client import PidgeyClient
+from ._errors import PidgeyError
+from ._version import __version__
 
-__version__ = "0.0.0"
+__all__ = ["PidgeyClient", "PidgeyError", "__version__"]
