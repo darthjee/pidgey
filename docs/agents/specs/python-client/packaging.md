@@ -111,8 +111,8 @@ from registering the name: only an upload reserves it.
 **Rejected:** claiming the name with the first release (the name stays open for the whole epic);
 a pending trusted publisher only (it does not reserve the name).
 
-**Pending maintainer step** (not done yet). This change performs no upload: agents hold no PyPI
-credential. When ready, the maintainer:
+**Maintainer step** (name reserved on 2026-12-12, #348). It is run by hand, as agents hold no PyPI
+credential. The maintainer:
 
 1. Builds the placeholder in a temporary directory, outside the repository, with
    `python -m build`.
@@ -122,9 +122,10 @@ credential. When ready, the maintainer:
 5. Deletes the API token.
 6. Confirms both projects (PyPI and TestPyPI) are owned by the maintainer's 2FA account.
 
-Not done as of 2026-12-03. It is the first prerequisite of the
-[first-release checklist](#first-release-010). Its date is recorded when it is done, in the change
-that does it or later in the as-built docs (#286).
+Done on 2026-12-12 (#348): `0.0.0` uploaded to TestPyPI and PyPI, and yanked on PyPI. Steps 5 and
+6 need the maintainer's credentials and have not been confirmed here. The reservation is the first
+prerequisite of the [first-release checklist](#first-release-010); the as-built docs follow in
+#286.
 
 ### Constraints for other sub-issues
 
@@ -541,7 +542,8 @@ exception: if a secret leaks inside an artifact, the release is deleted and the 
 first publish: the placeholder creates the project, so project-scoped tokens can be created before
 the first real release. The steps:
 
-1. Prerequisite: the [name reservation](#name-reservation) placeholder is done.
+1. Prerequisite: the [name reservation](#name-reservation) placeholder is done (done on
+   2026-12-12, #348).
 2. The maintainer creates a TestPyPI token and a PyPI token, each scoped to `pidgey-client`,
    stores them in the restricted `pidgey-testpypi` and `pidgey-pypi` contexts, and deletes any
    account-wide token.
