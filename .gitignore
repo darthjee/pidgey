@@ -17,3 +17,7 @@ source/static/
 clients/*/node_modules/
 clients/*/coverage/
 clients/*/dist/
+clients/python/.coverage
+clients/python/.pytest_cache/
+clients/python/.ruff_cache/
+clients/python/.mypy_cache/
