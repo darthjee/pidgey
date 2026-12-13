@@ -2,6 +2,7 @@
 
 Python client library for the [Pidgey](https://github.com/darthjee/pidgey) email-delivery API.
 It sends one email per call through `POST /v1/messages`, and has no runtime dependencies.
+It also holds a [Django email backend](#django).
 
 ## Installation
 
@@ -150,7 +151,8 @@ then raised. Neither timeout bounds the name resolution
   `SSL_CERT_FILE` or `SSL_CERT_DIR` environment variable before creating the client.
 - Redirects are not followed.
 - Proxies are not supported: `HTTP_PROXY` and `HTTPS_PROXY` are ignored.
-- The library logs nothing.
+- The library logs nothing. The [Django backend](#django) logs the failed requests that
+  `fail_silently` swallows.
 
 ## Timeouts and connections
 
@@ -164,3 +166,91 @@ first address that never answers (often an IPv6 one) can use up all of it. The f
 
 Connections are kept for reuse. One `PidgeyClient` can be shared across threads, and keeps
 working after `fork()` (gunicorn `--preload`, multiprocessing, Celery).
+
+## Django
+
+`pidgey_client.django.EmailBackend` is a Django email backend, so `send_mail`,
+`EmailMessage.send()` and every other caller of Django's mail API send through Pidgey without a
+code change. It needs Django 5.2 or later, installed by the `django` extra:
+
+```bash
+pip install "pidgey-client[django]"
+```
+
+```python
+# settings.py
+import os
+
+EMAIL_BACKEND = "pidgey_client.django.EmailBackend"
+PIDGEY_BASE_URL = "https://pidgey.example.com"
+PIDGEY_TOKEN = os.environ["PIDGEY_TOKEN"]  # e.g. pdg_example...
+DEFAULT_FROM_EMAIL = "no-reply@example.com"  # the address Pidgey sends from
+```
+
+On Django 6.1 or later, a `MAILERS` entry can name the backend instead of `EMAIL_BACKEND`. Its
+`OPTIONS` are the keyword overrides below:
+
+```python
+MAILERS = {
+    "default": {
+        "BACKEND": "pidgey_client.django.EmailBackend",
+        "OPTIONS": {"timeout": 10},
+    },
+}
+```
+
+### Settings
+
+The settings are read when the backend is built. Each one but the token also has a keyword
+argument of the backend, without the prefix and in lower case, which wins over the setting when
+it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for their meaning.
+
+| Setting | Default |
+| --- | --- |
+| `PIDGEY_BASE_URL` | required |
+| `PIDGEY_TOKEN` | required |
+| `PIDGEY_TIMEOUT` | `30.0` |
+| `PIDGEY_TOTAL_TIMEOUT` | `None` |
+| `PIDGEY_MAX_RETRIES` | `2` |
+| `PIDGEY_RETRY_DELAY` | `0.5` |
+| `PIDGEY_RETRY_AMBIGUOUS` | `False` |
+| `PIDGEY_ALLOW_INSECURE_HTTP` | `False` |
+
+- `PIDGEY_TOKEN` is the only source of the token: there is no `token` keyword, and the backend
+  does not read the environment.
+- Django's `EMAIL_HOST`, `EMAIL_TIMEOUT` and the other SMTP settings are not read.
+- A missing or invalid value raises `ImproperlyConfigured`, also with `fail_silently=True`.
+
+### Switching from `smtp.EmailBackend`
+
+- **`From:`** is set by Pidgey, from its SMTP connection. `from_email` is ignored without a
+  warning, so set `DEFAULT_FROM_EMAIL` to the same address.
+- **Display names are dropped:** `"Jane <jane@example.com>"` is sent to `jane@example.com`.
+- **Several recipients become separate copies.** Each distinct address of `to`, `cc` and `bcc`
+  gets its own request, its own `Message-ID` and a `To:` with only itself. There is no `Cc:`
+  header, so recipients cannot reply to all or see the copies as one thread.
+- **Attachments, `reply_to` and extra headers are refused**, never dropped. So are alternatives
+  other than the one `text/html` of a plain body, or the one `text/plain` of an HTML body.
+- **IDN domains are refused** (`VALIDATION_FAILED`): Pidgey does not convert them, while Django's
+  SMTP backend does.
+- **The exceptions are `PidgeyError`**, not `smtplib.SMTPException`.
+
+A refused message, or a recipient that is not a single address, raises
+`pidgey_client.django.UnsupportedMessageError`, a `ValueError`. The whole batch is checked first,
+so nothing is sent, and it is raised also with `fail_silently=True`.
+
+### Failures and timing
+
+`send_messages` returns the number of messages whose every recipient was sent. The backend adds
+no retries to [those of the client](#retries).
+
+- With `fail_silently=False`, the first failed request raises its `PidgeyError` and nothing else
+  is attempted. **Delivery can be partial:** the earlier recipients and messages were already
+  sent, so sending the whole message again duplicates it for them.
+- With `fail_silently=True`, the other recipients and messages are still sent. Each failed request
+  is logged as a `WARNING` of the `pidgey_client.django` logger, with `code`, `status_code`,
+  `possibly_sent` and the positions of the message and of the recipient, and never an address, the
+  subject, the body or the token.
+
+A message with *n* recipients makes *n* requests, one after the other. `PIDGEY_TOTAL_TIMEOUT`
+bounds each request, not the message or the batch, so the worst case is *n* times that bound.
