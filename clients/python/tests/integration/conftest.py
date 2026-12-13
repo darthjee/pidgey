@@ -78,9 +78,7 @@ def _call(
         data = json.dumps(body).encode()
     if cookie is not None:
         headers["Cookie"] = cookie
-    request = urllib.request.Request(
-        f"{base_url}{path}", data=data, headers=headers, method=method
-    )
+    request = urllib.request.Request(f"{base_url}{path}", data=data, headers=headers, method=method)
     # ``from None``: the traceback must not show the response.
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
