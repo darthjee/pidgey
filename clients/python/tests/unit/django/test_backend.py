@@ -7,7 +7,13 @@ from typing import Any
 
 import django
 import pytest
-from django.core.mail import EmailMessage, EmailMultiAlternatives, get_connection, send_mail
+from django.core.mail import (
+    EmailMessage,
+    EmailMultiAlternatives,
+    get_connection,
+    send_mail,
+    send_mass_mail,
+)
 from django.test import override_settings
 
 from pidgey_client import PidgeyError
@@ -57,6 +63,30 @@ def test_send_mail_with_html_sends_both_bodies(server, pidgey):
         "text": "Hi!",
         "html": "<p>Hi!</p>",
     }
+
+
+def test_send_mass_mail_sends_each_message(server, pidgey):
+    server.expect(SENT, SENT)
+    datatuple = [("Hello", "Hi!", None, [to]) for to in ("ann@example.com", "bob@example.com")]
+
+    assert send_mass_mail(datatuple) == 2
+
+    assert recipients(server) == ["ann@example.com", "bob@example.com"]
+
+
+def test_the_empty_credentials_of_django_are_accepted(pidgey):
+    assert get_connection(username=None, password=None).send_messages([]) == 0
+
+
+@pytest.mark.parametrize("credential", ["auth_user", "auth_password"])
+def test_smtp_credentials_are_refused(server, pidgey, credential):
+    credentials: dict[str, Any] = {credential: "hidden-value"}
+
+    with pytest.raises(TypeError, match="auth_user or auth_password") as raised:
+        send_mail("Hello", "Hi!", None, ["ann@example.com"], **credentials)
+
+    assert "hidden-value" not in str(raised.value)
+    assert server.requests == []
 
 
 def test_each_recipient_gets_a_request_in_order(server, pidgey):

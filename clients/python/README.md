@@ -234,6 +234,8 @@ it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for thei
 - **IDN domains are refused** (`VALIDATION_FAILED`): Pidgey does not convert them, while Django's
   SMTP backend does.
 - **The exceptions are `PidgeyError`**, not `smtplib.SMTPException`.
+- **`auth_user` and `auth_password`** of `send_mail` and `send_mass_mail` have no meaning here:
+  giving either one raises `TypeError`.
 
 A refused message, or a recipient that is not a single address, raises
 `pidgey_client.django.UnsupportedMessageError`, a `ValueError`. The whole batch is checked first,

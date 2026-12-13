@@ -38,11 +38,17 @@ class EmailBackend(BaseEmailBackend):
         retry_delay: float | None = None,
         retry_ambiguous: bool | None = None,
         allow_insecure_http: bool | None = None,
+        username: object = None,
+        password: object = None,
         alias: str | None = None,
         _ignore_unknown_kwargs: object = None,
     ) -> None:
-        # ``alias`` and ``_ignore_unknown_kwargs`` are what Django 6.1 adds for a
-        # ``MAILERS`` entry. There is no ``**kwargs``, so ``token=`` is a ``TypeError``.
+        # There is no ``**kwargs``, so ``token=`` is a ``TypeError``. The other names are
+        # what Django passes on its own: ``username`` and ``password``, ``None`` unless
+        # given, from ``send_mail`` and ``send_mass_mail`` of Django 5.2; ``alias`` and
+        # ``_ignore_unknown_kwargs`` from a ``MAILERS`` entry of Django 6.1.
+        if username is not None or password is not None:
+            raise TypeError("pidgey_client.django takes no auth_user or auth_password")
         super().__init__(alias=alias)
         # Set here, since Django 6.1 no longer does it for a subclass.
         self.fail_silently = fail_silently
