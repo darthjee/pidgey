@@ -13,6 +13,15 @@ executors:
   client-release:
     docker:
       - image: cimg/node:24.22.3@sha256:fd58086d53f0713edf07da6e57b383fd386f6199ea82ad546fd4debbf3604b3d
+  # Release image of the Python client: the house image, the CI counterpart of
+  # darthjee/django:0.2.0 (Python 3.12, Poetry 2.5.1), pinned by digest
+  # (multi-arch index). python_release_build and both publish jobs share it, so
+  # they rebuild byte-identical artifacts. Its default user is circleci. A house
+  # image bump also updates the clients_python_checks matrix entry.
+  python-release:
+    docker:
+      - image: darthjee/circleci_django:0.2.0@sha256:2a6d3e4c3099af4b1157bec4c4a86433b3bda45662d341f2aacc37be2f3daad5
+        user: circleci
 
 commands:
   prepare_source:
@@ -439,7 +448,7 @@ deploy_tags: &deploy_tags
   branches:
     ignore: /.*/
 
-# Per-package release tags. Neither matches deploy_tags, nor the other.
+# Per-package release tags. None of the three matches deploy_tags, nor another.
 client_tags: &client_tags
   tags:
     only: /^pidgey-client-v\d+\.\d+\.\d+$/
@@ -449,6 +458,12 @@ client_tags: &client_tags
 cli_tags: &cli_tags
   tags:
     only: /^pidgey-cli-v\d+\.\d+\.\d+$/
+  branches:
+    ignore: /.*/
+
+python_client_tags: &python_client_tags
+  tags:
+    only: /^pidgey-client-python-v\d+\.\d+\.\d+$/
   branches:
     ignore: /.*/
 
