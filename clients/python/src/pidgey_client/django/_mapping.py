@@ -70,9 +70,10 @@ def _recipients(message: EmailMessage, index: int) -> list[str]:
         address = _bare_address(recipient)
         if address is None:
             raise _refusal(index, "a recipient in to, cc or bcc is not a single email address")
-        # The local part is case-sensitive, the domain is not.
+        # The local part is case-sensitive, the domain is not. Only an ASCII domain is
+        # folded: ``lower`` turns the Kelvin sign into ``k``, which is another domain.
         local, _, domain = address.rpartition("@")
-        distinct.setdefault((local, domain.lower()), address)
+        distinct.setdefault((local, domain.lower() if domain.isascii() else domain), address)
     return list(distinct.values())
 
 

@@ -274,6 +274,12 @@ def test_duplicates_are_dropped_with_the_local_part_exact():
     ]
 
 
+def test_a_domain_that_is_not_ascii_is_not_case_folded():
+    to = ["a@\u212a.com", "a@k.com"]  # the Kelvin sign lowers to "k"
+
+    assert recipients(to=to) == to
+
+
 def test_lazy_strings_are_converted():
     email = message(subject=gettext_lazy("Subject"), body=gettext_lazy("Body"))
     html: Any = gettext_lazy("<p>Body</p>")
