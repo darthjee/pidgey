@@ -17,7 +17,7 @@ their types and contract spec come from the `/v1` OpenAPI document
 | --- | --- |
 | [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: usage, surface (options, the cleartext rule, `send`, retry policy, `PidgeyError` and client-local codes, failure classification, forward compatibility), the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
 | [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library and its range rules, commands, CI. |
-| [python.md](clients/python.md) | The Python `pidgey-client` package, the library core with retries: status, modules, as-built details, checks, CI job, commands, link to its spec. |
+| [python.md](clients/python.md) | The Python `pidgey-client` package, the library core with retries and the optional Django email backend: status, modules, as-built details, checks, CI job, integration tests, commands, link to its spec. |
 
 The `clients/` folder:
 
@@ -25,8 +25,8 @@ The `clients/` folder:
 | --- | --- | --- |
 | `clients/nodejs/` | The Node.js library `pidgey-client`. | Built: send, retries, errors, validation, the types generated from the OpenAPI document and the contract spec. |
 | `clients/cli/` | The command-line client `pidgey-cli`. | Built: the send flags, the token file and environment, the body and capped stdin, the output, the exit codes and SIGINT. |
-| `clients/python/` | The Python library `pidgey-client`. | Library core with retries. |
-| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `integration.sh` runs the integration specs, with `integration_seed.mjs` and `integration_support.mjs`; `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing (OIDC mode) and `test/release_scripts_test.sh` tests the publish script, in token and OIDC mode, and the trust setup script ([Releases](#releases)). | Built. |
+| `clients/python/` | The Python library `pidgey-client`. | Library core with retries and the Django email backend; not released. |
+| `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `python_checks.sh` runs the checks of the Python client; `integration.sh` runs the integration specs of the Node.js packages, with `integration_seed.mjs` and `integration_support.mjs`, and `python_integration.sh` runs the [Python integration tests](clients/python.md#integration-tests); `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `trust_setup.sh` sets up npm trusted publishing (OIDC mode) and `test/release_scripts_test.sh` tests the publish script, in token and OIDC mode, and the trust setup script ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
 the repository root, so `make tests` stays the single command that runs every check. A root
@@ -202,7 +202,7 @@ that the working tree is unchanged after the checks, which proves no pack touche
 ## Integration
 
 The unit specs run against an in-process server; the integration specs prove the clients
-against a **real Pidgey**. Each package has one spec, `clients/nodejs/specs/integration/Send_spec.js`
+against a **real Pidgey**. Each Node.js package has one spec, `clients/nodejs/specs/integration/Send_spec.js`
 (the library) and `clients/cli/specs/integration/Send_spec.js` (the `pidgey` CLI as a
 subprocess), sharing `clients/scripts/integration_support.mjs`. Each sends a message through the
 client and asserts, through Mailpit's HTTP API, that exactly one message arrived. The cases, in
@@ -212,28 +212,36 @@ CLI exit `0`) with still one message; the same key with a different body as
 naming `no-such-integration`, which is `422 UNKNOWN_INTEGRATION`; `409 NO_SMTP_CONNECTION` for a token with no SMTP connection
 available (its organization has none), with `possiblySent: false`; `401 UNAUTHORIZED` for a revoked token.
 `409 IDEMPOTENCY_KEY_IN_USE` is not covered: it needs a send still in flight. The clients are
-built with `allowInsecureHttp` / `--allow-insecure-http`, because the stack is plain HTTP on a
-non-loopback host.
+built with `allowInsecureHttp` / `--allow-insecure-http` (`allow_insecure_http=True` in Python),
+because the stack is plain HTTP on a non-loopback host.
+
+The Python library has its own tests in `clients/python/tests/integration/`, against the same
+stack: the cases above except the two that name an integration (the client has no `integration`
+argument), and one Django `send_mail` through its email backend. They seed their own fixtures,
+so they share neither the Node seed nor its tokens
+([python.md](clients/python.md#integration-tests)).
 
 **Stack.** A dedicated compose app service, `integration_app` (reached at `http://integration_app`,
 no published host port), with its own database `pidgey_integration`, `USER_APPROVAL_REQUIRED=false`
 and `SMTP_ALLOW_PRIVATE_HOSTS=true`, next to MySQL and the plain test Mailpit (`mailpit-plain`:
-SMTP on `2025`, HTTP API on `9025`). `clients/scripts/integration_seed.mjs` creates the fixtures
-through the admin JSON API, with fresh organizations per run, so reruns never collide. Each
-token it creates is linked to its organization's `default` integration, found through
+SMTP on `2025`, HTTP API on `9025`). For the Node.js specs,
+`clients/scripts/integration_seed.mjs` creates the fixtures through the admin JSON API, with
+fresh organizations per run, so reruns never collide. Each token it creates is linked to its organization's `default` integration, found through
 [`GET /integrations.json`](api/endpoints/pidgey-admin/integrations.md).
 
-**Run.** `make clients-integration` boots the stack and runs `clients/scripts/integration.sh`;
-`make tests` runs it too, and so does the CircleCI job `clients_integration` (machine executor,
-current Node.js only, after `clients_checks`): the `Makefile` target and the job call the same
-script. The script runs `yarn test:integration` in each package.
+**Run.** `make clients-integration` boots the stack once, runs `clients/scripts/integration.sh`
+in the `clients` service (`yarn test:integration` in each Node.js package) and then, if that
+passed, `clients/scripts/python_integration.sh` in the `clients_python` service (Python 3.12).
+`integration_app` is stopped whatever the outcome. `make tests` runs the target too, and so does
+the CircleCI job `clients_integration` (machine executor, current Node.js only, after
+`clients_checks` and `clients_python_checks`), so a local run and CI do the same.
 
 **Rejected executors:** a Docker executor with the Pidgey image as a secondary container (it
 needs a Pidgey image per branch, and `build_backend` only builds at release); a primary
 container carrying both PHP and Node (it needs a new CI image). Accepted trade-off: the machine
 executor boots slower, and so does a local `make tests`.
 
-**Environment handed to the specs** (by `integration.sh`):
+**Environment handed to the Node.js specs** (by `integration.sh`):
 
 | Variable | Value |
 | --- | --- |
@@ -244,15 +252,17 @@ executor boots slower, and so does a local `make tests`.
 | `PIDGEY_INTEGRATION_REVOKED_TOKEN` | A revoked `send` token of organization A. |
 | `PIDGEY_INTEGRATION_NO_CONNECTION_TOKEN` | A `send` token of organization B, which has no SMTP connection. |
 
-**Skip or required.** With `PIDGEY_INTEGRATION_URL` unset and `PIDGEY_INTEGRATION` not `required`,
-every case is `pending`, so a local `yarn test:integration` without a stack passes by skipping.
+**Skip or required** (Node.js; Python differs slightly,
+[python.md](clients/python.md#integration-tests)). With `PIDGEY_INTEGRATION_URL` unset and
+`PIDGEY_INTEGRATION` not `required`, every case is `pending`, so a local `yarn test:integration` without a stack passes by skipping.
 With `PIDGEY_INTEGRATION=required` (CI and `make`), a missing variable fails the run, naming
 the variable and never printing a token.
 
 **One package against a running stack.** With the stack up and the six variables exported (the
 seed's output), run `yarn test:integration` from `clients/nodejs/` or `clients/cli/`. The
 integration specs are excluded from `yarn test` and `yarn coverage`, so they never count toward
-the 100 % threshold or the Codacy upload.
+the 100 % threshold or the Codacy upload. For the Python tests, see
+[python.md](clients/python.md#integration-tests).
 
 ## Releases
 

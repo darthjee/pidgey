@@ -267,8 +267,8 @@ jobs:
                 report: clients/python/coverage/lcov.info
                 prefix: clients/python
 
-  # End-to-end check of the Node clients against a real Pidgey, booted with
-  # docker compose (see docs/agents/clients.md#integration for the
+  # End-to-end check of the Node and Python clients against a real Pidgey,
+  # booted with docker compose (see docs/agents/clients.md#integration for the
   # rejected executors). The same command runs locally.
   clients_integration:
     machine:
@@ -281,7 +281,8 @@ jobs:
           # may differ from the machine user.
           command: |
             mkdir -p docker_volumes/vendor docker_volumes/mysql_data \
-              docker_volumes/clients_nodejs_node_modules docker_volumes/clients_cli_node_modules
+              docker_volumes/clients_nodejs_node_modules docker_volumes/clients_cli_node_modules \
+              docker_volumes/clients_python_venv docker_volumes/clients_python_poetry_cache
             chmod -R a+rwX docker_volumes
       - run:
           name: Build the dev base image

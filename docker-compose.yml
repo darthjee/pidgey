@@ -28,8 +28,9 @@ services:
     command: apache2-foreground
 
   # Pidgey instance the client integration specs run against (see
-  # clients/scripts/integration.sh, run with `make clients-integration`). It has
-  # its own database and no published port; the clients service reaches it as
+  # clients/scripts/integration.sh and clients/scripts/python_integration.sh,
+  # run with `make clients-integration`). It has its own database and no
+  # published port; the clients and clients_python services reach it as
   # http://integration_app. Registered users are approved at once, so the seed
   # needs no admin.
   integration_app:
@@ -148,7 +149,8 @@ services:
       - ./docker_volumes/clients_cli_node_modules:/home/node/app/clients/cli/node_modules
 
   # One-off service for the Python client under clients/python/ (see
-  # docs/agents/specs/python-client/development.md). Run it with `make clients-python-checks`.
+  # docs/agents/specs/python-client/development.md). Run it with `make clients-python-checks`;
+  # `make clients-integration` also runs its integration tests here.
   clients_python:
     image: darthjee/django:0.2.0
     working_dir: /home/app/app

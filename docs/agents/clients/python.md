@@ -3,18 +3,22 @@
 The Python library for Pidgey's `/v1` API, the package `pidgey-client` (imported as
 `pidgey_client`), in `clients/python/`.
 
-**Status: library core with retries.** `PidgeyClient`, `PidgeyError` and `__version__` are built,
-and `send` [retries](#retries) as the spec decides (`max_retries`, `retry_delay`, `retry_ambiguous`
-and `total_timeout` across the attempts). There is no Django backend (#351), integration test
-(#352), smoke check or release (#353) yet. The package is at version `0.0.0`, requires Python 3.11
-or later, ships a `py.typed` marker and has no runtime dependencies.
+**Status: library core with retries and the Django email backend.** `PidgeyClient`, `PidgeyError`
+and `__version__` are built, `send` [retries](#retries) as the spec decides (`max_retries`,
+`retry_delay`, `retry_ambiguous` and `total_timeout` across the attempts), and
+[`pidgey_client.django`](#django-backend) sends Django's email. The backend has no shared client or
+token hygiene yet (#363, and no release ships without it). [Integration tests](#integration-tests)
+prove the library and the backend against a real Pidgey; there is no smoke check or release (#353)
+yet. The package is at version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker and
+has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
 `clients/python/README.md`, which is also the PyPI long description.
 
 ## Modules
 
-In `clients/python/src/pidgey_client/`. Only the three names exported by `__init__.py` are public.
+In `clients/python/src/pidgey_client/`. The public names are the three exported by `__init__.py`
+and the two exported by `django/__init__.py`.
 
 | Module | Content |
 | --- | --- |
@@ -28,6 +32,10 @@ In `clients/python/src/pidgey_client/`. Only the three names exported by `__init
 | `_pool.py` | The lock-protected, fork-safe pool of idle connections and the stale-connection check. |
 | `_transport.py` | One attempt over `http.client`: connecting, the phases, the deadline and the response cap. It never raises `PidgeyError`. |
 | `_types_v1.py` | `TypedDict` types generated from `source/openapi/v1.json`, committed and never edited by hand. |
+| `django/__init__.py` | Exports `EmailBackend` and `UnsupportedMessageError`. Without Django, importing it raises `ImportError` with the install hint. `pidgey_client` never imports it. |
+| `django/_settings.py` | The `PIDGEY_*` settings, the resolution of the keyword overrides and `_client_for`, which builds the client and raises `ImproperlyConfigured`. |
+| `django/_mapping.py` | `UnsupportedMessageError`, `Send` (the arguments of one request) and `plan_batch`, which checks a whole batch and maps it to requests. |
+| `django/_backend.py` | `EmailBackend`: sending, `fail_silently` and the logging. |
 
 ## As-built details
 
@@ -75,6 +83,45 @@ behaviour from the spec:
 - `UNKNOWN_INTEGRATION` is in the never-retried set, as in Node, although the spec's list omits it:
   no later step would retry it.
 
+## Django backend
+
+The behaviour (settings, message mapping, address rule, refusals, sending, logging) is in the
+[Django backend spec](../specs/python-client/django.md). As built, beyond or short of it:
+
+### Client lifetime (until #363)
+
+- Each backend instance builds its own `PidgeyClient` in its constructor. Django builds a backend
+  per `send_mail`, so nothing is shared between those calls.
+- `send_messages` closes the client's kept connections in a `finally`. Connections are reused
+  within a batch but not across calls, including with `connection=`. The client stays usable.
+- `open()` returns `False` and `close()` does nothing.
+- `@sensitive_variables` and the debug-report checks of the spec are not there yet.
+
+### Settings and constructor
+
+- `PIDGEY_BASE_URL` and `PIDGEY_TOKEN` count as missing when absent, `None` or `""`.
+- A keyword override wins only when it is not `None`. A setting present as `None` is passed to the
+  library, which accepts it for `total_timeout` and refuses it for `timeout`.
+- Besides the overrides, the constructor takes `username` and `password` (only `None`, which
+  Django 5.2's `send_mail` always passes; a value is a `TypeError`), and `alias` and
+  `_ignore_unknown_kwargs` (what Django 6.1 passes for a `MAILERS` entry). It takes no `token`
+  and no `**kwargs`.
+- It sets `self.fail_silently` itself.
+
+### Mapping and logging
+
+- `bytes`, `bytearray` and `memoryview` bodies are decoded as UTF-8; invalid UTF-8 is refused.
+- A message without recipients is still checked.
+- The logged indexes are 0-based, and the recipient's is its position after deduplication.
+- No traceback or error message is logged. An error `code` that does not match `[A-Z0-9_]{1,64}`
+  is logged as `unrecognized`.
+
+### Tests
+
+In `clients/python/tests/unit/django/`, with Django configured once by its `conftest.py`. The
+`MAILERS` test is skipped below Django 6.1. The lazy import is tested in
+`tests/unit/test_django_import.py`, which needs no configured Django.
+
 ## Checks
 
 `clients/scripts/python_checks.sh` is the single entry point of the checks. It takes no argument,
@@ -86,7 +133,8 @@ failure:
 3. the ruff format check, then the ruff lint;
 4. mypy in strict mode over the sources and the tests (the type annotations of the test functions
    are optional);
-5. the unit tests with pytest under coverage, which must reach **100 %** of lines and branches;
+5. the unit tests with pytest under coverage, which must reach **100 %** of lines and branches
+   (the [integration tests](#integration-tests) are not collected, but are linted and type-checked);
 6. an LCOV report, written to `clients/python/coverage/lcov.info`.
 
 No source file is rewritten. The tools are pinned by `poetry.lock` and configured in
@@ -96,6 +144,8 @@ dependencies are:
 | Dependency | Use |
 | --- | --- |
 | `datamodel-code-generator` | Generates `_types_v1.py`; the contract test regenerates it and fails when the committed module differs. |
+| `django` | The Django backend and its tests: `==5.2.20` below Python 3.12, `==6.1.4` from 3.12. |
+| `django-stubs` | Types `pidgey_client.django` for mypy, without the mypy plugin: `==5.2.9` below Python 3.12, `==6.1.3` from 3.12. |
 | `jsonschema` | The contract test validates request bodies and response fixtures against the OpenAPI document. |
 | `trustme` | Throwaway certificates for the TLS tests against the local server. |
 
@@ -106,6 +156,42 @@ Both `make clients-python-checks` (which `make tests` also runs) and the CircleC
   ([docker/compose.md](../docker/compose.md)).
 - `clients_python_checks` runs it on Python 3.11, 3.12 and 3.15, then fails if the working tree
   changed. The Codacy coverage upload is done by the 3.12 job only.
+
+## Integration tests
+
+In `clients/python/tests/integration/`, against the real Pidgey of the client integration stack,
+with delivery asserted through Mailpit's HTTP API
+([clients.md](../clients.md#integration)). They never count for coverage, and a plain
+`poetry run pytest` does not collect them.
+
+| Case | Expected |
+| --- | --- |
+| `send` | Not a replay, and exactly one message with the run's unique subject, to the recipient. |
+| Same `Idempotency-Key` and body again | `replayed` is true and there is still one message. |
+| Same key, different body | `422 IDEMPOTENCY_KEY_REUSED`. |
+| Token of an organization with no SMTP connection | `409 NO_SMTP_CONNECTION`, `possibly_sent` false. |
+| Revoked token | `401 UNAUTHORIZED`. |
+| Django `send_mail` through `pidgey_client.django.EmailBackend` | Returns `1`, and the message reaches Mailpit. |
+
+`409 IDEMPOTENCY_KEY_IN_USE` is not covered (it needs a send still in flight). The clients are
+built with `allow_insecure_http=True` and no retries.
+
+**Seed.** The test process itself creates two fresh organizations per run through the admin JSON
+API: one with an active Mailpit connection, a `send` token and a revoked one, and one with a
+`send` token and no SMTP connection. The tokens stay in the memory of that process: no token file,
+no environment variable, nothing printed. A failed seed request reports the method, path and
+status with the error code, or why it could not be sent, without a traceback.
+
+**Runner.** `clients/scripts/python_integration.sh` waits (at most 60 s each) for Pidgey and
+Mailpit to answer, runs `poetry sync`, and runs the tests with a 60 s timeout per test. It takes
+no argument and can be called from any working directory. `make clients-integration`, and so
+`make tests` and the CircleCI job `clients_integration`, run it in the `clients_python` service
+after the Node.js run.
+
+**Skip or required.** The tests read `PIDGEY_INTEGRATION_URL` and `PIDGEY_INTEGRATION_MAILPIT_URL`,
+which the script defaults to `http://integration_app` and `http://mailpit-plain:9025`. With either
+unset and `PIDGEY_INTEGRATION` not `required`, every case is skipped. The script sets
+`PIDGEY_INTEGRATION=required`, so a missing variable fails the run, naming it and never a value.
 
 ## Commands
 
@@ -126,4 +212,11 @@ To fix format and lint findings:
 
 ```bash
 docker compose run --rm clients_python sh -c "cd clients/python && poetry run ruff format && poetry run ruff check --fix"
+```
+
+To run the integration tests of every client, `make clients-integration`. To run only the Python
+ones, with the stack already up and prepared (`integration_app` running):
+
+```bash
+docker compose run --rm clients_python clients/scripts/python_integration.sh
 ```
