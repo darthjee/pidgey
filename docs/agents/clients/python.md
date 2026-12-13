@@ -143,13 +143,12 @@ failure:
    adds its heading in the same change;
 8. the build smoke check, `clients/scripts/python_smoke_test.sh`
    ([below](#build-smoke-check));
-9. the tests of the [release scripts](#release-scripts),
-   `clients/scripts/test/python_release_scripts_test.sh`, offline, with stubbed `twine` and
-   `curl`.
+9. the [release script tests](#release-script-tests),
+   `clients/scripts/test/python_release_scripts_test.sh`, offline.
 
-No source file is rewritten. The tools are pinned by `poetry.lock` and configured in
-`clients/python/pyproject.toml`. Besides the lint, type, test and coverage tools, the development
-dependencies are:
+The checks publish nothing and need no git checkout. No source file is rewritten. The tools are
+pinned by `poetry.lock` and configured in `clients/python/pyproject.toml`. Besides the lint, type,
+test and coverage tools, the development dependencies are:
 
 | Dependency | Use |
 | --- | --- |
@@ -170,8 +169,8 @@ Both `make clients-python-checks` (which `make tests` also runs) and the CircleC
 
 ### Build smoke check
 
-It takes no argument, needs no network and works in temporary folders. It builds the sdist and the
-wheel and checks:
+It takes no argument, needs no network and no git checkout (nothing it builds is published) and
+works in temporary folders. It builds the sdist and the wheel and checks:
 
 - their members against the [expected-file lists](#package-contents);
 - the wheel, installed offline **with** its dependencies into a clean virtualenv: any runtime
@@ -221,38 +220,76 @@ also run locally. The reasons behind the chain are in the
 
 | Script | Does |
 | --- | --- |
-| `python_release_build.sh <tag> <out_dir>` | Checks that the tag version equals the `pyproject.toml` one and has a changelog heading, builds with `SOURCE_DATE_EPOCH` set to the `HEAD` commit time (so a rebuild gives the same bytes), runs `twine check --strict`, the [expected-file lists](#package-contents) and the [smoke check](#build-smoke-check), then writes exactly one wheel and one sdist into `<out_dir>`, which must be missing or empty. |
+| `python_release_build.sh <tag> <out_dir>` | Checks that the tag version equals the `pyproject.toml` one and has a changelog heading, builds with `SOURCE_DATE_EPOCH` set to the [`HEAD` commit time](#commit-time) (so a rebuild gives the same bytes), runs `twine check --strict`, the [expected-file lists](#package-contents) and the [smoke check](#build-smoke-check), then writes exactly one wheel and one sdist into `<out_dir>`, which must be missing or empty. |
 | `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | Publishes the files of `<dist_dir>` to one index, as below. |
-| `python_release_lib.sh` | Sourced, never run: the tag, version, changelog, build and file-list checks. |
-| `test/python_release_scripts_test.sh` | Tests the build and publish scripts offline, with stubs. |
+| `python_release_lib.sh` | Sourced, never run: the tag, version, changelog, commit time, build and file-list checks. |
+| `test/python_release_scripts_test.sh` | The [release script tests](#release-script-tests). |
 
 `twine` comes from the optional `release` dependency group, which a plain `poetry sync` does not
-install, and is called as found on `PATH`. Locally, from `clients/python/`:
+install, and is called as found on `PATH`. The build needs the development group too, for the
+smoke check's `poetry-core`; the publish needs only `release`. The builds themselves use the
+`poetry-core` bundled with Poetry, not the locked one
+([why it matters](../specs/python-client/packaging.md#trigger-and-job-chain)). Locally, from
+`clients/python/`:
 
 ```sh
 poetry sync --with release
 poetry run ../scripts/python_release_build.sh <tag> <out_dir>
+
+poetry sync --only release
+poetry run ../scripts/python_release_publish.sh --dry-run --index testpypi <tag> <dist_dir>
 ```
+
+### Commit time
+
+The release build and the publish rebuild need a git checkout: `SOURCE_DATE_EPOCH` is the `HEAD`
+commit time, and any `SOURCE_DATE_EPOCH` of the environment is replaced.
+`PYTHON_RELEASE_SOURCE_DATE_EPOCH` stands in only where git cannot give a commit time, as in the
+`clients_python` compose service, which has no git. It prints a warning, and is refused when git
+answers or when `CIRCLECI` is set.
+
+### Publishing
 
 **Tokens.** `--index testpypi` uses `TESTPYPI_API_TOKEN` and `--index pypi` uses `PYPI_API_TOKEN`.
 The script fails if the other index's variable is set to any value, even empty, dry run included;
 outside a dry run it also fails if its own is unset or empty. The token reaches only `twine`, in
 its environment (`TWINE_USERNAME=__token__`, `TWINE_PASSWORD`).
 
-**Publish.** In order:
+The publish script, in order:
 
 1. The tag and version gates, and `<dist_dir>` holding exactly the expected wheel and sdist.
-2. A rebuild from the checkout, which must be byte-identical to `<dist_dir>`.
+2. A rebuild from the checkout ([git needed](#commit-time)), which must be byte-identical to
+   `<dist_dir>`.
 3. The files the index already serves for the version are compared with `<dist_dir>`, by name and
    `sha256` ([partial-upload rule](../specs/python-client/packaging.md#partial-upload-rule)): all
-   served and equal is a no-op success; a different digest, a served file that `<dist_dir>` lacks
-   or an unexpected answer fails; otherwise the missing files are to be uploaded.
-4. With `--dry-run`, it stops here: no token is needed, and nothing is uploaded or waited for.
+   served and equal means nothing is uploaded or waited for, and the run succeeds, on TestPyPI
+   outside a dry run only if step 6 passes; a different digest, a served file that `<dist_dir>`
+   lacks or an unexpected answer fails; otherwise the missing files are to be uploaded.
+4. With `--dry-run`, it stops here: no token is needed, and nothing is uploaded, waited for or
+   installed.
 5. `twine upload --skip-existing`, then a wait until the index serves every file with its digest,
    polled every 10 s for at most 300 s (`PYTHON_RELEASE_WAIT_INTERVAL`,
    `PYTHON_RELEASE_WAIT_TIMEOUT`).
-6. On TestPyPI only, the version is installed from there into a clean virtualenv with `--no-deps`
-   and imported.
+6. On TestPyPI only, the [install check](../specs/python-client/packaging.md#install-check): the
+   version is installed from there into a clean virtualenv, pinned to the `sha256` of the rebuilt
+   wheel (`--require-hashes`, `--no-deps`), and imported, with `python3 -I`. It also runs when
+   step 3 found everything served, so that a rerun after a failed install or a wait timeout does
+   not pass unchecked. Its retries have the same interval and bound as the wait.
+
+### Release script tests
+
+`test/python_release_scripts_test.sh` needs no argument and no network, and publishes nothing. It
+needs the development dependencies, because its builds are real. It puts stubs first on `PATH`:
+
+- `twine` is faked, and `curl` answers from the fixtures of each scenario;
+- `python3 -I -m venv` makes a fake virtualenv whose `pip` and `python` only record their calls,
+  so the install check installs nothing;
+- `env`, `poetry`, `dirname`, `mktemp`, `cmp`, `sleep`, `rm` and `find` record their calls and run
+  the real command.
+
+The records are how every scenario asserts that the token is never printed or put on a command
+line, and is in the environment of `twine upload` only. git is never stubbed; where it cannot give
+a commit time, the tests set `PYTHON_RELEASE_SOURCE_DATE_EPOCH`.
 
 ## Integration tests
 
