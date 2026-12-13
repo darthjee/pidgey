@@ -1,10 +1,23 @@
 #!/usr/bin/env bash
-# Runs every check of the Python client under clients/python.
+# Runs every check of the Python client under clients/python: the lock, format,
+# lint, type and test checks, then the changelog heading of the current version,
+# the build smoke check (python_smoke_test.sh) and the release script tests
+# (test/python_release_scripts_test.sh).
 # Called with no argument, from any working directory, by CI and by
-# `make clients-python-checks`.
+# `make clients-python-checks`. It publishes nothing, needs no git checkout and
+# leaves the working tree unchanged.
 set -euo pipefail
 
-PYTHON_DIR="$(cd "$(dirname "$0")/../python" && pwd)"
+SCRIPTS_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+fail() {
+  echo "Python checks failed: $1" >&2
+  exit 1
+}
+
+# Sets PYTHON_DIR.
+# shellcheck source-path=SCRIPTDIR source=python_release_lib.sh
+source "${SCRIPTS_DIR}/python_release_lib.sh"
 
 cd "$PYTHON_DIR"
 
@@ -31,3 +44,13 @@ poetry run coverage report
 
 echo "==> coverage lcov"
 poetry run coverage lcov -o coverage/lcov.info
+
+echo "==> changelog heading"
+version="$(project_version)"
+check_changelog "$version"
+
+echo "==> build smoke check"
+"${SCRIPTS_DIR}/python_smoke_test.sh"
+
+echo "==> release script tests"
+"${SCRIPTS_DIR}/test/python_release_scripts_test.sh"
