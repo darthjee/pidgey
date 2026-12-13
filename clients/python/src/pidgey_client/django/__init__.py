@@ -11,5 +11,6 @@ except ImportError as error:
     ) from error
 
 from pidgey_client.django._backend import EmailBackend
+from pidgey_client.django._mapping import UnsupportedMessageError
 
-__all__ = ["EmailBackend"]
+__all__ = ["EmailBackend", "UnsupportedMessageError"]
