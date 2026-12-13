@@ -29,6 +29,7 @@ Delegate implementation, exploration, and planning work to the right agent. Neve
 | `frontend` | `frontend/` — React admin UI (Vite, Jasmine, ESLint) |
 | `nodejs` | `clients/nodejs/` — Node.js client library `pidgey-client` (zero-dependency npm package, Jasmine, c8), and its consumer guide `docs/guides/pidgey-nodejs/` |
 | `cli` | `clients/cli/` — CLI `pidgey-cli`, a thin layer over the library |
+| `python` | `clients/python/` — Python client library `pidgey-client` (zero-dependency PyPI package with a Django email backend, pytest, ruff, mypy), and its consumer guide `docs/guides/pidgey-python/` |
 | `infra` | `dockerfiles/`, `docker-compose.yml`, `Makefile`, `.circleci/`, `scripts/`, `clients/scripts/`, `dev/`, `docker_volumes/` — Docker, CI/CD, operational scripts |
 | `product-owner` | `docs/agents/specs.md`, the area docs (`docs/agents/<area>.md` + `docs/agents/<area>/`, including `clients`), `docs/agents/issues/` — area docs and issue definitions, plus the consumer guides `docs/guides/pidgey-api/` and `docs/README.md` |
 | `email` | Advisory only (owns no files) — SMTP, MIME, TLS and deliverability expertise |
@@ -48,10 +49,12 @@ When a task spans multiple agents:
 
 Client work (`clients/`) is never routed to `backend` or `frontend`:
 
-- A change spanning both client packages is one PR: dispatch `nodejs` first, then `cli` (the CLI consumes the library's public API); `product-owner` updates both as-built docs in the same PR.
-- A `/v1` OpenAPI change by `backend` is followed, in the same PR, by `nodejs` regenerating the committed `types/` file, by `product-owner` updating the API guide (`docs/guides/pidgey-api/`) when the public surface changes, and by `nodejs` checking its client guide (`docs/guides/pidgey-nodejs/`).
-- When `cli` reports that it needs a library change, route it to `nodejs`; `nodejs` and `cli` never dispatch each other.
-- Only the scaffold issues (#246 for `clients/nodejs/`, #249 for `clients/cli/`) create a package folder.
+- A change spanning the Node library and the CLI is one PR: dispatch `nodejs` first, then `cli` (the CLI consumes the library's public API); `product-owner` updates both as-built docs in the same PR.
+- A behaviour change meant for both libraries (Node.js and Python) is one PR: dispatch `nodejs` and `python` in parallel (they are independent), then `cli` if it exposes the change; `product-owner` updates the as-built docs and the [deviations table](../../docs/agents/specs/python-client/library.md#deviations-from-the-node-client) in the same PR.
+- A `/v1` OpenAPI change by `backend` is followed, in the same PR, by `nodejs` regenerating the committed `types/` file, by `product-owner` updating the API guide (`docs/guides/pidgey-api/`) when the public surface changes, by `nodejs` checking its client guide (`docs/guides/pidgey-nodejs/`), and by `python` regenerating `_types_v1.py` in `clients/python/` and checking its client guide (`docs/guides/pidgey-python/`).
+- When `cli` reports that it needs a library change, route it to `nodejs`; `nodejs`, `cli` and `python` never dispatch each other, so a change one of them needs in another package is reported to `architect`.
+- Consult `email` for the Django backend's message mapping, MIME and header questions.
+- Only the scaffold issues (#246 for `clients/nodejs/`, #249 for `clients/cli/`, #347 for `clients/python/`) create a package folder.
 
 ## Documentation (`docs/agents/`)
 

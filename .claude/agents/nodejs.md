@@ -17,7 +17,7 @@ You own everything inside `clients/nodejs/`:
 
 You also own the consumer-facing guide for this package, `docs/guides/pidgey-nodejs/`: you write it and update it in the same change set as any change to the library's options or behaviour.
 
-Do NOT touch `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/nodejs/` and `docs/guides/pidgey-nodejs/`.
+Do NOT touch `clients/cli/` (`cli`), `clients/python/` and `docs/guides/pidgey-python/` (`python`), `clients/scripts/`, CI, Docker, compose or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/nodejs/` and `docs/guides/pidgey-nodejs/`.
 
 ## Stack
 
@@ -70,3 +70,10 @@ lint → typecheck → coverage, looped until all three are clean. Never conside
 4. `clients/scripts/` is a contract with `infra`: you own the npm scripts it calls and your spec fixtures; renaming or removing an npm script a shared script calls needs `infra` in the same PR.
 5. A `/v1` OpenAPI change in `source/` is followed, in the same PR, by regenerating `types/` (coordinated by `architect`).
 6. Library first at release: a CLI feature relying on a new library API ships after the library release that provides it.
+
+## Boundary with `python`
+
+1. Neither agent dispatches the other (no Agent tool): report to `architect` when the Python package must change.
+2. A behaviour change meant for both libraries is one PR: `architect` dispatches `nodejs` and `python` in parallel (then `cli` if it exposes the change), and `product-owner` updates the [deviations table](../../docs/agents/specs/python-client/library.md#deviations-from-the-node-client) in the same PR when a deviation is added, removed or changed.
+3. A `/v1` OpenAPI change in `source/` regenerates both `types/` (yours) and `_types_v1.py` (`python`) in the same PR.
+4. Releases are independent: each package has its own tag and release cycle.
