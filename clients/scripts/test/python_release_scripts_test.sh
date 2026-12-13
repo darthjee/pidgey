@@ -6,8 +6,9 @@
 # Stub executables come first on PATH and record their calls:
 #   twine    always, as the release dependency group is not installed here
 #   curl     publish scenarios: answers from the fixtures of the scenario
-#   python3  publish scenarios: `-m venv` makes a fake virtualenv whose pip and
-#            python only record their calls; anything else runs the real one
+#   python3  publish scenarios: `-I -m venv` makes a fake virtualenv whose pip and
+#            python only record their calls, and `-m venv` without -I fails;
+#            anything else runs the real one
 #   env      publish scenarios: records its arguments and runs the real one, so
 #            a token put on a command line is caught
 #   poetry, dirname, mktemp, cmp, sleep, rm, find
@@ -135,22 +136,32 @@ source "${STUB_DIR}/record.sh"
 
 record "python3 $*"
 
-if [ "${1:-}" = -m ] && [ "${2:-}" = venv ]; then
-  mkdir -p "$3/bin"
-  cp "${STUB_DIR}/venv-pip" "$3/bin/pip"
-  cp "${STUB_DIR}/venv-python" "$3/bin/python"
+# Without -I, a venv.py of the current directory would be run instead.
+[ "${1:-} ${2:-}" != "-m venv" ] || exit 99
+
+if [ "${1:-} ${2:-} ${3:-}" = "-I -m venv" ]; then
+  mkdir -p "$4/bin"
+  cp "${STUB_DIR}/venv-pip" "$4/bin/pip"
+  cp "${STUB_DIR}/venv-python" "$4/bin/python"
   exit 0
 fi
 exec "$STUB_REAL_PYTHON3" "$@"
 STUB
 
-# Fails the first STUB_PIP_FAILURES installs.
+# Keeps a copy of the requirements file, removed with the work directory of the
+# script. Fails the first STUB_PIP_FAILURES installs.
 cat > "${STUB_DIR}/venv-pip" <<'STUB'
 #!/usr/bin/env bash
 set -euo pipefail
 source "${STUB_DIR}/record.sh"
 
 record "venv-pip $*"
+
+previous=""
+for argument in "$@"; do
+  [ "$previous" != -r ] || cat "$argument" > "${STUB_DIR}/requirements"
+  previous="$argument"
+done
 
 count=$(($(cat "${STUB_DIR}/pip-count") + 1))
 echo "$count" > "${STUB_DIR}/pip-count"
@@ -202,6 +213,7 @@ scenario() {
   : > "${STUB_DIR}/calls"
   : > "${STUB_DIR}/argv"
   : > "${STUB_DIR}/twine-env"
+  : > "${STUB_DIR}/requirements"
   echo 0 > "${STUB_DIR}/curl-count"
   echo 0 > "${STUB_DIR}/pip-count"
 }
@@ -320,8 +332,11 @@ refused "${COPY}/scripts/python_release_build.sh" "$TAG" "CHANGELOG.md is missin
 verdict
 
 # The reference of the publish scenarios: a real build, with twine stubbed.
-scenario "release_build: happy path"
-build "$BUILD" "$TAG" "$DIST"
+scenario "release_build: happy path, with a venv.py in the current directory"
+mkdir -p "${T}/planted"
+echo 'raise SystemExit("the planted venv.py ran")' > "${T}/planted/venv.py"
+# shellcheck disable=SC2016
+build bash -c 'cd "$1" && exec "$2" "$3" "$4"' bash "${T}/planted" "$BUILD" "$TAG" "$DIST"
 expect "success" succeeded
 expect "the wheel and the sdist, and nothing else" holds_the_pair "$DIST"
 expect "twine check --strict on both files" \
@@ -416,6 +431,11 @@ TESTPYPI_UPLOAD="https://test.pypi.org/legacy/"
 PYPI_UPLOAD="https://upload.pypi.org/legacy/"
 TESTPYPI_JSON="https://test.pypi.org/pypi"
 PYPI_JSON="https://pypi.org/pypi"
+
+# The only requirement pip was given: the version, with the digest of the wheel.
+pinned_requirement() {
+  [ "$(cat "${STUB_DIR}/requirements")" = "pidgey-client==${VERSION} --hash=sha256:${WHEEL_SHA}" ]
+}
 
 # Nothing reached the index or twine.
 nothing_sent() { not_called "twine " && not_called "curl " && not_called "venv-pip "; }
@@ -520,10 +540,11 @@ expect "success" succeeded
 expect "both files uploaded to TestPyPI with the token" uploaded_to "$TESTPYPI_UPLOAD"
 expect "the JSON of TestPyPI" read_from "$TESTPYPI_JSON"
 expect "polled until both are served" called_times "curl " 4
-expect "a clean virtualenv" called "python3 -m venv "
+expect "a clean virtualenv, in isolated mode" called "python3 -I -m venv "
 expect "one install" called_times "venv-pip " 1
-expect "pip with --no-deps and the TestPyPI index" [ "$(call_of "venv-pip ")" = \
-  "venv-pip --isolated install --no-cache-dir --no-deps --only-binary=:all: --index-url https://test.pypi.org/simple/ pidgey-client==${VERSION}" ]
+expect "pip with --no-deps, --require-hashes and the TestPyPI index" \
+  called "venv-pip --isolated install --no-cache-dir --no-deps --only-binary=:all: --require-hashes --index-url https://test.pypi.org/simple/ -r [^ ]*/requirements.txt"
+expect "the requirement pinned to the digest of the reference wheel" pinned_requirement
 expect "the import" called "venv-python -I -c import pidgey_client"
 expect "the published message" printed "Published pidgey-client ${VERSION} to testpypi"
 verdict
@@ -535,7 +556,7 @@ publish PYPI_API_TOKEN="$SECRET" "$PUBLISH" --index pypi "$TAG" "$DIST"
 expect "success" succeeded
 expect "both files uploaded to PyPI with the token" uploaded_to "$PYPI_UPLOAD"
 expect "the JSON of PyPI" read_from "$PYPI_JSON"
-expect "no virtualenv" not_called "python3 -m venv "
+expect "no virtualenv" not_called "python3 .*-m venv "
 expect "no install check" not_called "venv-pip "
 expect "the published message" printed "Published pidgey-client ${VERSION} to pypi"
 verdict
@@ -560,9 +581,38 @@ for index in testpypi pypi; do
   expect "the nothing-to-publish message" printed "already served by ${index}: nothing to publish"
   expect "no twine call" not_called "twine "
   expect "no wait" called_times "curl " 1
-  expect "no install check" not_called "venv-pip "
+  if [ "$index" = testpypi ]; then
+    expect "a clean virtualenv" called "python3 -I -m venv "
+    expect "one install" called_times "venv-pip " 1
+    expect "the requirement pinned to the digest of the reference wheel" pinned_requirement
+    expect "the import" called "venv-python -I -c import pidgey_client"
+  else
+    expect "no virtualenv" not_called "python3 .*-m venv "
+    expect "no install check" not_called "venv-pip "
+  fi
   verdict
 done
+
+scenario "release_publish: dry run on testpypi, fully served: no virtualenv"
+answer 200 "$BOTH"
+publish "$PUBLISH" --dry-run --index testpypi "$TAG" "$DIST"
+expect "success" succeeded
+expect "the nothing-to-publish message" printed "already served by testpypi: nothing to publish"
+expect "no twine call" not_called "twine "
+expect "no virtualenv" not_called "python3 .*-m venv "
+expect "no install check" not_called "venv-pip "
+verdict
+
+scenario "release_publish: fully served on testpypi with a failing install"
+answer 200 "$BOTH"
+publish TESTPYPI_API_TOKEN="$SECRET" STUB_PIP_FAILURES=1000000 PYTHON_RELEASE_WAIT_TIMEOUT=1 \
+  "$PUBLISH" --index testpypi "$TAG" "$DIST"
+expect "failure" failed
+expect "a clear message" printed "cannot install pidgey-client==${VERSION} from TestPyPI after 1 s"
+expect "no twine call" not_called "twine "
+expect "no wait" called_times "curl " 1
+expect "no import" not_called "venv-python "
+verdict
 
 scenario "release_publish: partial upload, only the wheel served"
 answer 200 "$WHEEL_ONLY"

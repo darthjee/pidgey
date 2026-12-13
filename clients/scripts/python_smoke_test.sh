@@ -73,7 +73,7 @@ if normalised.count(expected) != 1:
 
 # clean_venv <dir>: a virtualenv without the system site packages.
 clean_venv() {
-  python3 -m venv "$1" || fail "venv: cannot create $1"
+  python3 -I -m venv "$1" || fail "venv: cannot create $1"
 }
 
 VERSION="$(project_version)" || fail "version: cannot read the version of pyproject.toml"
@@ -99,7 +99,7 @@ clean_venv "${WORK}/wheel-venv"
 # A complete sdist builds the same wheel. No build isolation, which would fetch
 # poetry-core from an index: the one of the development virtualenv is used.
 echo "-- wheel built from the sdist" >&2
-(cd "$PYTHON_DIR" && poetry run python -m pip "${PIP_FLAGS[@]}" wheel \
+(cd "$PYTHON_DIR" && poetry run python -I -m pip "${PIP_FLAGS[@]}" wheel \
   --no-deps --no-build-isolation --no-index -w "${WORK}/from-sdist" "$SDIST" >&2) \
   || fail "sdist build: ${SDIST_NAME} cannot be built into a wheel offline"
 REBUILT="${WORK}/from-sdist/${WHEEL_NAME}"

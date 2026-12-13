@@ -22,15 +22,20 @@
 # 3. The checkout is built again and must be byte-identical to <dist_dir>. It
 #    needs a git checkout, for the HEAD commit time.
 # 4. The files the index serves for the version are compared with these, by name
-#    and sha256 (partial-upload rule): all served and equal is a no-op success; a
-#    different digest, a served file that is not one of them or an unexpected
-#    answer fails; otherwise some or all are to be uploaded.
+#    and sha256 (partial-upload rule): all served and equal means nothing is
+#    uploaded or waited for, and a success, on TestPyPI outside a dry run only if
+#    7 passes; a different digest, a served file that is not one of them or an
+#    unexpected answer fails; otherwise some or all are to be uploaded.
 # 5. A dry run ends here: no token is needed, nothing is uploaded or waited for.
 # 6. Uploads with `twine upload --skip-existing`, then waits until the index
 #    serves every file with its digest: every PYTHON_RELEASE_WAIT_INTERVAL s
 #    (default 10), for at most PYTHON_RELEASE_WAIT_TIMEOUT s (default 300).
-# 7. On TestPyPI only, installs the version from there into a clean virtualenv,
-#    with --no-deps, and imports pidgey_client.
+# 7. On TestPyPI only, and never in a dry run, installs the version from there
+#    into a clean virtualenv and imports pidgey_client. Also when step 4 found
+#    everything served, so that a rerun after a failed install or a wait timeout
+#    does not pass unchecked. pip installs, with --no-deps, only the wheel with the
+#    sha256 of the one compared in step 3 (--require-hashes), whatever else the
+#    index holds for the version.
 #
 # `twine` is the one on PATH (the release dependency group, the only one needed).
 #
@@ -198,14 +203,19 @@ wait_until_served() {
 # The install is retried within the wait bound: the simple index, which pip reads,
 # can lag behind the JSON API.
 check_install() {
-  local venv="${WORK}/venv" deadline
+  local venv="${WORK}/venv" requirements="${WORK}/requirements.txt" deadline digest
 
-  python3 -m venv "$venv" || fail "cannot create a virtualenv"
+  # pip selects by name and version: the hash pins it to the wheel built here.
+  digest="$(python3 -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \
+    "${REFERENCE_DIR}/${WHEEL_NAME}")" || fail "cannot hash ${WHEEL_NAME}"
+  printf 'pidgey-client==%s --hash=sha256:%s\n' "$VERSION" "$digest" > "$requirements"
+
+  python3 -I -m venv "$venv" || fail "cannot create a virtualenv"
 
   deadline=$((SECONDS + WAIT_TIMEOUT))
   # --isolated: no PIP_* variable or user configuration can add another index.
   until "${venv}/bin/pip" --isolated install --no-cache-dir --no-deps --only-binary=:all: \
-    --index-url https://test.pypi.org/simple/ "pidgey-client==${VERSION}" >&2; do
+    --require-hashes --index-url https://test.pypi.org/simple/ -r "$requirements" >&2; do
     [ "$SECONDS" -lt "$deadline" ] \
       || fail "cannot install pidgey-client==${VERSION} from TestPyPI after ${WAIT_TIMEOUT} s"
     log "pidgey-client==${VERSION} cannot be installed yet, trying again in ${WAIT_INTERVAL} s"
@@ -247,7 +257,10 @@ log "The files of ${DIST_DIR} are byte-identical to the ones built from this che
 read_served
 
 if [ -z "$MISSING" ]; then
+  unset UPLOAD_TOKEN
   log "pidgey-client ${VERSION} is already served by ${INDEX}: nothing to publish"
+  # A rerun after a failed install check ends here: check it all the same.
+  [ "$INDEX" != testpypi ] || [ "$DRY_RUN" = true ] || check_install
   exit 0
 fi
 
