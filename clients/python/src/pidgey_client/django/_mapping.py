@@ -81,10 +81,11 @@ def _text(value: object, field: str, index: int) -> str:
     """A body as a ``str``; bytes must be UTF-8, as the request is."""
     if value is None:
         return ""
-    if not isinstance(value, bytes | bytearray):
+    # ``str`` of a ``memoryview`` is its address in memory, not what it holds.
+    if not isinstance(value, bytes | bytearray | memoryview):
         return str(value)
     try:
-        return value.decode("utf-8")
+        return bytes(value).decode("utf-8")
     except UnicodeDecodeError:
         pass
     # Outside the ``except`` block: that error holds the content.

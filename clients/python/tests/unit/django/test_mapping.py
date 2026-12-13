@@ -78,9 +78,10 @@ def test_an_empty_body_is_sent_as_empty():
     assert plan(body=None) == [Send(TO, "Hello", "", None)]
 
 
-def test_bytes_bodies_are_decoded():
-    email = message(body="Olá".encode())
-    email.attach_alternative(b"<p>Hi!</p>", "text/html")
+@pytest.mark.parametrize("kind", [bytes, bytearray, memoryview])
+def test_bytes_bodies_are_decoded(kind):
+    email = message(body=kind("Olá".encode()))
+    email.attach_alternative(kind(b"<p>Hi!</p>"), "text/html")
 
     assert plan_batch([email]) == [[Send(TO, "Hello", "Olá", "<p>Hi!</p>")]]
 
@@ -88,6 +89,7 @@ def test_bytes_bodies_are_decoded():
 def test_bytes_that_are_not_utf8_are_refused():
     assert "body holds bytes" in refusal(body=b"\xff secret")
     assert "alternatives holds bytes" in refusal(alternatives=[(b"\xff secret", "text/html")])
+    assert "body holds bytes" in refusal(body=memoryview(b"\xff secret"))
 
 
 @pytest.mark.parametrize("content_subtype", ["calendar", "PLAIN", "markdown"])
