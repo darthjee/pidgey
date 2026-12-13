@@ -104,12 +104,11 @@ check_dist_dir() {
   done
 }
 
-# build_dist <out_dir>: builds the wheel and the sdist of VERSION (set by
-# parse_tag) into <out_dir>, which must be missing or empty.
-build_dist() {
+# poetry_build <out_dir>: builds the wheel and the sdist of VERSION into
+# <out_dir>, which must be missing or empty. Only for builds that are not
+# published, such as the smoke check: a release uses build_dist.
+poetry_build() {
   local out_dir
-
-  set_source_date_epoch
 
   mkdir -p "$1"
   out_dir="$(cd "$1" && pwd)"
@@ -117,6 +116,13 @@ build_dist() {
   (cd "$PYTHON_DIR" && poetry build -o "$out_dir" >&2) || fail "poetry build failed"
 
   check_dist_dir "$out_dir" "$VERSION"
+}
+
+# build_dist <out_dir>: the release build of VERSION (set by parse_tag), with
+# SOURCE_DATE_EPOCH set to the HEAD commit time.
+build_dist() {
+  set_source_date_epoch
+  poetry_build "$1"
 }
 
 # Prints the member names of a wheel, sorted, with the version replaced.
