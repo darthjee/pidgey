@@ -218,6 +218,8 @@ it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for thei
 
 - `PIDGEY_TOKEN` is the only source of the token: there is no `token` keyword, and the backend
   does not read the environment.
+- `PIDGEY_TOKEN` is sent to whatever `base_url` resolves to, including a keyword or `OPTIONS`
+  override, so never build that value from untrusted input.
 - Django's `EMAIL_HOST`, `EMAIL_TIMEOUT` and the other SMTP settings are not read.
 - A missing or invalid value raises `ImproperlyConfigured`, also with `fail_silently=True`.
 
