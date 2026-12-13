@@ -28,6 +28,7 @@ from ._options import (
     parse_base_url,
 )
 from ._pool import _Pool
+from ._retry import backoff_delay, should_retry
 from ._secret import _Secret
 from ._transport import CONNECT, _Failure, _Request, _Response, attempt
 from ._types_v1 import SendMessageResponse
@@ -111,20 +112,36 @@ class PidgeyClient:
     ) -> SendResult:
         """Sends one message and returns the success body plus ``replayed``.
 
-        Raises ``PidgeyError`` for every failure.
+        A failure that is safe to repeat is retried up to ``max_retries`` times, with the
+        same body and ``Idempotency-Key``. Raises ``PidgeyError`` for every failure: the
+        last one, with ``possibly_sent`` set if any attempt may have delivered.
         """
         body = build_body(to=to, subject=subject, text=text, html=html)
         if idempotency_key is None:
             idempotency_key = str(uuid.uuid4())
         else:
             check_idempotency_key(idempotency_key)
-        deadline = time.monotonic() + self._timeout
+        request = _Request(self._path, body, idempotency_key)
+        overall = None
         if self._total_timeout is not None:
-            deadline = min(deadline, time.monotonic() + self._total_timeout)
-        result, error, cause = self._attempt(_Request(self._path, body, idempotency_key), deadline)
-        if result is not None:
-            return result
-        assert error is not None  # noqa: S101 - narrows the type for mypy
+            overall = time.monotonic() + self._total_timeout
+        retries = 0
+        any_ambiguous = False
+        while True:
+            deadline = time.monotonic() + self._timeout
+            if overall is not None:
+                deadline = min(deadline, overall)
+            result, error, cause = self._attempt(request, deadline)
+            if result is not None:
+                return result
+            assert error is not None  # noqa: S101 - narrows the type for mypy
+            any_ambiguous = any_ambiguous or error.possibly_sent
+            if retries >= self._max_retries or not should_retry(error, self._retry_ambiguous):
+                break
+            retries += 1
+            if not _back_off(backoff_delay(self._retry_delay, retries), overall):
+                break
+        error.possibly_sent = any_ambiguous
         # Outside any ``except`` block, so the error has no ``__context__`` of this library.
         raise error from cause
 
@@ -162,6 +179,17 @@ class PidgeyClient:
         if cause is not None:
             _clear_chain(cause, keep=handled, redact=self._secret.redact)
         return result, error, cause
+
+
+def _back_off(delay: float, overall: float | None) -> bool:
+    """Waits before a retry; ``False`` if ``total_timeout`` leaves no room for it.
+
+    A wait as long as the time left is refused: the attempt after it would have none.
+    """
+    if overall is not None and overall - time.monotonic() <= delay:
+        return False
+    time.sleep(delay)
+    return overall is None or overall > time.monotonic()
 
 
 def _transport_error(failure: _Failure) -> PidgeyError:
