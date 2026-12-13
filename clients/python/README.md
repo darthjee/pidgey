@@ -216,6 +216,9 @@ it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for thei
 | `PIDGEY_RETRY_AMBIGUOUS` | `False` |
 | `PIDGEY_ALLOW_INSECURE_HTTP` | `False` |
 
+- Backends with the same options and token share one `PidgeyClient` per process, so connections
+  are reused from one `send_mail` to the next. The process keeps the 8 most recently used
+  clients.
 - `PIDGEY_TOKEN` is the only source of the token: there is no `token` keyword, and the backend
   does not read the environment.
 - `PIDGEY_TOKEN` is sent to whatever `base_url` resolves to, including a keyword or `OPTIONS`
