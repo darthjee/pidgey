@@ -6,14 +6,14 @@ The Python library for Pidgey's `/v1` API, the package `pidgey-client` (imported
 **Status: library core with retries and the Django email backend.** `PidgeyClient`, `PidgeyError`
 and `__version__` are built, `send` [retries](#retries) as the spec decides (`max_retries`,
 `retry_delay`, `retry_ambiguous` and `total_timeout` across the attempts), and
-[`pidgey_client.django`](#django-backend) sends Django's email. The backend has no shared client or
-token hygiene yet (#363, and no release ships without it). [Integration tests](#integration-tests)
-prove the library and the backend against a real Pidgey. The [release scripts](#release-scripts),
-the `CHANGELOG.md`, the offline build smoke check and the CircleCI [release jobs](#release-jobs)
-are built, but the jobs have never run (the first release is #355, which also waits for #363), so
-only the yanked `0.0.0` name placeholder is on PyPI. The package is at version `0.0.0`, requires
-Python 3.11 or later, ships a `py.typed` marker and has no runtime dependencies. Its only extra,
-`django`, declares `django>=5.2`.
+[`pidgey_client.django`](#django-backend) sends Django's email through a process-wide
+[shared client](#shared-client), with the token kept out of Django's reports
+([token hygiene](#token-hygiene)). [Integration tests](#integration-tests) prove the library and
+the backend against a real Pidgey. The [release scripts](#release-scripts), the `CHANGELOG.md`,
+the offline build smoke check and the CircleCI [release jobs](#release-jobs) are built, but the
+jobs have never run (the first release is #355), so only the yanked `0.0.0` name placeholder is on
+PyPI. The package is at version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker
+and has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
 `clients/python/README.md`, which is also the PyPI long description.
@@ -31,12 +31,13 @@ and the two exported by `django/__init__.py`.
 | `_options.py` | Validation of the options and of the `send` arguments, the `base_url` parsing, the cleartext rule and the JSON request body. |
 | `_retry.py` | The retry decision and the backoff delay, as two pure functions mirroring `retry.js` of the Node.js client. |
 | `_errors.py` | `PidgeyError`, the client-local codes and the clearing and redaction of the cause chain. |
-| `_secret.py` | The wrapper holding the token and its redaction forms. |
+| `_secret.py` | `_Secret`, the wrapper holding the token and its redaction forms. It is private, but `django/_settings.py` and `django/_cache.py` import it too. |
 | `_pool.py` | The lock-protected, fork-safe pool of idle connections and the stale-connection check. |
 | `_transport.py` | One attempt over `http.client`: connecting, the phases, the deadline and the response cap. It never raises `PidgeyError`. |
 | `_types_v1.py` | `TypedDict` types generated from `source/openapi/v1.json`, committed and never edited by hand. |
 | `django/__init__.py` | Exports `EmailBackend` and `UnsupportedMessageError`. Without Django, importing it raises `ImportError` with the install hint. `pidgey_client` never imports it. |
-| `django/_settings.py` | The `PIDGEY_*` settings, the resolution of the keyword overrides and `_client_for`, which builds the client and raises `ImproperlyConfigured`. |
+| `django/_settings.py` | The `PIDGEY_*` settings, the resolution of the keyword overrides and `_client_for`, which finds or builds the shared client and raises `ImproperlyConfigured`. |
+| `django/_cache.py` | The process-wide, fork-safe LRU [cache of clients](#shared-client) and `token_digest`. |
 | `django/_mapping.py` | `UnsupportedMessageError`, `Send` (the arguments of one request) and `plan_batch`, which checks a whole batch and maps it to requests. |
 | `django/_backend.py` | `EmailBackend`: sending, `fail_silently` and the logging. |
 
@@ -89,16 +90,62 @@ behaviour from the spec:
 ## Django backend
 
 The behaviour (settings, message mapping, address rule, refusals, sending, logging) is in the
-[Django backend spec](../specs/python-client/django.md). As built, beyond or short of it:
+[Django backend spec](../specs/python-client/django.md). As built, beyond it:
 
-### Client lifetime (until #363)
+### Shared client
 
-- Each backend instance builds its own `PidgeyClient` in its constructor. Django builds a backend
-  per `send_mail`, so nothing is shared between those calls.
-- `send_messages` closes the client's kept connections in a `finally`. Connections are reused
-  within a batch but not across calls, including with `connection=`. The client stays usable.
-- `open()` returns `False` and `close()` does nothing.
-- `@sensitive_variables` and the debug-report checks of the spec are not there yet.
+Django builds a backend per `send_mail`, so a client per backend would pay a new connection for
+every email. Instead, backends that resolve the same options and token share one `PidgeyClient`
+per process, and its connections are reused across `send_mail` calls and backend instances.
+`send_messages` does not close them, `open()` returns `False` and `close()` does nothing.
+
+**Cache.** An LRU of 8 clients, in `django/_cache.py`:
+
+- A backend finds or builds its client when it is constructed. A hit becomes the most recently
+  used entry.
+- A missing client is built outside the lock and then added only if its key is still absent. When
+  another thread added one meanwhile, that one is used and the redundant client is closed.
+- Adding a ninth entry evicts the least recently used one and closes its client. A backend that
+  still holds it can go on sending, since a closed client stays usable.
+- Evicted and redundant clients are closed outside the lock, so closing a socket never stalls
+  other threads.
+- A refused configuration never creates an entry: each later backend raises
+  `ImproperlyConfigured` again. An unhashable option value is a miss, then refused the same way.
+- Fork safety: in a new process (another PID) the cache is replaced, lock included, before any
+  lock is taken. The inherited clients are dropped without `close()`, so the parent's connections
+  are left alone and a lock held at the fork cannot deadlock the child.
+
+**Key.** Every resolved option as a `(type, value)` pair, in a fixed order, then a digest of the
+token. An absent setting has its own marker.
+
+- The type is there because `True`, `1` and `1.0` are equal in Python: with bare values, a value
+  the constructor refuses could find the client of an accepted one.
+- The digest is `HMAC-SHA-256(salt, token)`, with a random salt per process. It keeps the raw
+  token out of the keys; it is not a secrecy control.
+- The token digested is the stripped one held in the library's `_Secret` wrapper, which is what
+  `token_digest` takes, so a padded and an unpadded form of a token share a client.
+- `token_digest` never raises. A value that is not a `str` is held, and digested, as `""`; a token
+  with a surrogate, which UTF-8 cannot encode, is digested with `surrogatepass`. Both then reach
+  the constructor, which refuses them, so the error is `ImproperlyConfigured` and no error report
+  quotes part of the token.
+
+**Equivalent options are not normalised**, on purpose. An absent setting and the same default
+written out, `5` and `5.0`, or `base_url` with and without a trailing slash give separate
+entries. Each client is correct for its options, so the only cost is a slot of the cache.
+
+### Token hygiene
+
+- `_client_for`, in `django/_settings.py`, is the only reader of `settings.PIDGEY_TOKEN`. It reads
+  it once per call, straight into a `_Secret`, so the value checked, digested and sent is the
+  same one.
+- No local variable of `_client_for` names the raw token, so its frame does not show it even with
+  `DEBUG=True`. It is also decorated with bare `@sensitive_variables()`, so with `DEBUG` off
+  Django's error reports hide all of its local variables.
+- The `PIDGEY_TOKEN` setting itself is cleansed by Django's `SafeExceptionReporterFilter`, by its
+  name, with no configuration.
+- Neither the backend nor a cache key holds the raw token. The cached clients hold it, each in
+  its `_Secret` wrapper, and `token_digest` reads it without binding it to a name. `repr(backend)`
+  shows no option values.
 
 ### Settings and constructor
 
@@ -121,8 +168,10 @@ The behaviour (settings, message mapping, address rule, refusals, sending, loggi
 
 ### Tests
 
-In `clients/python/tests/unit/django/`, with Django configured once by its `conftest.py`. The
-`MAILERS` test is skipped below Django 6.1. The lazy import is tested in
+In `clients/python/tests/unit/django/`, with Django configured once by its `conftest.py`, with an
+example `SECRET_KEY` (Django's safe-settings report refuses an empty one). An autouse fixture
+there gives each test an empty client cache. The `MAILERS` test is skipped below Django 6.1, and
+the test that really forks runs on POSIX only. The lazy import is tested in
 `tests/unit/test_django_import.py`, which needs no configured Django.
 
 ## Checks

@@ -18,6 +18,7 @@ from django.test import override_settings
 
 from pidgey_client import PidgeyError
 from pidgey_client.django import EmailBackend, UnsupportedMessageError
+from pidgey_client.django._cache import _CACHE
 from tests.support.fixtures import SUCCESS, TOKEN, envelope
 from tests.support.server import respond
 
@@ -227,15 +228,26 @@ def test_a_connection_is_reused_across_sends(server, pidgey):
     connection.close()
 
     assert connection.send_messages([message("cat@example.com")]) == 1
-    # Until #363, each call closes the kept connection.
-    assert server.connections == 3
+    assert server.connections == 1
+
+
+def test_two_send_mail_share_one_client_and_connection(server, pidgey):
+    server.expect(SENT, SENT)
+
+    for to in ("ann@example.com", "bob@example.com"):
+        assert send_mail("Hello", "Hi!", None, [to]) == 1
+
+    assert server.connections == 1
+    assert EmailBackend()._client is EmailBackend()._client
+    assert len(_CACHE._state.entries) == 1
 
 
 def test_the_repr_shows_no_option(server, pidgey):
-    text = repr(EmailBackend())
+    text = repr(EmailBackend(timeout=12.5))
 
     assert TOKEN not in text
     assert server.base_url not in text
+    assert "12.5" not in text
 
 
 def test_the_arguments_of_a_django_mailer_are_accepted(server, pidgey):

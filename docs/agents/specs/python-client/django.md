@@ -5,11 +5,11 @@ on the library of [library.md](library.md), so a Django project sends its email 
 without changing its code. First consumer: Majora's Django backend, which sends email with
 `django.core.mail.send_mail`.
 
-**Status:** built (#351) and described in [clients/python.md](../../clients/python.md), except the
-process-wide [shared client cache](#security-and-performance), `@sensitive_variables` and the
-debug-report hygiene, with their [test cases](#testing). Those stay decided and are owned by #363,
-and no release ships without it. The "without Django" check of an installed wheel is built (#353),
-as part of the [build smoke check](testing.md#build-smoke-check).
+**Status:** built (#351) and described in [clients/python.md](../../clients/python.md), including
+the process-wide [shared client cache](#security-and-performance), `@sensitive_variables` and the
+debug-report hygiene, with their [test cases](#testing) (#363). The "without Django" check of an
+installed wheel is built (#353), as part of the
+[build smoke check](testing.md#build-smoke-check).
 
 ## Decided
 
@@ -305,7 +305,7 @@ style, Django setup; the CI jobs are decided by #281 in [testing.md](testing.md#
   asserts `"django" not in sys.modules`, and asserts that `import pidgey_client.django` raises
   the `ImportError` with the install hint.
 - The cases about `PIDGEY_TOKEN` cleansing, the debug report, the shared client, the cache bound
-  and the fork are owned by #363.
+  and the fork are built (#363).
 - **Django matrix** (constraint for #281): the backend tests run with Django 5.2 on the Python
   floor (3.11) and with the newest stable Django on the newest Python. It is met by splitting
   Django by Python version in the development group

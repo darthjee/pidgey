@@ -70,11 +70,11 @@ class EmailBackend(BaseEmailBackend):
         )
 
     def open(self) -> bool:
-        """Nothing to open: the client connects when it sends."""
+        """Nothing to open: the shared client connects when it sends."""
         return False
 
     def close(self) -> None:
-        """Nothing to close: the connections are not the caller's."""
+        """Nothing to close: the client and its connections are shared with other backends."""
 
     def send_messages(self, email_messages: Sequence[EmailMessage] | None) -> int:
         """Sends one copy to each recipient and returns how many messages fully went out.
@@ -86,12 +86,7 @@ class EmailBackend(BaseEmailBackend):
         if not email_messages:
             return 0
         batch = plan_batch(email_messages)
-        try:
-            return sum(self._send_message(index, sends) for index, sends in enumerate(batch))
-        finally:
-            # Until the shared client of #363: a backend is built per ``send_mail``, and
-            # would leave an idle socket behind. The client stays usable.
-            self._client.close()
+        return sum(self._send_message(index, sends) for index, sends in enumerate(batch))
 
     def _send_message(self, index: int, sends: list[Send]) -> bool:
         """Whether there was a recipient and every one of them got the message."""

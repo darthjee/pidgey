@@ -13,6 +13,7 @@ src/pidgey_client/_types_v1.py
 src/pidgey_client/_version.py
 src/pidgey_client/django/__init__.py
 src/pidgey_client/django/_backend.py
+src/pidgey_client/django/_cache.py
 src/pidgey_client/django/_mapping.py
 src/pidgey_client/django/_settings.py
 src/pidgey_client/py.typed
