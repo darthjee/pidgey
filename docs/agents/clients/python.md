@@ -7,10 +7,10 @@ The Python library for Pidgey's `/v1` API, the package `pidgey-client` (imported
 and `__version__` are built, `send` [retries](#retries) as the spec decides (`max_retries`,
 `retry_delay`, `retry_ambiguous` and `total_timeout` across the attempts), and
 [`pidgey_client.django`](#django-backend) sends Django's email. The backend has no shared client or
-token hygiene yet (#363, and no release ships without it). There is no integration test (#352),
-smoke check or release (#353) yet. The package is at version `0.0.0`, requires Python 3.11 or
-later, ships a `py.typed` marker and has no runtime dependencies. Its only extra, `django`, declares
-`django>=5.2`.
+token hygiene yet (#363, and no release ships without it). [Integration tests](#integration-tests)
+prove the library and the backend against a real Pidgey; there is no smoke check or release (#353)
+yet. The package is at version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker and
+has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
 `clients/python/README.md`, which is also the PyPI long description.
@@ -133,7 +133,8 @@ failure:
 3. the ruff format check, then the ruff lint;
 4. mypy in strict mode over the sources and the tests (the type annotations of the test functions
    are optional);
-5. the unit tests with pytest under coverage, which must reach **100 %** of lines and branches;
+5. the unit tests with pytest under coverage, which must reach **100 %** of lines and branches
+   (the [integration tests](#integration-tests) are not collected, but are linted and type-checked);
 6. an LCOV report, written to `clients/python/coverage/lcov.info`.
 
 No source file is rewritten. The tools are pinned by `poetry.lock` and configured in
@@ -156,6 +157,42 @@ Both `make clients-python-checks` (which `make tests` also runs) and the CircleC
 - `clients_python_checks` runs it on Python 3.11, 3.12 and 3.15, then fails if the working tree
   changed. The Codacy coverage upload is done by the 3.12 job only.
 
+## Integration tests
+
+In `clients/python/tests/integration/`, against the real Pidgey of the client integration stack,
+with delivery asserted through Mailpit's HTTP API
+([clients.md](../clients.md#integration)). They never count for coverage, and a plain
+`poetry run pytest` does not collect them.
+
+| Case | Expected |
+| --- | --- |
+| `send` | Not a replay, and exactly one message with the run's unique subject, to the recipient. |
+| Same `Idempotency-Key` and body again | `replayed` is true and there is still one message. |
+| Same key, different body | `422 IDEMPOTENCY_KEY_REUSED`. |
+| Token of an organization with no SMTP connection | `409 NO_SMTP_CONNECTION`, `possibly_sent` false. |
+| Revoked token | `401 UNAUTHORIZED`. |
+| Django `send_mail` through `pidgey_client.django.EmailBackend` | Returns `1`, and the message reaches Mailpit. |
+
+`409 IDEMPOTENCY_KEY_IN_USE` is not covered (it needs a send still in flight). The clients are
+built with `allow_insecure_http=True` and no retries.
+
+**Seed.** The test process itself creates two fresh organizations per run through the admin JSON
+API: one with an active Mailpit connection, a `send` token and a revoked one, and one with a
+`send` token and no SMTP connection. The tokens stay in the memory of that process: no token file,
+no environment variable, nothing printed. A failed seed request reports the method, path and
+status with the error code, or why it could not be sent, without a traceback.
+
+**Runner.** `clients/scripts/python_integration.sh` waits (at most 60 s each) for Pidgey and
+Mailpit to answer, runs `poetry sync`, and runs the tests with a 60 s timeout per test. It takes
+no argument and can be called from any working directory. `make clients-integration`, and so
+`make tests` and the CircleCI job `clients_integration`, run it in the `clients_python` service
+after the Node.js run.
+
+**Skip or required.** The tests read `PIDGEY_INTEGRATION_URL` and `PIDGEY_INTEGRATION_MAILPIT_URL`,
+which the script defaults to `http://integration_app` and `http://mailpit-plain:9025`. With either
+unset and `PIDGEY_INTEGRATION` not `required`, every case is skipped. The script sets
+`PIDGEY_INTEGRATION=required`, so a missing variable fails the run, naming it and never a value.
+
 ## Commands
 
 No tooling is needed on the host. To regenerate the lock:
@@ -175,4 +212,11 @@ To fix format and lint findings:
 
 ```bash
 docker compose run --rm clients_python sh -c "cd clients/python && poetry run ruff format && poetry run ruff check --fix"
+```
+
+To run the integration tests of every client, `make clients-integration`. To run only the Python
+ones, with the stack already up and prepared (`integration_app` running):
+
+```bash
+docker compose run --rm clients_python clients/scripts/python_integration.sh
 ```

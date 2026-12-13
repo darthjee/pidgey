@@ -13,7 +13,7 @@
 | `./docker_volumes/clients_cli_node_modules` | `/home/node/app/clients/cli/node_modules` | Yarn dependencies of `clients/cli/` (`clients`), installed by `checks.sh`; keeps them out of the source tree. |
 | `./clients` | `/home/app/app/clients` | Client packages and `clients/scripts/`, live-edited (`clients_python`). |
 | `./source/openapi` | `/home/app/app/source/openapi` (read-only) | The `/v1` OpenAPI document (`clients_python`), at the same relative path from `clients/` as in the repository. |
-| `./docker_volumes/clients_python_venv` | `/home/app/.venvs` | Virtualenv of `clients/python/` (`clients_python`), created by `poetry sync` in `python_checks.sh`; keeps it out of the source tree. |
+| `./docker_volumes/clients_python_venv` | `/home/app/.venvs` | Virtualenv of `clients/python/` (`clients_python`), created by `poetry sync` in `python_checks.sh` and `python_integration.sh`; keeps it out of the source tree. |
 | `./docker_volumes/clients_python_poetry_cache` | `/home/app/.cache/pypoetry` | Poetry cache (`clients_python`). |
 | `./docker_volumes/configuration` | configuration dir | Future work. Local env/config files. |
 | `./docker_volumes/cache` | cache dir | Future work. Composer/Yarn caches. |

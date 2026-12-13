@@ -191,5 +191,9 @@ Details in [frontend/testing.md](../frontend/testing.md).
 - Commands: `make clients-checks`; one script on its own with
   `docker compose run --rm clients sh -c "cd clients/nodejs && yarn <lint|typecheck|test|coverage>"`
   (the same with `clients/cli` for the CLI).
+- Integration: `make clients-integration` (CI job `clients_integration`) runs the Node
+  specs (`clients/scripts/integration.sh`), then the Python tests in
+  `clients/python/tests/integration/` (`clients/scripts/python_integration.sh`), against the
+  same stack. Neither counts for coverage.
 
 Details in [clients/nodejs.md](../clients/nodejs.md) and [clients/cli.md](../clients/cli.md).
