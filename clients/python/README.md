@@ -226,6 +226,9 @@ it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for thei
 - **`From:`** is set by Pidgey, from its SMTP connection. `from_email` is ignored without a
   warning, so set `DEFAULT_FROM_EMAIL` to the same address.
 - **Display names are dropped:** `"Jane <jane@example.com>"` is sent to `jane@example.com`.
+- **Addresses are sent as written, or refused**, never repaired. A recipient with whitespace,
+  comments or control characters inside the address is refused, and so is an unquoted display
+  name holding `,` `:` `;` `<` `>` `@` or a backslash: write `'"Doe, Jane" <jane@example.com>'`.
 - **Several recipients become separate copies.** Each distinct address of `to`, `cc` and `bcc`
   gets its own request, its own `Message-ID` and a `To:` with only itself. There is no `Cc:`
   header, so recipients cannot reply to all or see the copies as one thread.

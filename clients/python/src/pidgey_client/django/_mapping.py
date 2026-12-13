@@ -8,15 +8,24 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from email.utils import getaddresses
 from typing import NamedTuple
 
 from django.core.mail.message import EmailMessage
 
 # The two bodies v1 carries, by the MIME type of an alternative.
 _KINDS = {"text/plain": "plain", "text/html": "html"}
-# What may hold a colon without it being the colon of a group.
-_QUOTED_OR_COMMENT = re.compile(r'"(?:\\.|[^"\\])*"|\((?:\\.|[^()\\])*\)')
+# A recipient is full-matched, never rewritten: the address sent is a slice of what was
+# written. Dots and non-ASCII stay in it, for the API to judge.
+_QUOTED_LOCAL = r'"(?:\\[ -~]|[^"\\\x00-\x1f\x7f])*"'
+_ATOMS = r'[^\x00-\x20\x7f"(),:;<>@\[\\\]]+'
+_LITERAL = r"\[[^\x00-\x20\x7f\[\\\]]*\]"
+_ADDRESS = rf"((?:{_QUOTED_LOCAL}|{_ATOMS})@(?:{_ATOMS}|{_LITERAL}))"
+# A display name, which is dropped: quoted strings, and no , : ; < > @ \ outside them.
+_NAME = r'(?:"(?:\\.|[^"\\])*"|[^"\\,:;<>@])*'
+# Spaces, tabs and at most one comment, not nested.
+_TAIL = r"[ \t]*(?:\([^()\\]*\)[ \t]*)?"
+_BARE = re.compile(rf"[ \t]*{_ADDRESS}{_TAIL}")
+_ANGLE = re.compile(rf"{_NAME}<{_ADDRESS}>{_TAIL}")
 
 
 class UnsupportedMessageError(ValueError):
@@ -47,17 +56,11 @@ def _bare_address(recipient: object) -> str | None:
     if any(isinstance(part, list | tuple | bytes | bytearray) for part in parts):
         return None
     texts = [str(part) for part in parts]  # lazy strings included
-    # Before parsing, which can hide a newline.
+    # A name or a comment could hold one and still match.
     if any("\r" in text or "\n" in text for text in texts):
         return None
-    value = texts[-1]
-    # A group of one address parses as that address, so it is looked for on its own.
-    if ":" in _QUOTED_OR_COMMENT.sub("", value):
-        return None
-    addresses = getaddresses([value])
-    if len(addresses) != 1 or "@" not in addresses[0][1]:
-        return None
-    return addresses[0][1]
+    match = _BARE.fullmatch(texts[-1]) or _ANGLE.fullmatch(texts[-1])
+    return match[1] if match else None
 
 
 def _recipients(message: EmailMessage, index: int) -> list[str]:

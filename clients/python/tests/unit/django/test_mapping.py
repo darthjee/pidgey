@@ -1,5 +1,6 @@
 """The mapping of Django messages to requests, and the refusals. No request is made."""
 
+from email.headerregistry import Address
 from typing import Any
 
 import pytest
@@ -144,13 +145,34 @@ def test_from_email_and_encoding_are_ignored():
         ("Jane", "Other <jane@example.com>"),
         gettext_lazy(TO),
         (gettext_lazy("Jane"), gettext_lazy(TO)),
+        "Jane\tDoe <jane@example.com>",
+        "jane@example.com\t",
+        "J. Doe <jane@example.com>",
+        "Jane <jane@example.com> (note: hers)",
+        Address(addr_spec=TO),
+        Address("Doe, Jane @ home", "jane", "example.com"),
     ],
 )
 def test_the_bare_address_is_sent(address):
     assert recipients(to=[address]) == [TO]
 
 
-@pytest.mark.parametrize("address", ["jane@exämple.com", "jäne@example.com", "a b@example.com"])
+@pytest.mark.parametrize(
+    ("recipient", "address"),
+    [
+        ('"a b"@x.com', '"a b"@x.com'),
+        ('Jane <"a\\"<b>"@x.com>', '"a\\"<b>"@x.com'),
+        (Address("Jane", "a b", "x.com"), '"a b"@x.com'),
+        ("a@[IPv6:2001:db8::1]", "a@[IPv6:2001:db8::1]"),
+        ("a@x..com", "a@x..com"),
+        ("a@x.com (<other@example.com>)", "a@x.com"),
+    ],
+)
+def test_the_address_is_sent_as_written(recipient, address):
+    assert recipients(to=[recipient]) == [address]
+
+
+@pytest.mark.parametrize("address", ["jane@exämple.com", "jäne@example.com"])
 def test_the_api_validates_the_rest_of_an_address(address):
     assert recipients(to=[address]) == [address]
 
@@ -180,9 +202,50 @@ def test_the_api_validates_the_rest_of_an_address(address):
         ("Jane", [TO]),
         [TO],
         b"jane@example.com",
+        # Each of these could be rewritten into another address, or read as one.
+        "a b@example.com",
+        "a@x.com\tb",
+        "a@x.com b",
+        "a@x.com .evil.org",
+        "a @x.com",
+        "a@ x.com",
+        "a@x .com",
+        "a(c)b@x.com",
+        "a@x.com(c)b",
+        "a@x(c).com",
+        "a@x.com (a (nested) comment)",
+        "a@x.com (one) (two)",
+        "Jane <jane@exa mple.com>",
+        ("Jane", "a@x.com b"),
+        '"a@x.com',
+        "junk <a@x.com",
+        "<a@x.com>junk",
+        "b@y.com <a@x.com>",
+        "Doe, Jane <j@x.com>",
+        "<@r.org:a@x.com>",
+        "friends: <a@x.com>",
+        '((x)") g: a@y.com; (")',
+        "a@x.com\x00",
+        "a\x7fb@x.com",
+        Address(),
     ],
 )
 def test_what_is_not_one_address_is_refused(address):
+    assert "a recipient in to, cc or bcc" in refusal(to=[address])
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "(" * 5000 + ")" * 5000 + " a@x.com",
+        '"' + '\\"' * 16000,
+        " " * 100_000 + "a b",
+        '""' * 50_000 + "<",
+        "a@x.com" + " " * 100_000 + "b",
+    ],
+    ids=["nested-comments", "unterminated-quote", "spaces", "quotes", "trailing"],
+)
+def test_a_hostile_recipient_is_refused(address):
     assert "a recipient in to, cc or bcc" in refusal(to=[address])
 
 
