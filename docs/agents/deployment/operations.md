@@ -666,7 +666,7 @@ nothing when it serves them all (on TestPyPI it still runs the install check).
 | `twine upload` fails with `403` | Check the token in that index's context: valid and scoped to `pidgey-client`. Replace it if needed (see [Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token)), then rerun from failed. |
 | Only one of the two files was uploaded | Rerun from failed: the missing one is uploaded. |
 | The index does not serve the files after 300 s, or the TestPyPI install fails | Rerun from failed. If `import pidgey_client` fails, the release is broken: fix it and release the next patch version. |
-| The index serves a file with another digest, or a file that was not built | Something else published that version, or the bytes changed. Do not delete anything; check who uploaded it (see [Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token) if nobody should have), then release the next patch version. |
+| The index serves a file with another digest, or a file that was not built | Something else published that version, or the bytes changed. Check who uploaded it before touching anything. If the maintainer did, delete nothing and release the next patch version. If nobody should have, treat the token as leaked (see [Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token)). |
 
 A version that reached TestPyPI cannot be rebuilt with other content, since the index refuses a
 filename twice: release the next patch version instead.
@@ -681,39 +681,52 @@ of the build job's files, so build them locally from a clean checkout of the rel
 1. Build and dry-run both indexes, in one shell session, as in
    [Dry-run a Python client release locally](#dry-run-a-python-client-release-locally). If CI
    already uploaded some files, the dry run must not report a different digest.
-2. Upload **those files** to TestPyPI, typing the token when asked (never on the command line).
-   `--skip-existing` completes a partial upload:
+2. CircleCI does not show a stored token: create a **temporary** one on each index, scoped to the
+   project `pidgey-client`, never to the account.
+3. Leave only `twine` and its dependencies installed, so that no development dependency runs next
+   to a typed token:
+
+   ```bash
+   poetry sync --only release
+   ```
+
+4. Upload **the files of step 1** to TestPyPI, typing the token when asked (never on the command
+   line). `--skip-existing` completes a partial upload:
 
    ```bash
    poetry run twine upload --skip-existing --username __token__ \
      --repository-url https://test.pypi.org/legacy/ "$out"/*
    ```
 
-3. In a clean virtualenv, install the version from TestPyPI and import `pidgey_client`:
+5. In a clean virtualenv, install the version from TestPyPI and import `pidgey_client`.
+   `--isolated` keeps a `pip.conf` or `PIP_*` variable from adding another index:
 
    ```bash
    python3 -m venv "$out.venv"
-   "$out.venv/bin/pip" install --no-deps --index-url https://test.pypi.org/simple/ \
-     pidgey-client==X.Y.Z
+   "$out.venv/bin/pip" --isolated install --no-cache-dir --no-deps --only-binary=:all: \
+     --index-url https://test.pypi.org/simple/ pidgey-client==X.Y.Z
    "$out.venv/bin/python" -I -c 'import pidgey_client'
    ```
 
-4. Only if that passed, upload the same files to PyPI:
+6. Only if that passed, upload the same files to PyPI:
 
    ```bash
    poetry run twine upload --skip-existing --username __token__ \
      --repository-url https://upload.pypi.org/legacy/ "$out"/*
    ```
 
-5. Check `pip install pidgey-client==X.Y.Z` in another clean virtualenv.
+7. Check `pip install pidgey-client==X.Y.Z` in another clean virtualenv.
+8. Delete the temporary tokens on both indexes.
 
 The version's tag may be pushed afterwards, on the published commit: the publish jobs then upload
 nothing, provided CI builds the same bytes.
 
 ## Yank a Python client release
 
-A bad release is **yanked and fixed forward, never deleted**: PyPI does not allow a deleted
-filename to be used again. A yanked version is skipped by resolvers unless it is pinned exactly.
+A bad release made by the maintainer is **yanked and fixed forward, never deleted**: PyPI does
+not allow a deleted filename to be used again. A yanked version is skipped by resolvers unless it
+is pinned exactly, so yanking does not protect against a malicious file (see
+[Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token)).
 
 1. On pypi.org, as the maintainer: the project `pidgey-client` → **Manage** → **Releases** → the
    version's **Options** → **Yank**, with a reason.
@@ -728,7 +741,14 @@ Each index has its own token (see [variables.md](variables.md#pypi-contexts)).
 
 - **Routine rotation:** create a new token on that index, scoped to `pidgey-client`, replace the
   variable in its context, then delete the old token on the index.
-- **Leaked or suspected token:** delete it on the index **first**, then create and store a new
-  one. Check the project's release history for versions or files nobody released, yank them (see
-  [Yank a Python client release](#yank-a-python-client-release)) and check the account's security
-  history.
+- **Leaked or suspected token:**
+  1. Delete it on the index **first**, then create and store a new one.
+  2. Check the project's release history and each version's file list, on both indexes, for
+     versions or files nobody released. A file can be added to a genuine version, and installers
+     may prefer it.
+  3. **Delete** every file or release nobody released, and report it to `security@pypi.org`.
+     Yanking is not enough: a yanked file still installs when its version is pinned with `==`,
+     lockfiles included.
+  4. If a genuine version was affected, [yank](#yank-a-python-client-release) it and release a
+     patch.
+  5. Check the account's security history.

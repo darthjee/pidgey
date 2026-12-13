@@ -516,7 +516,9 @@ takes two restrictions (see [operations.md](operations.md#set-up-trusted-publish
   it, so check that both restrictions are listed on the context page.
 
 The two PyPI contexts, `pidgey-testpypi` and `pidgey-pypi`, are separate from each other and
-from the others, so no job can publish to both indexes. Each holds one token (see
+from the others, and the committed `config.yml` attaches one of them per publish job. CircleCI
+does not enforce that: both have the same restrictions, so the configuration of a tagged commit
+could attach both to one job. Each holds one token (see
 [variables.md](variables.md#pypi-contexts)) and takes the same two kinds of restriction, set by
 the maintainer with the first release (#355, see
 [operations.md](operations.md#set-up-pypi-publishing)):
