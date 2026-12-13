@@ -553,9 +553,12 @@ group.
 conventions (`set -euo pipefail`, `fail()`, no shell tracing, logic in scripts so it also runs
 locally).
 
-**Status:** the scripts and their tests are built (#353) and described in
-[clients/python.md](../../clients/python.md#release-scripts). The CircleCI jobs that call them are
-not (#354).
+**Status:** the scripts and their tests are built (#353), and so are the CircleCI jobs that call
+them (#354, [as built](#jobs-as-built)); both are described in
+[clients/python.md](../../clients/python.md#release-scripts). The jobs are tag-only and have never
+run: no `pidgey-client-python-v*` tag has been pushed, the contexts `pidgey-testpypi` and
+`pidgey-pypi` and their tokens do not exist yet, and only the yanked `0.0.0` placeholder is on
+PyPI. The [first release](#first-release-010) is #355, which also waits for #363.
 
 | Script | Role |
 | --- | --- |
@@ -579,26 +582,26 @@ not (#354).
   interval and bound. `PYTHON_RELEASE_WAIT_INTERVAL` and `PYTHON_RELEASE_WAIT_TIMEOUT` override
   both, so the tests can run the timeout cases quickly.
 
-#### Notes for #354
+#### Jobs as built
 
-From the #353 security review, for whoever adds the CircleCI jobs. **These are notes, not
-decisions.**
+`.circleci/config.yml` has the three jobs of [Trigger and job chain](#trigger-and-job-chain) (both
+publish jobs are one definition with an `index` parameter); the pipeline is described in
+[PyPI publish chain](../../deployment/pipeline.md#pypi-publish-chain). What the jobs do to protect
+the tokens (from the #353 security review):
 
-- The publish jobs must not restore a Poetry cache or virtualenv written by a job that runs
-  third-party code.
-- CircleCI context variables are visible to every step of a job, including
-  `poetry sync --only release`, which runs before the script. Consider Poetry's
-  `installer.only-binary :all:`, so that no dependency is built from source there.
-- Persist only `dist/` to the workspace, and attach it in an empty directory outside the checkout.
-- The script's `unset` of the token does not erase it from the environment the script was started
-  with, which processes of the same user can still read (`/proc/<pid>/environ`). `poetry run`
-  adds no holder of its own: on Linux, Poetry 2.5.1 replaces itself with the script (checked on
-  2026-12-13 in the current images). Calling the script with the virtualenv's `bin` on `PATH`
-  avoids depending on that behaviour.
-- The TestPyPI job can wait up to 300 s for the index and then up to 300 s of install retries,
-  and `no_output_timeout` must allow for it. The script prints a line at every poll and retry, so
-  those waits are not silent.
-- The release jobs need a git checkout.
+- All three check out the repository ([git is needed](#release-scripts-and-their-tests)) and
+  restore no cache or virtualenv, so a publish job takes nothing from a job that ran third-party
+  code but the built files.
+- Those files are all the build job persists. The publish jobs attach them outside the checkout.
+- The build job installs with `poetry sync --with release`. The publish jobs install with
+  `poetry sync --only release` and `POETRY_INSTALLER_ONLY_BINARY=:all:`: context variables are
+  visible to every step of a job, this one included, so nothing is built from source there.
+- The scripts run with the virtualenv's `bin` on `PATH`, not through `poetry run`. The script's
+  `unset` of a token does not erase it from the environment it was started with, which processes
+  of the same user can read (`/proc/<pid>/environ`), and this way no `poetry` process has to be
+  relied on not to be one more holder.
+- The publish step has a `no_output_timeout` of 20 minutes, above the 300 s the script can wait
+  for the index plus the 300 s of install retries on TestPyPI.
 
 ### Changelog
 
