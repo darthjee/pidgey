@@ -1,8 +1,9 @@
 # Operations
 
-Runbooks for releasing Pidgey, for the manual tasks the deploy does not automate, and for
-publishing the client packages to npm (from
-[Set up token publishing](#set-up-token-publishing) on).
+Runbooks for releasing Pidgey, for the manual tasks the deploy does not automate, for
+publishing the Node.js client packages to npm (from
+[Set up token publishing](#set-up-token-publishing) on) and for publishing the Python client to
+PyPI (from [Set up PyPI publishing](#set-up-pypi-publishing) on).
 
 Placeholders: `<live>` is the live folder (`$SSH_REMOTE_DIR`), `<domain>` is Pidgey's domain.
 Commands on the host run over SSH as the host user (see [variables.md](variables.md)).
@@ -571,3 +572,163 @@ Only to remove a leaked secret, within npm's 72-hour window, from the maintainer
 `npm unpublish <package>@<version>`. **Rotate the leaked secret too**; unpublishing does not
 undo copies already downloaded. Then release a new version: npm does not accept a version
 number twice.
+
+## Set up PyPI publishing
+
+CI publishes the Python client with one project-scoped API token per index (see
+[pipeline.md](pipeline.md#pypi-publish-chain)). This is done once, by the maintainer only, with
+the first release (#355). The name reservation that creates the project is done.
+
+1. Enable 2FA on the PyPI and TestPyPI accounts.
+2. On TestPyPI and on PyPI, create an API token whose **scope is the project `pidgey-client`**.
+   Delete any account-wide token, including the one used to publish the `0.0.0` placeholder.
+3. Create the CircleCI contexts `pidgey-testpypi` and `pidgey-pypi`, each with the project
+   restriction and the expression restriction in
+   [pipeline.md](pipeline.md#context-restriction).
+4. Add `TESTPYPI_API_TOKEN` to `pidgey-testpypi` and `PYPI_API_TOKEN` to `pidgey-pypi`, one
+   variable each. Never store either as a project variable.
+5. After saving, check that **both** restrictions are listed on each context page, and that
+   "Pass secrets to builds from forked pull requests" is off.
+
+## Release the Python client
+
+CI publishes a release. After the tag is pushed there is nothing to approve. The first one also
+follows [First PyPI publish](#first-pypi-publish).
+
+1. **Release PR:** bump the version in `clients/python/pyproject.toml` and in
+   `clients/python/src/pidgey_client/_version.py`, and add its `## X.Y.Z` heading (optionally
+   `## X.Y.Z - YYYY-MM-DD`) to `clients/python/CHANGELOG.md`. All three are needed:
+   `scripts/bump-version.sh` does not cover the Python client.
+2. After the merge, check that CI is green on `main`, then tag the merge commit and push the tag:
+
+   ```bash
+   git tag pidgey-client-python-vX.Y.Z <commit>
+   git push origin pidgey-client-python-vX.Y.Z
+   ```
+
+3. Watch the `main` workflow for the tag: the check jobs, `python_release_build`,
+   `python_publish_testpypi`, then `python_publish_pypi` (see
+   [pipeline.md](pipeline.md#pypi-publish-chain)).
+4. Check that `pip install pidgey-client==X.Y.Z`, in a clean virtualenv, installs it from PyPI.
+
+The tag is independent of the npm tags: a `pidgey-client-vX.Y.Z` tag releases only the Node.js
+library.
+
+### First PyPI publish
+
+A one-time checklist, for `0.1.0` (#355).
+
+- [ ] #363 (the Django backend's shared client cache) and #352 (integration tests) are done.
+- [ ] [Set up PyPI publishing](#set-up-pypi-publishing) is done, with both restrictions listed on
+      both contexts.
+- [ ] The release PR is merged and CI is green on `main`.
+- [ ] [Dry-run the release](#dry-run-a-python-client-release-locally) passes for both indexes.
+- [ ] Push `pidgey-client-python-v0.1.0` on the merge commit.
+- [ ] All three jobs are green.
+- [ ] `pip install pidgey-client==0.1.0` works, and `0.0.0` stays yanked.
+- [ ] Remove
+      [PyPI publishing from CI not exercised yet](known-gaps.md#pypi-publishing-from-ci-not-exercised-yet)
+      from the known gaps, recording anything that had to change.
+
+## Dry-run a Python client release locally
+
+Runs the gates, the build, the byte check and the comparison with what the index serves. Nothing
+is published and no token is needed. It needs a git checkout, Poetry 2.5.1 (the release
+executor's), Python 3.11 or later, `curl` and network access to the index; neither
+`TESTPYPI_API_TOKEN` nor `PYPI_API_TOKEN` may be set. The tag does not need to exist in git, but
+its version must equal the one in `pyproject.toml`, and `CHANGELOG.md` must have that entry.
+
+```bash
+cd clients/python
+poetry sync --with release
+out="$(mktemp -d)"
+tag=pidgey-client-python-vX.Y.Z
+poetry run ../scripts/python_release_build.sh "$tag" "$out"
+poetry run ../scripts/python_release_publish.sh --dry-run --index testpypi "$tag" "$out"
+poetry run ../scripts/python_release_publish.sh --dry-run --index pypi "$tag" "$out"
+```
+
+For a version the index already serves, it succeeds only when the served files are byte-identical
+to the local build; otherwise it fails, as the real publish would. So `0.0.0`, the placeholder,
+fails.
+
+## Rerun a failed PyPI publish
+
+Use **Rerun from failed** in CircleCI, not an SSH rerun, which does not get the context. A publish
+is safe to repeat: the job uploads only the files the index does not serve yet, and uploads
+nothing when it serves them all (on TestPyPI it still runs the install check).
+
+| Failure | Action |
+| --- | --- |
+| A gate of the build job (tag, version, `CHANGELOG.md`, `twine check`, file lists, smoke check) | Nothing was published. Fix it in a new commit on `main`, then delete the tag and push it on that commit. |
+| The dist folder differs from the one built from the checkout | Nothing was published. Rerun the **whole** workflow, so the files are built again. If it differs again, treat the build job as suspect and investigate. |
+| `TESTPYPI_API_TOKEN` or `PYPI_API_TOKEN` is unset, or the other index's one is set | Each context must hold only its own variable. Fix it and rerun from failed. |
+| `twine upload` fails with `403` | Check the token in that index's context: valid and scoped to `pidgey-client`. Replace it if needed (see [Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token)), then rerun from failed. |
+| Only one of the two files was uploaded | Rerun from failed: the missing one is uploaded. |
+| The index does not serve the files after 300 s, or the TestPyPI install fails | Rerun from failed. If `import pidgey_client` fails, the release is broken: fix it and release the next patch version. |
+| The index serves a file with another digest, or a file that was not built | Something else published that version, or the bytes changed. Do not delete anything; check who uploaded it (see [Rotate or revoke a PyPI token](#rotate-or-revoke-a-pypi-token) if nobody should have), then release the next patch version. |
+
+A version that reached TestPyPI cannot be rebuilt with other content, since the index refuses a
+filename twice: release the next patch version instead.
+
+## Publish a Python client release manually
+
+The **emergency path**, when CI publishing is broken: the release scripts still build and gate the
+files, and only the upload is run by hand, by the maintainer. CircleCI keeps no downloadable copy
+of the build job's files, so build them locally from a clean checkout of the release commit on
+`main`, with its CI green.
+
+1. Build and dry-run both indexes, in one shell session, as in
+   [Dry-run a Python client release locally](#dry-run-a-python-client-release-locally). If CI
+   already uploaded some files, the dry run must not report a different digest.
+2. Upload **those files** to TestPyPI, typing the token when asked (never on the command line).
+   `--skip-existing` completes a partial upload:
+
+   ```bash
+   poetry run twine upload --skip-existing --username __token__ \
+     --repository-url https://test.pypi.org/legacy/ "$out"/*
+   ```
+
+3. In a clean virtualenv, install the version from TestPyPI and import `pidgey_client`:
+
+   ```bash
+   python3 -m venv "$out.venv"
+   "$out.venv/bin/pip" install --no-deps --index-url https://test.pypi.org/simple/ \
+     pidgey-client==X.Y.Z
+   "$out.venv/bin/python" -I -c 'import pidgey_client'
+   ```
+
+4. Only if that passed, upload the same files to PyPI:
+
+   ```bash
+   poetry run twine upload --skip-existing --username __token__ \
+     --repository-url https://upload.pypi.org/legacy/ "$out"/*
+   ```
+
+5. Check `pip install pidgey-client==X.Y.Z` in another clean virtualenv.
+
+The version's tag may be pushed afterwards, on the published commit: the publish jobs then upload
+nothing, provided CI builds the same bytes.
+
+## Yank a Python client release
+
+A bad release is **yanked and fixed forward, never deleted**: PyPI does not allow a deleted
+filename to be used again. A yanked version is skipped by resolvers unless it is pinned exactly.
+
+1. On pypi.org, as the maintainer: the project `pidgey-client` → **Manage** → **Releases** → the
+   version's **Options** → **Yank**, with a reason.
+2. [Release](#release-the-python-client) a patch version.
+
+The one exception is a secret leaked inside an artifact: delete the release **and rotate the
+leaked secret**, since deleting does not undo copies already downloaded.
+
+## Rotate or revoke a PyPI token
+
+Each index has its own token (see [variables.md](variables.md#pypi-contexts)).
+
+- **Routine rotation:** create a new token on that index, scoped to `pidgey-client`, replace the
+  variable in its context, then delete the old token on the index.
+- **Leaked or suspected token:** delete it on the index **first**, then create and store a new
+  one. Check the project's release history for versions or files nobody released, yank them (see
+  [Yank a Python client release](#yank-a-python-client-release)) and check the account's security
+  history.

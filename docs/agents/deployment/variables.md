@@ -1,13 +1,15 @@
 # Variables
 
-List every CircleCI variable the deploy and the npm publish use, what it holds and its format.
+List every CircleCI variable the deploy, the npm publish and the PyPI publish use, what it holds
+and its format.
 
 ## Where they live
 
 - Every deploy variable lives **only** in the `pidgey-deploy` CircleCI context. None is set as
   a project variable, so jobs without a context (check jobs, build jobs) never see them. The
   npm publish uses at most one variable, `NPM_TOKEN`, only in the `pidgey-npm` context (see
-  [npm context](#npm-context)).
+  [npm context](#npm-context)). The PyPI publish uses one token per index, each only in its own
+  context (see [PyPI contexts](#pypi-contexts)).
 - The `pidgey-deploy` context is attached only to the deploy context jobs and restricted to
   semver-tag pipelines (see [pipeline.md](pipeline.md#context-restriction)).
 - "Pass secrets to builds from forked pull requests" stays **off** in the project settings.
@@ -15,7 +17,7 @@ List every CircleCI variable the deploy and the npm publish use, what it holds a
   placeholders such as `<live>` and `<domain>`.
 
 `CODACY_PROJECT_TOKEN` is the only project-level variable; it is used by the coverage upload,
-not by the deploy or the npm publish.
+not by the deploy or the publishing of packages.
 
 ## npm context
 
@@ -41,6 +43,26 @@ restrictions decide who can publish, in both [modes](pipeline.md#npm-publish-cha
   [operations.md](operations.md#set-up-trusted-publishing)).
 - "Pass secrets to builds from forked pull requests" stays off: with it, CircleCI would also
   create OIDC tokens for forked builds.
+
+## PyPI contexts
+
+`pidgey-testpypi` is attached only to `python_publish_testpypi`, and `pidgey-pypi` only to
+`python_publish_pypi`, with the restrictions in
+[pipeline.md](pipeline.md#context-restriction). The maintainer creates both, with their tokens,
+for the first release (#355).
+
+| Context | Variable | Holds | Used by |
+| --- | --- | --- | --- |
+| `pidgey-testpypi` | `TESTPYPI_API_TOKEN` | A TestPyPI API token scoped to the project `pidgey-client`. **Secret.** | `python_release_publish.sh --index testpypi`. |
+| `pidgey-pypi` | `PYPI_API_TOKEN` | A PyPI API token scoped to the project `pidgey-client`. **Secret.** | `python_release_publish.sh --index pypi`. |
+
+- Each context holds **only** its own variable. The publish script fails when the other index's
+  variable is set, even to an empty value.
+- Neither is ever a project variable, so the build job, which runs third-party code, never gets
+  one.
+- The tokens are **project-scoped**, never account-wide. They are long-lived; rotation and
+  revocation are in [operations.md](operations.md#rotate-or-revoke-a-pypi-token).
+- "Pass secrets to builds from forked pull requests" stays off.
 
 ## Deploy context variables
 
