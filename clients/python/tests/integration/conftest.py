@@ -172,8 +172,9 @@ def integration() -> Integration:
     try:
         return _seed(url, mailpit_url)
     except SeedError as error:
-        # No traceback: the frames of the seed hold the cookies.
-        pytest.fail(f"integration seed: {error}", pytrace=False)
+        failure = f"integration seed: {error}"
+    # Outside the ``except`` block and with no traceback: the frames of the seed hold the cookies.
+    pytest.fail(failure, pytrace=False)
 
 
 @pytest.fixture
