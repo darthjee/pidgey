@@ -61,14 +61,11 @@ Every option of `PidgeyClient` is a keyword argument.
 | `token` | required | An API token with the `send` scope: at least 16 visible ASCII characters. Surrounding whitespace is stripped. |
 | `base_url` | required | The `http` or `https` URL of Pidgey, in visible ASCII, without user, password, query or fragment. A path prefix is kept. |
 | `allow_insecure_http` | `False` | Allows `http` to a host that is not the local machine. |
-| `max_retries` | `2` | A non-negative `int`. |
-| `retry_delay` | `0.5` | Seconds, zero or more. |
-| `retry_ambiguous` | `False` | A `bool`. |
+| `max_retries` | `2` | How many times `send` retries after the first attempt, as a non-negative `int`. `0` turns retries off. |
+| `retry_delay` | `0.5` | Seconds, zero or more, waited before the first retry. The wait doubles each time, up to 8 s. |
+| `retry_ambiguous` | `False` | Also retries failures that may have delivered the message ([Retries](#retries)). |
 | `timeout` | `30.0` | Seconds allowed to one request, from the connection to the last byte of the answer. |
 | `total_timeout` | `None` | Seconds allowed to the whole `send`; `None` for no other bound than `timeout`. |
-
-`max_retries`, `retry_delay` and `retry_ambiguous` are validated but have no effect yet: this
-version makes one request per `send`.
 
 ## Errors
 
@@ -97,6 +94,51 @@ for as long as it keeps the key.
 
 A `KeyboardInterrupt`, `SystemExit` or any other exception that is not an `Exception` propagates
 as is. Delivery is then unknown.
+
+## Retries
+
+`send` retries, at most `max_retries` times, the failures that are safe to repeat. By default
+these delivered nothing:
+
+- a connection that could not be opened (`NETWORK_ERROR` with `possibly_sent=False`);
+- `SMTP_CONNECTION_FAILED` and `SMTP_TEMPORARY_FAILURE`;
+- an `SMTP_*` code this version does not know, on a `503`.
+
+`retry_ambiguous=True` adds the transient failures that may have delivered the message
+(`possibly_sent=True`): a connection that failed after the request was written, `SMTP_TIMEOUT`,
+and an unknown `SMTP_*` code on a `504`. Turn it on only when an occasional duplicate is better
+than a lost message.
+
+Nothing else is retried, whatever the options: for example `VALIDATION_FAILED`, `SMTP_REJECTED`,
+`SMTP_AUTH_FAILED`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, a `500` or an
+`INVALID_RESPONSE`.
+
+Every attempt of one `send` carries the same body and the same `Idempotency-Key`. When Pidgey
+already holds the answer for that key, it replays it instead of sending again, and `replayed` is
+`True`.
+
+The wait before the n-th retry is `retry_delay * 2 ** (n - 1)` seconds, capped at 8, with no
+jitter. When the retries stop, the last error is raised, with `possibly_sent=True` if any attempt
+may have delivered the message.
+
+### How long a `send` can take
+
+With the defaults, a `send` can block for about 91.5 s: three attempts of 30 s each, plus waits of
+0.5 s and 1 s. That is longer than the 30 s after which gunicorn kills a worker by default. Where
+a request waits for the email, bound the whole call:
+
+```python
+client = PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"],
+    base_url="https://pidgey.example.com",
+    timeout=10,
+    total_timeout=25,
+)
+```
+
+No wait and no new attempt starts when `total_timeout` leaves no room for it; the last error is
+then raised. Neither timeout bounds the name resolution
+([Timeouts and connections](#timeouts-and-connections)).
 
 ## Security
 
