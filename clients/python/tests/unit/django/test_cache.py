@@ -7,10 +7,12 @@ import threading
 from http.client import HTTPConnection
 
 import pytest
+from django.conf import settings
 from django.core.mail import send_mail
 from django.test import override_settings
 
 from pidgey_client import PidgeyClient
+from pidgey_client._secret import _Secret
 from pidgey_client.django import EmailBackend
 from pidgey_client.django._cache import _CACHE, _SALT, token_digest
 from tests.support.fixtures import MESSAGE, SUCCESS, TOKEN
@@ -74,11 +76,37 @@ def test_an_unhashable_key_is_a_miss():
     assert _CACHE.get(([30],)) is None
 
 
+def digest(token: object) -> bytes:
+    return token_digest(_Secret(token))
+
+
 def test_the_digest_is_keyed_and_never_raises():
-    assert token_digest(TOKEN) == hmac.new(_SALT, TOKEN.encode(), "sha256").digest()
-    assert token_digest(TOKEN) != token_digest(f"{TOKEN}0")
-    assert token_digest(8) == b""
-    assert len(token_digest("\udcff")) == 32
+    assert digest(TOKEN) == hmac.new(_SALT, TOKEN.encode(), "sha256").digest()
+    assert digest(TOKEN) != digest(f"{TOKEN}0")
+    assert digest(f" {TOKEN}\n") == digest(TOKEN)  # the client strips it too
+    assert digest(8) == hmac.new(_SALT, b"", "sha256").digest()  # held as ""
+    assert len(digest("\udcff")) == 32
+
+
+def test_a_token_changed_during_the_lookup_is_not_cached_under_the_old_one(server, monkeypatch):
+    lookup = _CACHE.get
+
+    def change_then_look_up(key: tuple[object, ...]) -> PidgeyClient | None:
+        settings.PIDGEY_TOKEN = "pdg_example9876543210"
+        return lookup(key)
+
+    server.expect(respond(200, SUCCESS))
+    with override_settings(PIDGEY_BASE_URL=server.base_url, PIDGEY_TOKEN=TOKEN):
+        with monkeypatch.context() as patch:
+            patch.setattr(_CACHE, "get", change_then_look_up)
+            client = EmailBackend()._client
+
+        client.send(**MESSAGE)
+        settings.PIDGEY_TOKEN = TOKEN
+        assert EmailBackend()._client is client
+
+    assert server.requests[0].headers["Authorization"] == f"Bearer {TOKEN}"
+    assert [key[-1] for key in _CACHE._state.entries] == [digest(TOKEN)]
 
 
 def test_no_key_holds_the_token():

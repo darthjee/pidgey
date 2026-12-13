@@ -1,7 +1,9 @@
 """A process-wide, fork-safe LRU cache of the clients the backends share.
 
 A backend is built per ``send_mail``: a client of its own would pay a new connection for
-every email. The token never comes in here: a key holds only its keyed digest.
+every email. No key holds the token, only its keyed digest. The token is still in this module
+in two places: inside the cached clients, each in the wrapper its ``PidgeyClient`` keeps, and,
+bound to no name, in ``token_digest`` while the digest is computed.
 """
 
 from __future__ import annotations
@@ -14,19 +16,19 @@ import threading
 from collections import OrderedDict
 
 from pidgey_client import PidgeyClient
+from pidgey_client._secret import _Secret
 
 _SALT = secrets.token_bytes(32)
 
 
-def token_digest(token: object) -> bytes:
-    """The keyed digest of a token, to tell clients apart without keeping it.
+def token_digest(secret: _Secret) -> bytes:
+    """The keyed digest of a held token, to tell clients apart without keeping it.
 
-    Never raises: a token the client refuses (not a ``str``, or one UTF-8 cannot encode)
-    must reach the constructor, and no error report may quote a part of it.
+    Never raises, so a value the client refuses reaches the constructor, and no error report
+    quotes a part of it: one that is not a ``str`` is held as ``""``, and ``surrogatepass``
+    encodes what UTF-8 cannot.
     """
-    if not isinstance(token, str):
-        return b""
-    return hmac.new(_SALT, token.encode("utf-8", "surrogatepass"), hashlib.sha256).digest()
+    return hmac.new(_SALT, secret.value().encode("utf-8", "surrogatepass"), hashlib.sha256).digest()
 
 
 class _State:

@@ -4,6 +4,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import pytest
+from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import get_connection
 from django.test import override_settings
@@ -216,6 +217,31 @@ def test_equal_values_of_different_types_give_two_clients():
         assert EmailBackend(timeout=5)._client is not EmailBackend(timeout=5.0)._client
 
 
+def test_the_token_setting_is_read_once(monkeypatch):
+    read: list[str] = []
+
+    class Recorded:
+        def __getattr__(self, name: str) -> Any:
+            read.append(name)
+            return getattr(settings, name)
+
+    monkeypatch.setattr(_settings, "settings", Recorded())
+
+    with override_settings(PIDGEY_BASE_URL=SECURE_URL, PIDGEY_TOKEN=TOKEN):
+        EmailBackend()  # builds the client
+        EmailBackend()  # finds it
+
+    assert read.count("PIDGEY_TOKEN") == 2
+
+
+def test_a_padded_token_shares_the_client_of_the_stripped_one():
+    with override_settings(PIDGEY_BASE_URL=SECURE_URL, PIDGEY_TOKEN=TOKEN):
+        client = EmailBackend()._client
+
+        with override_settings(PIDGEY_TOKEN=f" {TOKEN}\n"):
+            assert EmailBackend()._client is client
+
+
 def reported_variables(error: BaseException) -> list[tuple[str, str, str]]:
     """``(function, name, value)`` of every frame variable in Django's debug report."""
     reporter = ExceptionReporter(None, type(error), error, error.__traceback__)
@@ -232,9 +258,13 @@ def test_the_token_setting_is_cleansed_in_reports(pidgey):
     assert safe["PIDGEY_TOKEN"] == SafeExceptionReporterFilter.cleansed_substitute
 
 
-def test_a_debug_report_of_a_refused_setting_shows_no_token():
+@pytest.mark.parametrize("debug", [False, True])
+def test_a_debug_report_of_a_refused_setting_shows_no_token(debug):
+    """With ``DEBUG`` on, ``@sensitive_variables`` hides nothing: no local may hold the token."""
     with (
-        override_settings(PIDGEY_BASE_URL=SECURE_URL, PIDGEY_TOKEN=TOKEN, PIDGEY_TIMEOUT=0),
+        override_settings(
+            DEBUG=debug, PIDGEY_BASE_URL=SECURE_URL, PIDGEY_TOKEN=TOKEN, PIDGEY_TIMEOUT=0
+        ),
         pytest.raises(ImproperlyConfigured) as raised,
     ):
         EmailBackend()
