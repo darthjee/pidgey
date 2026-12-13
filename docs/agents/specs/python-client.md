@@ -116,16 +116,16 @@ Django setting `PIDGEY_TOTAL_TIMEOUT` (#277, [django.md](python-client/django.md
 CI is decided (#281, [testing.md > CI](python-client/testing.md#ci)); it adds a Python-version
 split of Django in the development group and `coverage lcov` in `python_checks.sh`. The release
 flow is decided (#282, [packaging.md > Releases](python-client/packaging.md#releases)): publish
-mechanism, tag, job chain, release scripts, changelog, versioning, rollback and first release.
+mechanism, tag, job chain, release scripts, changelog, versioning, rollback and first release;
+executor decided by #285
+([packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain)).
 The performance and security considerations are decided (#283): token secrecy (the wrapped token,
 frame-free cause chains, redaction of the raw, JSON-escaped and URL-encoded forms), a
 lock-protected and fork-safe connection pool, the 64 KiB response cap, `PIDGEY_TOKEN` as the only
 token source, debug-report filtering and a bounded (LRU) process-wide client cache for the Django
 backend. The specialist agent is decided (#284, [agent.md](python-client/agent.md)).
 
-| Issue | Question | File |
-| --- | --- | --- |
-| #282 follow-up | Which executor image runs `python_release_build` and the publish jobs, and is it pinned by digest? | [packaging.md > Trigger and job chain](python-client/packaging.md#trigger-and-job-chain) |
+No decision is pending.
 
 ## Conventions
 

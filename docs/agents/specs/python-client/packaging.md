@@ -534,13 +534,18 @@ files of `dist/`. The upload after a `404` also uses `--skip-existing`.
 **Why:** a check on the version alone would skip a wheel-only partial upload forever on rerun,
 leaving the sdist unpublished.
 
-**Pending decision** (#282 follow-up): the executor image of `python_release_build` and of the
-publish jobs, and whether it is pinned by digest. The existing decisions do not settle it:
-[testing.md](testing.md#images) keeps "the digest pin for the release executor" without naming a
-Python one, and the npm publish job's digest-pinned image
-([clients.md](../../clients.md#supply-chain)) is Node-specific. It must provide Poetry 2, Python,
-`git` and `curl`, take `twine` from the `release` group, and run as the `circleci` user. Its
-Poetry must bundle a `poetry-core` within `>=2.0,<3` (see "Build tools of the rebuild" above).
+**Decision** (#285): `python_release_build` and both publish jobs share one executor, the house
+image `darthjee/circleci_django:0.2.0`, pinned by its multi-arch index digest in
+`.circleci/config.yml`, run as the `circleci` user. Its Python 3.12 and Poetry 2.5.1 are the ones
+the tests use ([testing.md](testing.md#images)), and `twine` comes from the locked `release`
+group.
+
+- **One shared executor** keeps the byte-identical check meaningful, as the Node release does
+  ([clients.md](../../clients.md#supply-chain)).
+- The image must keep providing Poetry 2, Python, `git` and `curl`, and its Poetry must bundle a
+  `poetry-core` within `>=2.0,<3` (see "Build tools of the rebuild" above).
+
+**Rejected:** a stock `cimg/python` image (a second toolchain to track).
 
 ### Release scripts and their tests
 
