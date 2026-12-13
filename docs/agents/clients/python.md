@@ -8,8 +8,10 @@ and `__version__` are built, `send` [retries](#retries) as the spec decides (`ma
 `retry_delay`, `retry_ambiguous` and `total_timeout` across the attempts), and
 [`pidgey_client.django`](#django-backend) sends Django's email. The backend has no shared client or
 token hygiene yet (#363, and no release ships without it). [Integration tests](#integration-tests)
-prove the library and the backend against a real Pidgey; there is no smoke check or release (#353)
-yet. The package is at version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker and
+prove the library and the backend against a real Pidgey. The [release scripts](#release-scripts),
+the `CHANGELOG.md` and the offline build smoke check are built, but no CircleCI job releases the
+package yet (#354), so only the yanked `0.0.0` name placeholder is on PyPI. The package is at
+version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker and
 has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
@@ -135,7 +137,15 @@ failure:
    are optional);
 5. the unit tests with pytest under coverage, which must reach **100 %** of lines and branches
    (the [integration tests](#integration-tests) are not collected, but are linted and type-checked);
-6. an LCOV report, written to `clients/python/coverage/lcov.info`.
+6. an LCOV report, written to `clients/python/coverage/lcov.info`;
+7. the changelog heading: `clients/python/CHANGELOG.md` must have a `## X.Y.Z` heading (alone or
+   followed by a space and more text) for the current `pyproject.toml` version, so a version bump
+   adds its heading in the same change;
+8. the build smoke check, `clients/scripts/python_smoke_test.sh`
+   ([below](#build-smoke-check));
+9. the tests of the [release scripts](#release-scripts),
+   `clients/scripts/test/python_release_scripts_test.sh`, offline, with stubbed `twine` and
+   `curl`.
 
 No source file is rewritten. The tools are pinned by `poetry.lock` and configured in
 `clients/python/pyproject.toml`. Besides the lint, type, test and coverage tools, the development
@@ -147,6 +157,7 @@ dependencies are:
 | `django` | The Django backend and its tests: `==5.2.20` below Python 3.12, `==6.1.4` from 3.12. |
 | `django-stubs` | Types `pidgey_client.django` for mypy, without the mypy plugin: `==5.2.9` below Python 3.12, `==6.1.3` from 3.12. |
 | `jsonschema` | The contract test validates request bodies and response fixtures against the OpenAPI document. |
+| `poetry-core` | The build backend, within the `[build-system]` range: the smoke check builds a wheel from the sdist without build isolation, so with no package index. |
 | `trustme` | Throwaway certificates for the TLS tests against the local server. |
 
 Both `make clients-python-checks` (which `make tests` also runs) and the CircleCI job
@@ -156,6 +167,92 @@ Both `make clients-python-checks` (which `make tests` also runs) and the CircleC
   ([docker/compose.md](../docker/compose.md)).
 - `clients_python_checks` runs it on Python 3.11, 3.12 and 3.15, then fails if the working tree
   changed. The Codacy coverage upload is done by the 3.12 job only.
+
+### Build smoke check
+
+It takes no argument, needs no network and works in temporary folders. It builds the sdist and the
+wheel and checks:
+
+- their members against the [expected-file lists](#package-contents);
+- the wheel, installed offline **with** its dependencies into a clean virtualenv: any runtime
+  dependency would fail the install. `pidgey_client` imports, `__version__` matches the installed
+  metadata, `django` is not imported, and `import pidgey_client.django` raises `ImportError` with
+  the install hint;
+- the sdist: a wheel built from it offline has the same members as the built one, and installs and
+  imports in a second clean virtualenv;
+- the wheel metadata: the `django` extra declaring `django>=5.2`, and no unconditional
+  dependency.
+
+## Package contents
+
+The wheel and the sdist must hold exactly the files the committed lists name.
+`clients/python/wheel-files.txt` and `clients/python/sdist-files.txt` hold one member path per
+line, sorted with `LC_ALL=C sort`, with no blank lines. The paths are normalised, so a version bump
+needs no list change:
+
+- `pidgey_client-<version>` inside a path is written `pidgey_client-VERSION`
+  (`pidgey_client-VERSION.dist-info/METADATA`);
+- the sdist's leading `pidgey_client-<version>/` folder is stripped.
+
+Both lists include the `py.typed` marker. The smoke check compares them, and so does the
+[release build](#release-scripts); any file added or missing fails and prints the diff. Why: a
+build configuration alone does not stop a file from slipping into a package unnoticed, such as a
+secret or a test.
+
+When the package legitimately gains or loses a file, regenerate both lists from `clients/python/`
+and review the diff by hand. With no tooling on the host, run them in a shell of the service
+(`docker compose run --rm clients_python bash`, then `cd clients/python`):
+
+```sh
+out="$(mktemp -d)" && poetry build -o "$out"
+python3 -c 'import re,sys,zipfile; print("\n".join(re.sub(r"pidgey_client-\d+\.\d+\.\d+", "pidgey_client-VERSION", n) for n in zipfile.ZipFile(sys.argv[1]).namelist()))' "$out"/*.whl | LC_ALL=C sort > wheel-files.txt
+python3 -c 'import re,sys,tarfile; print("\n".join(re.sub(r"pidgey_client-\d+\.\d+\.\d+", "pidgey_client-VERSION", n.split("/", 1)[1]) for n in tarfile.open(sys.argv[1]).getnames()))' "$out"/*.tar.gz | LC_ALL=C sort > sdist-files.txt
+rm -rf "$out"
+```
+
+If an unexpected file appears, narrow the package contents instead of accepting it in the list.
+
+## Release scripts
+
+In `clients/scripts/`. They are the bodies of the release jobs that #354 adds to CircleCI, and
+also run locally. The reasons behind the chain are in the
+[release spec](../specs/python-client/packaging.md#releases). A release tag is
+`pidgey-client-python-vX.Y.Z`, with no pre-, post- or dev-release.
+
+| Script | Does |
+| --- | --- |
+| `python_release_build.sh <tag> <out_dir>` | Checks that the tag version equals the `pyproject.toml` one and has a changelog heading, builds with `SOURCE_DATE_EPOCH` set to the `HEAD` commit time (so a rebuild gives the same bytes), runs `twine check --strict`, the [expected-file lists](#package-contents) and the [smoke check](#build-smoke-check), then writes exactly one wheel and one sdist into `<out_dir>`, which must be missing or empty. |
+| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | Publishes the files of `<dist_dir>` to one index, as below. |
+| `python_release_lib.sh` | Sourced, never run: the tag, version, changelog, build and file-list checks. |
+| `test/python_release_scripts_test.sh` | Tests the build and publish scripts offline, with stubs. |
+
+`twine` comes from the optional `release` dependency group, which a plain `poetry sync` does not
+install, and is called as found on `PATH`. Locally, from `clients/python/`:
+
+```sh
+poetry sync --with release
+poetry run ../scripts/python_release_build.sh <tag> <out_dir>
+```
+
+**Tokens.** `--index testpypi` uses `TESTPYPI_API_TOKEN` and `--index pypi` uses `PYPI_API_TOKEN`.
+The script fails if the other index's variable is set to any value, even empty, dry run included;
+outside a dry run it also fails if its own is unset or empty. The token reaches only `twine`, in
+its environment (`TWINE_USERNAME=__token__`, `TWINE_PASSWORD`).
+
+**Publish.** In order:
+
+1. The tag and version gates, and `<dist_dir>` holding exactly the expected wheel and sdist.
+2. A rebuild from the checkout, which must be byte-identical to `<dist_dir>`.
+3. The files the index already serves for the version are compared with `<dist_dir>`, by name and
+   `sha256` ([partial-upload rule](../specs/python-client/packaging.md#partial-upload-rule)): all
+   served and equal is a no-op success; a different digest, a served file that `<dist_dir>` lacks
+   or an unexpected answer fails; otherwise the missing files are to be uploaded.
+4. With `--dry-run`, it stops here: no token is needed, and nothing is uploaded or waited for.
+5. `twine upload --skip-existing`, then a wait until the index serves every file with its digest,
+   polled every 10 s for at most 300 s (`PYTHON_RELEASE_WAIT_INTERVAL`,
+   `PYTHON_RELEASE_WAIT_TIMEOUT`).
+6. On TestPyPI only, the version is installed from there into a clean virtualenv with `--no-deps`
+   and imported.
 
 ## Integration tests
 

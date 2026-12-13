@@ -139,8 +139,13 @@ image combining the two runtimes.
      `checks.sh`). They run before the tests: they are fast and catch most mistakes.
   4. the tests and coverage (`coverage run -m pytest`, then `coverage report`,
      [testing.md](testing.md#coverage), then `coverage lcov -o coverage/lcov.info` for the Codacy
-     upload, [testing.md](testing.md#coverage-upload)), then the build smoke check
-     `clients/scripts/python_smoke_test.sh` ([testing.md](testing.md#build-smoke-check)).
+     upload, [testing.md](testing.md#coverage-upload));
+  5. the changelog heading for the current `pyproject.toml` version
+     ([packaging.md > Changelog](packaging.md#changelog));
+  6. the build smoke check `clients/scripts/python_smoke_test.sh`
+     ([testing.md](testing.md#build-smoke-check));
+  7. the release script tests `clients/scripts/test/python_release_scripts_test.sh`
+     ([packaging.md > Release scripts and their tests](packaging.md#release-scripts-and-their-tests)).
 - It is a separate script because it runs in another image; `checks.sh` stays Node-only.
 - **`make clients-python-checks`** runs
   `docker compose run --rm clients_python clients/scripts/python_checks.sh`.

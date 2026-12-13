@@ -274,13 +274,17 @@ client's module with `monkeypatch`.
 
 ### Build smoke check
 
+**Status:** built (#353) and described in
+[clients/python.md](../../clients/python.md#build-smoke-check).
+
 **Decision:** `clients/scripts/python_smoke_test.sh`, run by `python_checks.sh` after the tests
 and coverage, offline, in the `clients_python` container. It needs no network and no package
 index:
 
 1. `poetry build` the sdist and the wheel into a temporary folder.
 2. **Expected-file lists:** compare the sorted member names of the wheel and of the sdist (with
-   the `pidgey_client-<version>` prefix stripped, so a version bump needs no list change) with
+   `pidgey_client-<version>` replaced by `pidgey_client-VERSION` and the sdist's top folder
+   stripped, so a version bump needs no list change) with
    the committed `clients/python/wheel-files.txt` and `clients/python/sdist-files.txt`. These are
    the counterpart of Node's `pack-files.txt`, regenerated with a documented one-liner. They also
    guard the release (decided by #282, [packaging.md > Releases](packaging.md#trigger-and-job-chain)).
@@ -387,7 +391,7 @@ backend's tests run with Django 5.2 on the Python floor (3.11) and with the newe
 on the newest Python.
 
 Of the jobs below, `clients_python_checks` is built, with its `.circleci/config.yml` entry and
-`python_checks.sh` (without the later [smoke check](#build-smoke-check)), and so are the
+`python_checks.sh` (with its [smoke check](#build-smoke-check)), and so are the
 [changes to `clients_integration`](#integration-in-ci). The remaining
 `.circleci/config.yml`, `python_checks.sh` and `pyproject.toml` changes belong to the
 implementation work of the epic. The PyPI release and

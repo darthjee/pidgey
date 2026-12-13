@@ -416,7 +416,15 @@ PyPI. Each token is kept in its own restricted CircleCI context (`pidgey-testpyp
 - The tokens are **project-scoped** to `pidgey-client`, which is possible because the
   [placeholder](#name-reservation) creates the project. The contexts are restricted to the
   maintainer and to tag pipelines. No token is committed or available to a pull request.
-- The PyPI token is never in the TestPyPI job, and the reverse.
+- The variables are `TESTPYPI_API_TOKEN` (context `pidgey-testpypi`, used by
+  `--index testpypi`) and `PYPI_API_TOKEN` (context `pidgey-pypi`, used by `--index pypi`).
+- The PyPI token is never in the TestPyPI job, and the reverse. The publish script reads only the
+  selected index's variable:
+  - it fails if the other index's variable is set to any value, the empty string included, dry
+    run included;
+  - outside a dry run it fails if the selected one is unset or empty;
+  - the token reaches `twine` only as `TWINE_USERNAME=__token__` and `TWINE_PASSWORD` in the
+    environment.
 - Tokens are rotated by hand; the runbook covers rotation and revocation
   ([Docs updated later](#docs-updated-later)).
 - **Known gap:** no PEP 740 attestations, the same as the npm packages, which have no provenance.
@@ -464,19 +472,42 @@ independently).
      ([testing.md](testing.md#build-smoke-check), #279);
    - the persist of `dist/` to the workspace.
 2. `python_publish_testpypi`, with context `pidgey-testpypi`. It rebuilds a reference from the
-   checkout and requires byte-identical artifacts. If the version is already on TestPyPI, it ends
-   as a no-op. Otherwise it uploads, waits until TestPyPI serves the version, then installs it from
+   checkout and requires byte-identical artifacts. Then it applies the
+   [partial-upload rule](#partial-upload-rule) to TestPyPI: unless that ends the job (no-op or
+   failure), it uploads, waits until TestPyPI serves the files, then installs the version from
    TestPyPI into a clean environment with `--no-deps` and imports `pidgey_client`.
 3. `python_publish_pypi`, with context `pidgey-pypi`. It requires the TestPyPI job and runs the
-   same byte check. If the version is already on PyPI, it ends as a no-op. Otherwise it uploads and
-   waits until PyPI serves the version.
+   same byte check. Then it applies the same rule to PyPI: unless that ends the job, it uploads
+   and waits until PyPI serves the files.
 
 - TestPyPI runs **on every release**, as [Decided](#decided) already says ("dry run before the
   release on PyPI"); it is not a one-off rehearsal.
-- Like npm, a rerun after a successful upload stops at the "already served" check.
+- Like npm, a rerun after a successful upload stops at the "already served" check. A rerun after a
+  partial upload completes it.
 - **Why the byte check:** the build job runs third-party code (the build backend) without a
   secret, while the publish jobs hold one. In the publish jobs the rebuild runs with the token
   removed from its environment and with the build tools installed from `poetry.lock`.
+
+#### Partial-upload rule
+
+A version is two files, so an index can hold only part of it. The publish script reads
+`GET <json base>/pidgey-client/<version>/json`, where the base is `https://test.pypi.org/pypi` or
+`https://pypi.org/pypi`:
+
+| Answer | Outcome |
+| --- | --- |
+| `404` | Nothing is served: upload, then wait. |
+| `200`, every `dist/` file served with the same digest | No-op success. |
+| `200`, a served file with a digest other than the local one | Fail. |
+| `200`, a served filename missing from `dist/` | Fail. |
+| `200`, otherwise (only some files served, all matching) | `twine upload --skip-existing` of the `dist/` files, which adds the missing ones, then wait. |
+| Any other status, or JSON that does not parse | Fail. |
+
+The served files are the `urls[].filename` and `urls[].digests.sha256` pairs, compared with the
+files of `dist/`. The upload after a `404` also uses `--skip-existing`.
+
+**Why:** a check on the version alone would skip a wheel-only partial upload forever on rerun,
+leaving the sdist unpublished.
 
 **Pending decision** (#282 follow-up): the executor image of `python_release_build` and of the
 publish jobs, and whether it is pinned by digest. The existing decisions do not settle it:
@@ -491,17 +522,25 @@ and `twine` (from the `release` group), and run as the `circleci` user.
 conventions (`set -euo pipefail`, `fail()`, no shell tracing, logic in scripts so it also runs
 locally).
 
+**Status:** the scripts and their tests are built (#353) and described in
+[clients/python.md](../../clients/python.md#release-scripts). The CircleCI jobs that call them are
+not (#354).
+
 | Script | Role |
 | --- | --- |
 | `python_release_lib.sh` | Sourced, never run. Reads the tag, checks the `pyproject.toml` version, and builds reproducibly. |
 | `python_release_build.sh <tag> <out_dir>` | The build job: tag, version and changelog gates, build, `twine check`, expected-file lists, smoke check. |
-| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | The publish jobs: rebuilds and compares bytes, checks "already served" through the JSON API (`/pypi/pidgey-client/<v>/json`), uploads with `twine` using `TWINE_USERNAME=__token__` and the token from the environment, then waits until the index serves the version. It fails if the wrong index's token is present. `--dry-run` needs no token and skips the upload and the wait. |
-| `test/python_release_scripts_test.sh` | Tests of the gates, the "already served" no-op, the wrong-token refusal and the dry run, using stub `twine` and `curl`. Run by `clients/scripts/python_checks.sh` ([development.md](development.md#makefile-targets-and-scripts), #278). |
+| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | The publish jobs: rebuilds and compares bytes, compares the files the index serves with `dist/` ([partial-upload rule](#partial-upload-rule)), uploads with `twine` using `TWINE_USERNAME=__token__` and the token from the environment, then waits until the index serves every file with its digest. On TestPyPI it then runs the install check. It fails if the other index's token variable is set ([Publish mechanism](#publish-mechanism)). `--dry-run` needs no token and skips the upload and the wait. |
+| `test/python_release_scripts_test.sh` | Tests of the gates, the "already served" no-op, a partial upload, a digest mismatch, an extra served file, the wait timeout, the wrong-token refusal and the dry run, using stub `twine` and `curl`. Run by `clients/scripts/python_checks.sh` ([development.md](development.md#makefile-targets-and-scripts), #278). |
 
 - **The npm scripts are not extended:** `release_lib.sh` is npm-specific (`node -p`, `npm pack`,
   `pack_cli.sh`).
 - `twine` lives in a Poetry dependency group of its own (`release`), locked in `poetry.lock`. The
   publish jobs install that group only.
+- The scripts call `twine` as found on `PATH`, so the tests can stub it.
+- The wait polls every 10 s and gives up after 300 s. `PYTHON_RELEASE_WAIT_INTERVAL` and
+  `PYTHON_RELEASE_WAIT_TIMEOUT` override both, so the tests can run the timeout case quickly. The
+  CircleCI publish jobs need a `no_output_timeout` above the bound (#354).
 
 ### Changelog
 
