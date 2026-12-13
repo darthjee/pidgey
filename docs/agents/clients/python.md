@@ -3,11 +3,11 @@
 The Python library for Pidgey's `/v1` API, the package `pidgey-client` (imported as
 `pidgey_client`), in `clients/python/`.
 
-**Status: library core.** `PidgeyClient`, `PidgeyError` and `__version__` are built. Each `send`
-makes **one attempt**: there are no retries until #350, so `max_retries`, `retry_delay` and
-`retry_ambiguous` are validated but have no effect. There is no Django backend (#351), integration
-test (#352), smoke check or release (#353) yet. The package is at version `0.0.0`, requires Python
-3.11 or later, ships a `py.typed` marker and has no runtime dependencies.
+**Status: library core with retries.** `PidgeyClient`, `PidgeyError` and `__version__` are built,
+and `send` [retries](#retries) as the spec decides (`max_retries`, `retry_delay`, `retry_ambiguous`
+and `total_timeout` across the attempts). There is no Django backend (#351), integration test
+(#352), smoke check or release (#353) yet. The package is at version `0.0.0`, requires Python 3.11
+or later, ships a `py.typed` marker and has no runtime dependencies.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
 `clients/python/README.md`, which is also the PyPI long description.
@@ -20,8 +20,9 @@ In `clients/python/src/pidgey_client/`. Only the three names exported by `__init
 | --- | --- |
 | `__init__.py` | Exports `PidgeyClient`, `PidgeyError` and `__version__`. |
 | `_version.py` | The `__version__` literal, kept equal to `pyproject.toml` by a test. |
-| `_client.py` | `PidgeyClient` (constructor, `send`, `close`, context manager), the `SendResult` type, the classification of failures and the building of `PidgeyError`. |
+| `_client.py` | `PidgeyClient` (constructor, `send` with its retry loop and deadlines, `close`, context manager), the `SendResult` type, the classification of failures and the building of `PidgeyError`. |
 | `_options.py` | Validation of the options and of the `send` arguments, the `base_url` parsing, the cleartext rule and the JSON request body. |
+| `_retry.py` | The retry decision and the backoff delay, as two pure functions mirroring `retry.js` of the Node.js client. |
 | `_errors.py` | `PidgeyError`, the client-local codes and the clearing and redaction of the cause chain. |
 | `_secret.py` | The wrapper holding the token and its redaction forms. |
 | `_pool.py` | The lock-protected, fork-safe pool of idle connections and the stale-connection check. |
@@ -34,11 +35,45 @@ Facts of the built client beyond the spec:
 
 - `base_url` must be visible ASCII.
 - A leading byte order mark in a response is ignored.
-- The name resolution is not bounded by `timeout`.
+- The name resolution is not bounded by `timeout` or `total_timeout`.
 - The token is also redacted from the messages of the cause chain, because `http.client` can quote
   what a server answered (a bad status line).
 - `send` has no `integration` argument: the generated `SendMessageRequest` lists the
   [selector](../api/endpoints/sending.md#request-selector), but the client never sends it.
+
+### Retries
+
+`send` makes at most `max_retries + 1` attempts (3 by default), all with the same body bytes and
+`Idempotency-Key`. Which failures are retried follows the
+[decision order of the spec](../specs/python-client/errors-and-retry.md#retry-policy-and-idempotency-key):
+by default only transient failures that delivered nothing, and with `retry_ambiguous` also the
+transient ones that may have delivered. The wait before retry *n* (1-based) is
+`min(retry_delay * 2**(n-1), 8.0)` seconds, through `time.sleep`, with no jitter. No state of the
+loop is kept on the client, so sharing it across threads is unaffected.
+
+Deadlines:
+
+- Each attempt has its own `timeout` deadline, cut to the `total_timeout` deadline of the call when
+  that is sooner. The first attempt is always made.
+- No wait starts when the time left of `total_timeout` is less than **or equal to** the delay: the
+  attempt after it would have no time.
+- No retry starts when no time is left after the wait (an oversleep, or a `retry_delay` of `0`).
+
+Outcome:
+
+- The error raised is always the **last** attempt's, whether it is not retryable, the retries ran
+  out or `total_timeout` stopped the loop.
+- Its `possibly_sent` is `True` if **any** attempt may have delivered the message.
+- Its `__cause__` is that of the last attempt. Earlier errors and causes are dropped, not chained.
+
+Where the code differs from the letter of Node's `retry.js` or of the spec, with no difference in
+behaviour from the spec:
+
+- The backoff bounds `retry_delay` to 8 s and the exponent to 64 **before** the product, so no
+  accepted option (a huge `max_retries` or `retry_delay`) raises `OverflowError`; Node gets
+  `Infinity` and caps it.
+- `UNKNOWN_INTEGRATION` is in the never-retried set, as in Node, although the spec's list omits it:
+  no later step would retry it.
 
 ## Checks
 
