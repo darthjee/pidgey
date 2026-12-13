@@ -137,6 +137,31 @@ a public repository), but a second CI system, which would split the release gate
 the publish setup, was rejected when the mechanism was chosen (#223) and again with the switch
 to trusted publishing (#266).
 
+## PyPI publishing from CI not exercised yet
+
+The [PyPI publish chain](pipeline.md#pypi-publish-chain) has never run: its jobs run only on a
+release tag, the spec allows no pre-release version to rehearse with, and the contexts and tokens
+do not exist yet. Only config validation, dry runs of the job commands in the release image and
+the script tests against a faked index and `twine` cover it.
+
+The first real run is the `0.1.0` release (#355), where TestPyPI runs before PyPI. Only it can
+confirm that the jobs get their contexts, that CircleCI's workspace hands the built files over
+unchanged, that the tokens are accepted and that the TestPyPI install check works against the
+real index (see
+[First PyPI publish](operations.md#first-pypi-publish)).
+
+## Python packages published without attestations
+
+The wheel and the sdist are published without PEP 740 attestations, so a consumer cannot verify
+that they were built from a commit of this repository, the counterpart of
+[npm provenance](#npm-packages-published-without-provenance). PyPI accepts attestations only
+through Trusted Publishing, which does not support CircleCI
+([spec](../specs/python-client/packaging.md#publish-mechanism)).
+
+The same limit means CI stores two long-lived, project-scoped tokens: a leaked `PYPI_API_TOKEN`
+can publish any new version of `pidgey-client`, from anywhere, until it is revoked. That is the
+price of keeping one CI system. It closes when PyPI accepts CircleCI identities. Not tracked yet.
+
 ## Releasing both clients at once
 
 `publish_client` and `publish_cli` share one
@@ -152,12 +177,16 @@ remove the restriction; it is not tracked yet.
 
 ## Client tags are not protected
 
-No GitHub tag ruleset covers `pidgey-client-v*` / `pidgey-cli-v*`, and a tag may point at any
-commit, not only one of `main`. The pipeline configuration comes from that commit, so whoever
+No GitHub tag ruleset covers `pidgey-client-v*` / `pidgey-cli-v*` /
+`pidgey-client-python-v*`, and a tag may point at any commit, not only one of `main`. The pipeline configuration comes from that commit, so whoever
 can push such a tag can run any job with the `pidgey-npm` context, and so publish, whatever the
 committed release scripts check. The [trusted publisher](pipeline.md#trusted-publisher) matches
 the organization, project, pipeline definition and context, not the commit or branch. Today only
 the owner can push. Not tracked yet.
+
+The same applies to `pidgey-client-python-v*` and the [PyPI
+contexts](pipeline.md#context-restriction), where there is no trusted publisher either: the job
+holds the token itself.
 
 A pipeline can also be started by hand from CircleCI. Where the integration lets the
 configuration branch and the checked-out tag be chosen separately (GitHub App pipelines),

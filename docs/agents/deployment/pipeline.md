@@ -4,8 +4,9 @@ Describe the CircleCI workflow as defined in `.circleci/config.yml`: which jobs 
 when, in which order, with which secrets, and how they reach the host.
 
 The workflow is `main`. Every job is in it; filters decide which jobs run for a branch or a
-tag. Besides the checks, it holds two release chains: the [deploy chain](#deploy-chain) of the
-application and the [npm publish chain](#npm-publish-chain) of the client packages.
+tag. Besides the checks, it holds three release chains: the [deploy chain](#deploy-chain) of the
+application, the [npm publish chain](#npm-publish-chain) of the Node.js client packages and the
+[PyPI publish chain](#pypi-publish-chain) of the Python client.
 
 ## Check jobs
 
@@ -18,7 +19,7 @@ These run on **every branch and every tag** (`tags: only: /.*/`).
 | `frontend_checks` | `darthjee/circleci_node` | `yarn install --frozen-lockfile`, `npm run lint`, `npm run coverage`, then a partial Codacy coverage upload. |
 | `clients_checks` | A matrix over two Node.js images: `cimg/node:22.12.0` (the floor of `engines`) and `darthjee/circleci_node:0.2.1` (the current one) | `clients/scripts/checks.sh`, the same script as `make clients-checks`: for the packages `nodejs` and `cli`, the frozen install, `yarn lint`, `yarn typecheck`, `yarn coverage` (100 % threshold) and the pack file-list check, the committed-file lint for `cli`, then the pack smoke test once and the [release script tests](#release-script-tests). A step then asserts that the working tree is unchanged (`git status --porcelain` is empty). The instance on `darthjee/circleci_node:0.2.1` then does two partial Codacy coverage uploads (`clients/nodejs` and `clients/cli`); the floor instance does none. The job holds no context. See [clients.md](../clients.md#checks) and [clients/cli.md](../clients/cli.md). |
 | `clients_python_checks` | A matrix over three Python images: `cimg/python:3.11.18` (the floor), `darthjee/circleci_django:0.2.0` (3.12, the house version) and `cimg/python:3.15.2` (the newest) | `clients/scripts/python_checks.sh`, the same script as `make clients-python-checks`: for `clients/python/`, `poetry check --lock`, `poetry sync`, `ruff format --check`, `ruff check`, `mypy`, the unit tests with a 100 % coverage threshold and the LCOV report. A step then asserts that the working tree is unchanged (`git status --porcelain` is empty). Only the 3.12 instance then does one partial Codacy coverage upload (`clients/python`). The job holds no context. |
-| `clients_integration` | A machine executor (`ubuntu-2404`), not a Docker one: the stack is booted with `docker compose` | Requires `clients_checks` and `clients_python_checks`. Builds the dev base image from `dockerfiles/dev_pidgey-base` (`make build-base`; `darthjee/dev_pidgey-base` is not published to Docker Hub and the job has no registry credentials), builds the dev image on top of it (`docker compose build base_build`), creating `docker_volumes/clients_python_venv` and `docker_volumes/clients_python_poetry_cache` (with the other bind-mounted volumes) before the stack is booted, then runs `make clients-integration`, the same command as locally: it starts `mysql` and `mailpit-plain`, prepares the `pidgey_integration` database, starts `integration_app`, and runs `clients/scripts/integration.sh` (seed through the admin API, then `yarn test:integration` in `clients/nodejs` and `clients/cli`) and, against the same stack, `clients/scripts/python_integration.sh` in the `clients_python` service (`poetry sync`, then `pytest tests/integration` in `clients/python`, whose session fixture seeds its own organizations and tokens). A final step, `docker_volumes unchanged`, fails the job when `git status --porcelain -- docker_volumes` is not empty: it catches a Yarn run that deleted a tracked `.gitkeep` placeholder from a bind-mounted `node_modules` volume. The job holds no context and uploads no coverage; it does not feed `coverage_final` and the deploy jobs do not require it (the client [pack jobs](#npm-publish-chain) do). See [clients.md](../clients.md#checks). |
+| `clients_integration` | A machine executor (`ubuntu-2404`), not a Docker one: the stack is booted with `docker compose` | Requires `clients_checks` and `clients_python_checks`. Builds the dev base image from `dockerfiles/dev_pidgey-base` (`make build-base`; `darthjee/dev_pidgey-base` is not published to Docker Hub and the job has no registry credentials), builds the dev image on top of it (`docker compose build base_build`), creating `docker_volumes/clients_python_venv` and `docker_volumes/clients_python_poetry_cache` (with the other bind-mounted volumes) before the stack is booted, then runs `make clients-integration`, the same command as locally: it starts `mysql` and `mailpit-plain`, prepares the `pidgey_integration` database, starts `integration_app`, and runs `clients/scripts/integration.sh` (seed through the admin API, then `yarn test:integration` in `clients/nodejs` and `clients/cli`) and, against the same stack, `clients/scripts/python_integration.sh` in the `clients_python` service (`poetry sync`, then `pytest tests/integration` in `clients/python`, whose session fixture seeds its own organizations and tokens). A final step, `docker_volumes unchanged`, fails the job when `git status --porcelain -- docker_volumes` is not empty: it catches a Yarn run that deleted a tracked `.gitkeep` placeholder from a bind-mounted `node_modules` volume. The job holds no context and uploads no coverage; it does not feed `coverage_final` and the deploy jobs do not require it (the client [pack jobs](#npm-publish-chain) and [`python_release_build`](#pypi-publish-chain) do). See [clients.md](../clients.md#checks). |
 | `coverage_final` | `darthjee/circleci_node` | Requires `backend_tests`, `frontend_checks`, `clients_checks` and `clients_python_checks`; sends the Codacy `final` call. |
 
 ### Database access in CI
@@ -143,8 +144,9 @@ tag, and its jobs run **only on that tag** (`branches: ignore: /.*/`):
 | `pidgey-client` (`clients/nodejs/`) | `/^pidgey-client-v\d+\.\d+\.\d+$/` | `pack_client`, `publish_client` |
 | `pidgey-cli` (`clients/cli/`) | `/^pidgey-cli-v\d+\.\d+\.\d+$/` | `pack_cli`, `publish_cli` |
 
-Neither filter matches the other, nor the deploy filter `/^\d+\.\d+\.\d+$/`: a client tag
-never deploys the backend, and a deploy tag never publishes to npm.
+Neither filter matches the other, nor the deploy filter `/^\d+\.\d+\.\d+$/`, nor the
+[Python client filter](#pypi-publish-chain): a client tag never deploys the backend, and a
+deploy tag publishes nothing.
 
 Publishing has two authentication modes, and each run uses exactly one, chosen from the
 `pidgey-npm` context:
@@ -339,21 +341,130 @@ Read on 2026-11-30 in [trusted publishers](https://docs.npmjs.com/trusted-publis
 2026-06-02) and CircleCI's
 [deploy to the npm registry](https://circleci.com/docs/guides/deploy/deploy-to-npm-registry/).
 
+## PyPI publish chain
+
+Publishes the Python client (`pidgey-client`, `clients/python/`) to TestPyPI and then to PyPI.
+Its jobs run **only on its own tag** (`branches: ignore: /.*/`):
+
+| Package | Tag filter | Jobs |
+| --- | --- | --- |
+| `pidgey-client` (`clients/python/`) | `/^pidgey-client-python-v\d+\.\d+\.\d+$/` | `python_release_build`, `python_publish_testpypi`, `python_publish_pypi` |
+
+The filter (the `python_client_tags` anchor) matches neither the [npm filters](#npm-publish-chain)
+nor the deploy filter. No tag of this form has been pushed yet: only the yanked `0.0.0` name
+placeholder is on PyPI, and the first release is #355 (see
+[known-gaps.md](known-gaps.md#pypi-publishing-from-ci-not-exercised-yet)).
+
+There is one mode only: a project-scoped API token per index, since PyPI Trusted Publishing does
+not support CircleCI
+([spec](../specs/python-client/packaging.md#publish-mechanism)). No human approves a publish: a
+release is "merge the release PR, push the tag".
+
+| Job | Context | Requires | What it does |
+| --- | --- | --- | --- |
+| `python_release_build` | None | `backend_checks`, `backend_tests`, `frontend_checks`, `clients_checks` and `clients_python_checks` (every instance of both matrices), `clients_integration` | `poetry sync --with release`, then `clients/scripts/python_release_build.sh "$CIRCLE_TAG" release`, then persists `release/` (the wheel and the sdist) to the workspace. |
+| `python_publish_testpypi` | `pidgey-testpypi` | `python_release_build` | Checks out the repository, attaches the workspace at `/tmp/workspace` (outside the checkout), runs `poetry sync --only release`, then `clients/scripts/python_release_publish.sh --index testpypi "$CIRCLE_TAG" /tmp/workspace/release`. |
+| `python_publish_pypi` | `pidgey-pypi` | `python_publish_testpypi` | The same with `--index pypi`. |
+
+The two publish entries use one job definition, `python_publish`, with an `index` parameter
+(`testpypi` or `pypi`), so both indexes run identical steps. PyPI is published only after
+TestPyPI succeeded, on every release.
+
+**How the scripts are run.** Each job installs with Poetry and then runs the script with the
+virtualenv's `bin` on `PATH`, not through `poetry run`, so that nothing depends on how Poetry
+starts the script. No job restores a cache or a virtualenv written by another job. The publish
+jobs set `no_output_timeout: 20m`, above the script's two 300 s waits.
+
+### Release executor
+
+All three jobs run on the executor `python-release`: the house image
+`darthjee/circleci_django:0.2.0`, pinned by its multi-arch index digest in
+`.circleci/config.yml`, as the `circleci` user (Python 3.12, Poetry 2.5.1; decided in #285, see
+the [spec](../specs/python-client/packaging.md#trigger-and-job-chain)).
+
+- One shared executor is what makes the [byte check](#python-publish-script) meaningful:
+  `poetry build` uses the `poetry-core` bundled with the image's Poetry.
+- Rejected: a stock `cimg/python` image, a second toolchain to track.
+- A bump of the house image changes, in the same PR, the executor's tag and digest, the
+  `darthjee/circleci_django` entry of the [`clients_python_checks`](#check-jobs) matrix (not
+  pinned by digest) and that job's condition for the coverage upload. A re-pushed `0.2.0` could
+  make the unpinned matrix entry drift from the pinned release image.
+
+### Python build script
+
+`python_release_build.sh <tag> <out_dir>` fails unless the tag is `pidgey-client-python-vX.Y.Z`,
+its version equals the one in `pyproject.toml`, `CHANGELOG.md` has a `## X.Y.Z` heading, the
+built wheel and sdist pass `twine check --strict` and hold exactly the files of
+`wheel-files.txt` and `sdist-files.txt`, and the build smoke check passes. The build sets
+`SOURCE_DATE_EPOCH` to the `HEAD` commit time, so one commit always gives the same bytes. See
+[clients/python.md](../clients/python.md#release-scripts).
+
+### Python publish script
+
+`python_release_publish.sh [--dry-run] --index testpypi|pypi <tag> <dist_dir>` does not trust
+`<dist_dir>`, which comes from a job that ran third-party code. In order, it:
+
+1. fails if the **other** index's token variable is set, even to an empty value, and (outside a
+   dry run) if the selected one is unset or empty; then removes both from its environment,
+   keeping the selected token in a shell variable that is not exported;
+2. checks the tag version against `pyproject.toml`, and that `<dist_dir>` holds exactly the
+   wheel and the sdist;
+3. **byte check:** builds the checkout again and fails, publishing nothing, unless both files are
+   byte-identical to the received ones;
+4. asks the index which files of the version it serves. **All served** with matching digests: a
+   success with nothing uploaded. **Some missing:** those are uploaded, which is how a rerun
+   completes a partial upload. A different digest, or a served file that was not built, fails the
+   job (see the [partial-upload rule](../specs/python-client/packaging.md#partial-upload-rule));
+5. uploads with `twine upload --skip-existing`, the token reaching that command only, as
+   `TWINE_PASSWORD`;
+6. polls every 10 s, for up to 300 s, until the index serves every file;
+7. on TestPyPI only, installs that exact wheel (pinned by `sha256`) from TestPyPI into a clean
+   virtualenv and imports `pidgey_client`. It also does so when everything was already served,
+   so a rerun cannot skip the check.
+
+`--dry-run` needs no token and ends before the upload. CI never passes it (see
+[operations.md](operations.md#dry-run-a-python-client-release-locally)). The scripts are tested
+by `clients/scripts/test/python_release_scripts_test.sh`, which
+[`clients_python_checks`](#check-jobs) runs.
+
+### What holds the token
+
+The context variable is in the environment of **every step** of a publish job, and the script's
+own cleanup cannot erase it from the environment the step was started with
+(`/proc/<pid>/environ`). So a publish job runs as little as possible:
+
+- the steps are the checkout, the workspace attach, the Poetry install and the script;
+- the only third-party code it installs is the locked `release` group (`twine` and its
+  dependencies, hashes in `poetry.lock`), from wheels only
+  (`POETRY_INSTALLER_ONLY_BINARY=:all:`), so none of it runs a build step. It does run when
+  `twine` runs;
+- `poetry sync --only release` also installs the project itself, the repository's own code, with
+  the image's `poetry-core`;
+- the build job, which installs the development group, has no context.
+
+The publish jobs have no `serial-group`: each version has its own file names, and two runs for
+one version are covered by the partial-upload rule and `--skip-existing`.
+
 ## Build jobs and context jobs
 
-- **Build jobs** (`build_backend`, `build_frontend`, `pack_client`, `pack_cli`) have **no
-  context**. Among the release jobs, they are the only ones that install third-party code
-  (Composer and Yarn packages). The deploy build jobs run their scripts and plugins; the pack
-  jobs install with `--ignore-scripts`.
+- **Build jobs** (`build_backend`, `build_frontend`, `pack_client`, `pack_cli`,
+  `python_release_build`) have **no context**. Apart from the Python publish jobs below, they are
+  the only release jobs that install third-party code (Composer, Yarn and Poetry packages). The
+  deploy build jobs run their scripts and plugins; the pack jobs install with
+  `--ignore-scripts`.
 - **Deploy context jobs** (`upload_backend`, `upload_frontend`, `release`) use the
   `pidgey-deploy` context, which holds every deploy variable (see
   [variables.md](variables.md)). They install and build nothing; they only run
   `deploy_frontend.sh` actions on files already built.
-- **Publish jobs** (`publish_client`, `publish_cli`) use the `pidgey-npm` context, which holds
-  either no variable (OIDC mode) or `NPM_TOKEN` (token mode). They install nothing and run no
-  package lifecycle script; they run the committed release scripts and the tools of the image.
+- **npm publish jobs** (`publish_client`, `publish_cli`) use the `pidgey-npm` context, which
+  holds either no variable (OIDC mode) or `NPM_TOKEN` (token mode). They install nothing and run
+  no package lifecycle script; they run the committed release scripts and the tools of the image.
+- **Python publish jobs** (`python_publish_testpypi`, `python_publish_pypi`) each use the context
+  of their own index, which holds one PyPI token. Unlike the npm jobs they install third-party
+  code, the locked `twine` and its dependencies (see [What holds the token](#what-holds-the-token)).
 
-Why: third-party code never runs next to the deploy key, or in a job that can publish to npm.
+Why: third-party code never runs next to the deploy key, or in a job that can publish to npm,
+and the only third-party code next to a PyPI token is the locked uploader.
 A compromised dependency in a build job finds no secret to read; at worst it alters the release
 content, which is the same risk any dependency carries at runtime. For the npm packages that is
 narrower still, since the publish job rebuilds the tarball from the checkout (see
@@ -403,6 +514,28 @@ takes two restrictions (see [operations.md](operations.md#set-up-trusted-publish
   `matches`. A false expression fails closed: the job does not get the context. An expression
   that was never saved restricts nothing, and since the context is empty no publish would show
   it, so check that both restrictions are listed on the context page.
+
+The two PyPI contexts, `pidgey-testpypi` and `pidgey-pypi`, are separate from each other and
+from the others, and the committed `config.yml` attaches one of them per publish job. CircleCI
+does not enforce that: both have the same restrictions, so the configuration of a tagged commit
+could attach both to one job. Each holds one token (see
+[variables.md](variables.md#pypi-contexts)) and takes the same two kinds of restriction, set by
+the maintainer with the first release (#355, see
+[operations.md](operations.md#set-up-pypi-publishing)):
+
+- a **project restriction** to the Pidgey project;
+- an **expression restriction**:
+
+  ```
+  pipeline.git.tag =~ "^pidgey-client-python-v[0-9]+\.[0-9]+\.[0-9]+$" and not job.ssh.enabled
+  ```
+
+  Only pipelines on Python client release tags get the context, and an SSH rerun, which would
+  give a shell with the token, does not.
+
+The spec also restricts them to the maintainer. A security group would do that, but security
+groups are not available on the CircleCI free plan, so it rests on who can push a release tag
+(see [Who can publish](#who-can-publish)).
 
 ## Serial group
 
@@ -532,6 +665,11 @@ configuration comes from the tagged commit, and the tag may point at any commit,
 push is the trust boundary (see
 [known-gaps.md](known-gaps.md#client-tags-are-not-protected)). Pushing a branch never gets the
 context.
+
+The same holds for PyPI: whoever can push a `pidgey-client-python-v*` tag can get a job running
+with `pidgey-testpypi` or `pidgey-pypi`. Those tokens are long-lived and work from anywhere until
+revoked. Outside CI, publishing takes the PyPI account that owns the project, with 2FA (see
+[operations.md](operations.md#publish-a-python-client-release-manually)).
 
 CircleCI can also start a pipeline by hand (web app and API), so rights to trigger pipelines of
 the project count too; how far they reach is

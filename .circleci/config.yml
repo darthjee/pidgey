@@ -13,6 +13,15 @@ executors:
   client-release:
     docker:
       - image: cimg/node:24.22.3@sha256:fd58086d53f0713edf07da6e57b383fd386f6199ea82ad546fd4debbf3604b3d
+  # Release image of the Python client: the house image, the CI counterpart of
+  # darthjee/django:0.2.0 (Python 3.12, Poetry 2.5.1), pinned by digest
+  # (multi-arch index). python_release_build and both publish jobs share it, so
+  # they rebuild byte-identical artifacts. Its default user is circleci. A house
+  # image bump also updates the clients_python_checks matrix entry.
+  python-release:
+    docker:
+      - image: darthjee/circleci_django:0.2.0@sha256:2a6d3e4c3099af4b1157bec4c4a86433b3bda45662d341f2aacc37be2f3daad5
+        user: circleci
 
 commands:
   prepare_source:
@@ -429,6 +438,57 @@ jobs:
             fi
             clients/scripts/release_publish.sh "$CIRCLE_TAG" "${tarballs[0]}"
 
+  # PyPI release of the Python client (docs/agents/deployment/pipeline.md). The
+  # build job runs third-party code and has no context. Each publish job holds
+  # one index token: it installs only the locked release group, builds the
+  # checkout again and publishes only if those bytes equal the built files, so
+  # all three share one executor. They restore no cache or virtualenv. The
+  # scripts run with the virtualenv's bin on PATH, not through `poetry run`.
+  python_release_build:
+    executor: python-release
+    steps:
+      - checkout
+      - run:
+          name: Install the release and development dependencies
+          working_directory: clients/python
+          command: poetry sync --with release
+      - run:
+          name: Gate and build
+          command: |
+            venv="$(poetry -C clients/python env info --path)"
+            PATH="${venv}/bin:${PATH}" clients/scripts/python_release_build.sh "$CIRCLE_TAG" release
+      - persist_to_workspace:
+          root: .
+          paths:
+            - release
+
+  python_publish:
+    parameters:
+      index:
+        type: enum
+        enum: [testpypi, pypi]
+    executor: python-release
+    steps:
+      - checkout
+      - attach_workspace:
+          at: /tmp/workspace
+      - run:
+          name: Install the release dependencies
+          working_directory: clients/python
+          # The context variables are in this step too: build nothing from
+          # source here.
+          environment:
+            POETRY_INSTALLER_ONLY_BINARY: ":all:"
+          command: poetry sync --only release
+      - run:
+          name: Publish to << parameters.index >>
+          # The script can wait 300 s for the index and then retry the install
+          # check for 300 s.
+          no_output_timeout: 20m
+          command: |
+            venv="$(poetry -C clients/python env info --path)"
+            PATH="${venv}/bin:${PATH}" clients/scripts/python_release_publish.sh --index << parameters.index >> "$CIRCLE_TAG" /tmp/workspace/release
+
 all_tags: &all_tags
   tags:
     only: /.*/
@@ -439,7 +499,7 @@ deploy_tags: &deploy_tags
   branches:
     ignore: /.*/
 
-# Per-package release tags. Neither matches deploy_tags, nor the other.
+# Per-package release tags. None of the three matches deploy_tags, nor another.
 client_tags: &client_tags
   tags:
     only: /^pidgey-client-v\d+\.\d+\.\d+$/
@@ -449,6 +509,12 @@ client_tags: &client_tags
 cli_tags: &cli_tags
   tags:
     only: /^pidgey-cli-v\d+\.\d+\.\d+$/
+  branches:
+    ignore: /.*/
+
+python_client_tags: &python_client_tags
+  tags:
+    only: /^pidgey-client-python-v\d+\.\d+\.\d+$/
   branches:
     ignore: /.*/
 
@@ -529,3 +595,21 @@ workflows:
           context: pidgey-npm
           serial-group: << pipeline.project.slug >>/pidgey-npm
           filters: *cli_tags
+      # PyPI releases of the Python client (docs/agents/deployment/pipeline.md):
+      # each publish job gets only the context of its own index, and PyPI runs
+      # after TestPyPI.
+      - python_release_build:
+          requires: *release_checks
+          filters: *python_client_tags
+      - python_publish:
+          name: python_publish_testpypi
+          index: testpypi
+          requires: [python_release_build]
+          context: pidgey-testpypi
+          filters: *python_client_tags
+      - python_publish:
+          name: python_publish_pypi
+          index: pypi
+          requires: [python_publish_testpypi]
+          context: pidgey-pypi
+          filters: *python_client_tags

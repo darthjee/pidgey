@@ -390,16 +390,15 @@ integration and coverage on the house version ([packaging.md](packaging.md#pytho
 backend's tests run with Django 5.2 on the Python floor (3.11) and with the newest stable Django
 on the newest Python.
 
-Of the jobs below, `clients_python_checks` is built, with its `.circleci/config.yml` entry and
-`python_checks.sh` (with its [smoke check](#build-smoke-check)), and so are the
-[changes to `clients_integration`](#integration-in-ci). The remaining
-`.circleci/config.yml`, `python_checks.sh` and `pyproject.toml` changes belong to the
-implementation work of the epic. The PyPI release and
-publish jobs are decided by #282: `python_release_build`, `python_publish_testpypi` and
-`python_publish_pypi`, with the contexts `pidgey-testpypi` and `pidgey-pypi`
-([packaging.md > Releases](packaging.md#trigger-and-job-chain)). Their executor image is still
-pending ([same section](packaging.md#trigger-and-job-chain)). `infra` owns the jobs and `python` the package files they run
-([agent.md > Boundary with `infra`](agent.md#boundary-with-infra)).
+The CI described below is built: `clients_python_checks`, with `python_checks.sh` (and its
+[smoke check](#build-smoke-check)), and the [changes to `clients_integration`](#integration-in-ci).
+So are the PyPI release and publish jobs (#354), decided by #282: `python_release_build`,
+`python_publish_testpypi` and `python_publish_pypi`, tag-only, with the contexts `pidgey-testpypi`
+and `pidgey-pypi` ([packaging.md > Releases](packaging.md#trigger-and-job-chain)). Their shared,
+digest-pinned executor is decided by #285 ([same section](packaging.md#trigger-and-job-chain)).
+They have never run: the first release is #355
+([as built](packaging.md#release-scripts-and-their-tests)). `infra` owns the jobs and `python` the
+package files they run ([agent.md > Boundary with `infra`](agent.md#boundary-with-infra)).
 
 ### Job
 
@@ -440,7 +439,8 @@ Django installed (checked on 2026-12-03).
 
 - Images are pinned by **exact tag** (patch version), like `cimg/node:22.12.0` and the house
   images. No digest: the digest pin is kept for the release executor, where byte-identical
-  packing matters.
+  packing matters (decided by #285,
+  [packaging.md > Trigger and job chain](packaging.md#trigger-and-job-chain)).
 - **Poetry** is pinned through the image tags: all three ship 2.5.1, which matches the
   development image. A tag bump that changes the Poetry major is reviewed with the bump.
 - **Moving tags:** the house tag moves with the development image
@@ -543,7 +543,7 @@ reason.
   other check jobs), and `matrix.parameters.python_image` with the three [images](#images).
 - `clients_integration` and `coverage_final` require it.
 - **`release_checks` includes `clients_python_checks`.** The anchor is documented as "every check
-  job". It gates the npm releases now and the PyPI release (decided by #282) later:
+  job". It gates the npm releases and the PyPI release (decided by #282):
   `python_release_build` requires `*release_checks`
   ([packaging.md > Releases](packaging.md#trigger-and-job-chain)), and a red Python job
   means a red `main` anyway. An npm release therefore also waits for the Python checks.

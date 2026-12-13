@@ -9,10 +9,11 @@ and `__version__` are built, `send` [retries](#retries) as the spec decides (`ma
 [`pidgey_client.django`](#django-backend) sends Django's email. The backend has no shared client or
 token hygiene yet (#363, and no release ships without it). [Integration tests](#integration-tests)
 prove the library and the backend against a real Pidgey. The [release scripts](#release-scripts),
-the `CHANGELOG.md` and the offline build smoke check are built, but no CircleCI job releases the
-package yet (#354), so only the yanked `0.0.0` name placeholder is on PyPI. The package is at
-version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker and
-has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
+the `CHANGELOG.md`, the offline build smoke check and the CircleCI [release jobs](#release-jobs)
+are built, but the jobs have never run (the first release is #355, which also waits for #363), so
+only the yanked `0.0.0` name placeholder is on PyPI. The package is at version `0.0.0`, requires
+Python 3.11 or later, ships a `py.typed` marker and has no runtime dependencies. Its only extra,
+`django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
 `clients/python/README.md`, which is also the PyPI long description.
@@ -213,7 +214,7 @@ If an unexpected file appears, narrow the package contents instead of accepting 
 
 ## Release scripts
 
-In `clients/scripts/`. They are the bodies of the release jobs that #354 adds to CircleCI, and
+In `clients/scripts/`. They are the bodies of the CircleCI [release jobs](#release-jobs), and
 also run locally. The reasons behind the chain are in the
 [release spec](../specs/python-client/packaging.md#releases). A release tag is
 `pidgey-client-python-vX.Y.Z`, with no pre-, post- or dev-release.
@@ -239,6 +240,17 @@ poetry run ../scripts/python_release_build.sh <tag> <out_dir>
 poetry sync --only release
 poetry run ../scripts/python_release_publish.sh --dry-run --index testpypi <tag> <dist_dir>
 ```
+
+### Release jobs
+
+Pushing a `pidgey-client-python-vX.Y.Z` tag runs, after every check job,
+`python_release_build`, then `python_publish_testpypi`, then `python_publish_pypi`. The build job
+has no context; each publish job uses only the context of its index (`pidgey-testpypi` or
+`pidgey-pypi`). The jobs, their executor and their installs are described in
+[PyPI publish chain](../deployment/pipeline.md#pypi-publish-chain).
+
+They have never run: no such tag has been pushed, and the two contexts and their tokens do not
+exist yet. The first release is #355.
 
 ### Commit time
 

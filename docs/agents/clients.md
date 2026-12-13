@@ -17,7 +17,7 @@ their types and contract spec come from the `/v1` OpenAPI document
 | --- | --- |
 | [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: usage, surface (options, the cleartext rule, `send`, retry policy, `PidgeyError` and client-local codes, failure classification, forward compatibility), the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
 | [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library and its range rules, commands, CI. |
-| [python.md](clients/python.md) | The Python `pidgey-client` package, the library core with retries and the optional Django email backend: status, modules, as-built details, checks, package contents, release scripts, CI job, integration tests, commands, link to its spec. |
+| [python.md](clients/python.md) | The Python `pidgey-client` package, the library core with retries and the optional Django email backend: status, modules, as-built details, checks, package contents, release scripts and jobs, CI job, integration tests, commands, link to its spec. |
 
 The `clients/` folder:
 
