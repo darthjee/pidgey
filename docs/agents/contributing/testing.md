@@ -191,9 +191,16 @@ Details in [frontend/testing.md](../frontend/testing.md).
 - Commands: `make clients-checks`; one script on its own with
   `docker compose run --rm clients sh -c "cd clients/nodejs && yarn <lint|typecheck|test|coverage>"`
   (the same with `clients/cli` for the CLI).
+- `clients/python/`: `clients/scripts/python_checks.sh`, called by
+  `make clients-python-checks` and the CI job `clients_python_checks`: lint, types, tests
+  (100 % coverage), the changelog heading of the current version, the build smoke check and the
+  release script tests (`clients/scripts/test/python_release_scripts_test.sh`). A change to a
+  Python release script changes its tests (see
+  [clients/python.md](../clients/python.md#release-scripts)).
 - Integration: `make clients-integration` (CI job `clients_integration`) runs the Node
   specs (`clients/scripts/integration.sh`), then the Python tests in
   `clients/python/tests/integration/` (`clients/scripts/python_integration.sh`), against the
   same stack. Neither counts for coverage.
 
-Details in [clients/nodejs.md](../clients/nodejs.md) and [clients/cli.md](../clients/cli.md).
+Details in [clients/nodejs.md](../clients/nodejs.md), [clients/cli.md](../clients/cli.md) and
+[clients/python.md](../clients/python.md).

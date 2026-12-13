@@ -303,8 +303,9 @@ dependencies in a Poetry dependency group, and **`poetry.lock` is committed** in
 - **Frozen installs**, the counterpart of the Node `--frozen-lockfile`: the checks install from
   the lock (`poetry sync`, [development.md](development.md#dependencies-and-cache)), and
   `poetry check --lock` fails the checks when `poetry.lock` is stale against `pyproject.toml`.
-- `twine` sits in a separate `release` Poetry group, locked in `poetry.lock` and installed only by
-  the publish jobs ([Releases](#release-scripts-and-their-tests)).
+- `twine` sits in a separate, optional `release` Poetry group, locked in `poetry.lock` and
+  installed by the release jobs only, never by a plain install
+  ([Releases](#release-scripts-and-their-tests)).
 - The lock pins the development tools only; consumers resolve the published metadata, never the
   lock.
 - **Test tools** in the group: `pytest`, `coverage`, `pytest-timeout`, `trustme`, `django` and
@@ -416,7 +417,15 @@ PyPI. Each token is kept in its own restricted CircleCI context (`pidgey-testpyp
 - The tokens are **project-scoped** to `pidgey-client`, which is possible because the
   [placeholder](#name-reservation) creates the project. The contexts are restricted to the
   maintainer and to tag pipelines. No token is committed or available to a pull request.
-- The PyPI token is never in the TestPyPI job, and the reverse.
+- The variables are `TESTPYPI_API_TOKEN` (context `pidgey-testpypi`, used by
+  `--index testpypi`) and `PYPI_API_TOKEN` (context `pidgey-pypi`, used by `--index pypi`).
+- The PyPI token is never in the TestPyPI job, and the reverse. The publish script reads only the
+  selected index's variable:
+  - it fails if the other index's variable is set to any value, the empty string included, dry
+    run included;
+  - outside a dry run it fails if the selected one is unset or empty;
+  - the token reaches `twine` only as `TWINE_USERNAME=__token__` and `TWINE_PASSWORD` in the
+    environment.
 - Tokens are rotated by hand; the runbook covers rotation and revocation
   ([Docs updated later](#docs-updated-later)).
 - **Known gap:** no PEP 740 attestations, the same as the npm packages, which have no provenance.
@@ -464,26 +473,74 @@ independently).
      ([testing.md](testing.md#build-smoke-check), #279);
    - the persist of `dist/` to the workspace.
 2. `python_publish_testpypi`, with context `pidgey-testpypi`. It rebuilds a reference from the
-   checkout and requires byte-identical artifacts. If the version is already on TestPyPI, it ends
-   as a no-op. Otherwise it uploads, waits until TestPyPI serves the version, then installs it from
-   TestPyPI into a clean environment with `--no-deps` and imports `pidgey_client`.
+   checkout and requires byte-identical artifacts. Then it applies the
+   [partial-upload rule](#partial-upload-rule) to TestPyPI: a failure ends the job, and when files
+   are missing it uploads them and waits until TestPyPI serves them. In both successful cases,
+   **also when everything is already served and nothing is uploaded or waited for**, it then runs
+   the [install check](#install-check), and succeeds only if that passes.
 3. `python_publish_pypi`, with context `pidgey-pypi`. It requires the TestPyPI job and runs the
-   same byte check. If the version is already on PyPI, it ends as a no-op. Otherwise it uploads and
-   waits until PyPI serves the version.
+   same byte check. Then it applies the same rule to PyPI: when files are missing it uploads them
+   and waits until PyPI serves them. It has no install check.
 
 - TestPyPI runs **on every release**, as [Decided](#decided) already says ("dry run before the
   release on PyPI"); it is not a one-off rehearsal.
-- Like npm, a rerun after a successful upload stops at the "already served" check.
+- A rerun after a successful upload uploads nothing: the "already served" check ends the upload
+  part. On PyPI the job succeeds there, like the npm jobs. On TestPyPI it succeeds only if the
+  install check passes too. A rerun after a partial upload completes it.
+- **Why the install check runs again** (architect decision, #353 security review): the files are
+  uploaded before they are checked, so a job that failed in the install check, or timed out
+  waiting for the index, can find everything served on a rerun. A rerun that stopped there would
+  pass unchecked and let the PyPI job publish an unverified release.
 - **Why the byte check:** the build job runs third-party code (the build backend) without a
   secret, while the publish jobs hold one. In the publish jobs the rebuild runs with the token
-  removed from its environment and with the build tools installed from `poetry.lock`.
+  removed from its environment.
+- **Build tools of the rebuild:** `poetry build` uses the `poetry-core` bundled with the executor
+  image's Poetry, **not** the one in `poetry.lock`; in the publish jobs only `twine` comes from
+  the lock. The lock pins `poetry-core` 2.5.0 for the smoke check, the version the current images
+  bundle, but nothing enforces the match. A bundled `poetry-core` outside the `>=2.0,<3` of
+  [build-system](#build-backend-and-layout) would make Poetry do an isolated build, which fetches
+  an unlocked `poetry-core` inside the job that holds the token.
+
+#### Install check
+
+Run by the TestPyPI job only, never in a dry run. It creates a clean virtualenv and installs the
+version from TestPyPI's index there, from a requirements file pinned to the `sha256` of the
+reference wheel (`--require-hashes`, `--no-deps`, wheels only, pip in isolated mode), then imports
+`pidgey_client`. Python runs isolated (`python3 -I`), so no module of the current directory is
+loaded. The install is retried for up to the [wait bound](#release-scripts-and-their-tests),
+because the index pip reads can lag behind the one the wait polls.
+
+**Why the hash:** pip selects by name and version only. With the pin, another file added to the
+index for that version is never installed.
+
+#### Partial-upload rule
+
+A version is two files, so an index can hold only part of it. The publish script reads
+`GET <json base>/pidgey-client/<version>/json`, where the base is `https://test.pypi.org/pypi` or
+`https://pypi.org/pypi`:
+
+| Answer | Outcome |
+| --- | --- |
+| `404` | Nothing is served: upload, then wait. |
+| `200`, every `dist/` file served with the same digest | Nothing is uploaded or waited for. Success; on TestPyPI, outside a dry run, only if the [install check](#install-check) passes. |
+| `200`, a served file with a digest other than the local one | Fail. |
+| `200`, a served filename missing from `dist/` | Fail. |
+| `200`, otherwise (only some files served, all matching) | `twine upload --skip-existing` of the `dist/` files, which adds the missing ones, then wait. |
+| Any other status, or JSON that does not parse | Fail. |
+
+The served files are the `urls[].filename` and `urls[].digests.sha256` pairs, compared with the
+files of `dist/`. The upload after a `404` also uses `--skip-existing`.
+
+**Why:** a check on the version alone would skip a wheel-only partial upload forever on rerun,
+leaving the sdist unpublished.
 
 **Pending decision** (#282 follow-up): the executor image of `python_release_build` and of the
 publish jobs, and whether it is pinned by digest. The existing decisions do not settle it:
 [testing.md](testing.md#images) keeps "the digest pin for the release executor" without naming a
 Python one, and the npm publish job's digest-pinned image
-([clients.md](../../clients.md#supply-chain)) is Node-specific. It must provide Poetry 2, Python
-and `twine` (from the `release` group), and run as the `circleci` user.
+([clients.md](../../clients.md#supply-chain)) is Node-specific. It must provide Poetry 2, Python,
+`git` and `curl`, take `twine` from the `release` group, and run as the `circleci` user. Its
+Poetry must bundle a `poetry-core` within `>=2.0,<3` (see "Build tools of the rebuild" above).
 
 ### Release scripts and their tests
 
@@ -491,17 +548,52 @@ and `twine` (from the `release` group), and run as the `circleci` user.
 conventions (`set -euo pipefail`, `fail()`, no shell tracing, logic in scripts so it also runs
 locally).
 
+**Status:** the scripts and their tests are built (#353) and described in
+[clients/python.md](../../clients/python.md#release-scripts). The CircleCI jobs that call them are
+not (#354).
+
 | Script | Role |
 | --- | --- |
 | `python_release_lib.sh` | Sourced, never run. Reads the tag, checks the `pyproject.toml` version, and builds reproducibly. |
 | `python_release_build.sh <tag> <out_dir>` | The build job: tag, version and changelog gates, build, `twine check`, expected-file lists, smoke check. |
-| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | The publish jobs: rebuilds and compares bytes, checks "already served" through the JSON API (`/pypi/pidgey-client/<v>/json`), uploads with `twine` using `TWINE_USERNAME=__token__` and the token from the environment, then waits until the index serves the version. It fails if the wrong index's token is present. `--dry-run` needs no token and skips the upload and the wait. |
-| `test/python_release_scripts_test.sh` | Tests of the gates, the "already served" no-op, the wrong-token refusal and the dry run, using stub `twine` and `curl`. Run by `clients/scripts/python_checks.sh` ([development.md](development.md#makefile-targets-and-scripts), #278). |
+| `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | The publish jobs: rebuilds and compares bytes, compares the files the index serves with `dist/` ([partial-upload rule](#partial-upload-rule)), uploads the missing ones with `twine` using `TWINE_USERNAME=__token__` and the token from the environment, then waits until the index serves every file with its digest. On TestPyPI it then runs the [install check](#install-check), also when nothing had to be uploaded. It fails if the other index's token variable is set ([Publish mechanism](#publish-mechanism)). `--dry-run` needs no token and ends before the upload, the wait and the install check. |
+| `test/python_release_scripts_test.sh` | Tests of the gates, both indexes, an "already served" version (including the TestPyPI install check), a partial upload, a digest mismatch, an extra served file, unexpected answers, a failed upload, the wait timeout, a failed install or import, the wrong-token refusal, the commit time and the dry run, and that the token is never printed, put on a command line or given to anything but `twine upload`. The builds are real; the index, `twine` and the install virtualenv are faked ([as built](../../clients/python.md#release-script-tests)). Run by `clients/scripts/python_checks.sh` ([development.md](development.md#makefile-targets-and-scripts), #278). |
 
 - **The npm scripts are not extended:** `release_lib.sh` is npm-specific (`node -p`, `npm pack`,
   `pack_cli.sh`).
 - `twine` lives in a Poetry dependency group of its own (`release`), locked in `poetry.lock`. The
-  publish jobs install that group only.
+  build job needs `poetry sync --with release`, because the smoke check takes `poetry-core` from
+  the development group; the publish jobs need only `release` (`poetry sync --only release`).
+- The release build and the publish rebuild need a git checkout: `SOURCE_DATE_EPOCH` is the `HEAD`
+  commit time. `PYTHON_RELEASE_SOURCE_DATE_EPOCH` stands in only where git cannot give one (the
+  `clients_python` compose service has no git; the release script tests set it there). It prints a
+  warning, and is refused when git answers or when `CIRCLECI` is set, so it is never used
+  silently, nor in CI. The smoke check publishes nothing and needs no git.
+- The scripts call `twine` as found on `PATH`, so the tests can stub it.
+- The wait polls every 10 s and gives up after 300 s, and the install check retries with the same
+  interval and bound. `PYTHON_RELEASE_WAIT_INTERVAL` and `PYTHON_RELEASE_WAIT_TIMEOUT` override
+  both, so the tests can run the timeout cases quickly.
+
+#### Notes for #354
+
+From the #353 security review, for whoever adds the CircleCI jobs. **These are notes, not
+decisions.**
+
+- The publish jobs must not restore a Poetry cache or virtualenv written by a job that runs
+  third-party code.
+- CircleCI context variables are visible to every step of a job, including
+  `poetry sync --only release`, which runs before the script. Consider Poetry's
+  `installer.only-binary :all:`, so that no dependency is built from source there.
+- Persist only `dist/` to the workspace, and attach it in an empty directory outside the checkout.
+- The script's `unset` of the token does not erase it from the environment the script was started
+  with, which processes of the same user can still read (`/proc/<pid>/environ`). `poetry run`
+  adds no holder of its own: on Linux, Poetry 2.5.1 replaces itself with the script (checked on
+  2026-12-13 in the current images). Calling the script with the virtualenv's `bin` on `PATH`
+  avoids depending on that behaviour.
+- The TestPyPI job can wait up to 300 s for the index and then up to 300 s of install retries,
+  and `no_output_timeout` must allow for it. The script prints a line at every poll and retry, so
+  those waits are not silent.
+- The release jobs need a git checkout.
 
 ### Changelog
 

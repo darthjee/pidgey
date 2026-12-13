@@ -8,8 +8,8 @@ without changing its code. First consumer: Majora's Django backend, which sends 
 **Status:** built (#351) and described in [clients/python.md](../../clients/python.md), except the
 process-wide [shared client cache](#security-and-performance), `@sensitive_variables` and the
 debug-report hygiene, with their [test cases](#testing). Those stay decided and are owned by #363,
-and no release ships without it. The "without Django" check of an installed wheel is owned by
-#353.
+and no release ships without it. The "without Django" check of an installed wheel is built (#353),
+as part of the [build smoke check](testing.md#build-smoke-check).
 
 ## Decided
 
