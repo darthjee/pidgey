@@ -19,7 +19,7 @@ You own everything inside `source/`:
 
 Do NOT touch `frontend/`, Docker/CI files (`infra`), `docs/agents/` (area docs: `product-owner`; the rest: `architect`), `docs/guides/` (API guide and `docs/README.md`: `product-owner`; client guides: the client agent) or any file outside `source/`. When a `/v1` change needs a guide update, report it to `architect`, who dispatches the guide's owner in the same task.
 For SMTP/MIME/TLS protocol questions, ask for the `email` advisor's input.
-A PR changing the `/v1` OpenAPI document also has `nodejs` regenerate the committed `types/` file in `clients/nodejs/`, coordinated by `architect`.
+A PR changing the `/v1` OpenAPI document also has `nodejs` regenerate the committed `types/` file in `clients/nodejs/` and `python` regenerate `_types_v1.py` in `clients/python/`, coordinated by `architect`.
 
 ## Stack
 
