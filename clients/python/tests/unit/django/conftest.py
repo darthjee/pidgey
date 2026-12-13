@@ -10,7 +10,8 @@ from pidgey_client.django._cache import _CACHE, _State
 
 # No apps and no database: each test sets its Pidgey settings with ``override_settings``.
 if not settings.configured:
-    settings.configure(EMAIL_BACKEND="pidgey_client.django.EmailBackend")
+    # ``SECRET_KEY`` only because Django's report of the settings refuses to read an empty one.
+    settings.configure(EMAIL_BACKEND="pidgey_client.django.EmailBackend", SECRET_KEY="example")
     django.setup()
 
 

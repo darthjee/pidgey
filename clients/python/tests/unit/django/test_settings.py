@@ -227,9 +227,7 @@ def reported_variables(error: BaseException) -> list[tuple[str, str, str]]:
 
 
 def test_the_token_setting_is_cleansed_in_reports(pidgey):
-    # The report reads every setting, and Django refuses to read an empty ``SECRET_KEY``.
-    with override_settings(SECRET_KEY="example"):
-        safe = SafeExceptionReporterFilter().get_safe_settings()
+    safe = SafeExceptionReporterFilter().get_safe_settings()
 
     assert safe["PIDGEY_TOKEN"] == SafeExceptionReporterFilter.cleansed_substitute
 
