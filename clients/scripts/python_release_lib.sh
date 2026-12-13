@@ -1,9 +1,10 @@
 # shellcheck shell=bash
 # The Python counterpart of release_lib.sh, with which it shares no code. Sourced,
-# never run, by python_release_build.sh, python_release_publish.sh, their tests
-# and python_checks.sh, so they all read the release tag, check the version and
-# the changelog, build and compare the file lists in exactly the same way. The
-# publish jobs build the checkout again and require the bytes of the build job.
+# never run, by python_release_build.sh, python_release_publish.sh,
+# python_smoke_test.sh and python_checks.sh, so they all read the release tag,
+# check the version and the changelog, build and compare the file lists in exactly
+# the same way. The publish jobs build the checkout again and require the bytes of
+# the build job.
 #
 # The sourcing script runs with `set -euo pipefail` and defines fail().
 #
