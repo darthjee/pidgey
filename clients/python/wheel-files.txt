@@ -13,6 +13,7 @@ pidgey_client/_types_v1.py
 pidgey_client/_version.py
 pidgey_client/django/__init__.py
 pidgey_client/django/_backend.py
+pidgey_client/django/_cache.py
 pidgey_client/django/_mapping.py
 pidgey_client/django/_settings.py
 pidgey_client/py.typed
