@@ -19,7 +19,8 @@ AWKWARD = 'pdg_example"a\\b/c+d%e0123456789'
 
 
 def make(url: str, **options: Any) -> PidgeyClient:
-    return PidgeyClient(token=AWKWARD, base_url=url, **options)
+    """A client of one attempt per ``send``, unless ``options`` says otherwise."""
+    return PidgeyClient(token=AWKWARD, base_url=url, **{"max_retries": 0, **options})
 
 
 def failure(client: PidgeyClient) -> PidgeyError:
@@ -122,6 +123,16 @@ def test_dropped_connection(server):
     server.expect(drop())
 
     assert_clean_chain(failure(make(server.base_url)), ConnectionError)
+
+
+def test_retried_attempts_leave_no_token_behind(server):
+    server.expect(drop(), drop(), drop())
+    options = {"max_retries": 2, "retry_delay": 0, "retry_ambiguous": True}
+
+    error = failure(make(server.base_url, **options))
+
+    assert_clean_chain(error, ConnectionError)
+    assert len(server.requests) == 3
 
 
 @pytest.mark.parametrize(

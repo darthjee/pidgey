@@ -14,7 +14,8 @@ OK = b"HTTP/1.1 200 OK\r\n"
 
 @pytest.fixture
 def client(server):
-    with PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=2) as made:
+    """One attempt per ``send``: the retries have their own tests."""
+    with PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=2, max_retries=0) as made:
         yield made
 
 
@@ -212,7 +213,8 @@ def test_body_is_cut_without_splitting_a_character(server, client):
 
 
 def test_connect_failure(refused_port):
-    client = PidgeyClient(token=TOKEN, base_url=f"http://127.0.0.1:{refused_port}")
+    url = f"http://127.0.0.1:{refused_port}"
+    client = PidgeyClient(token=TOKEN, base_url=url, max_retries=0)
 
     error = failure(client)
 
@@ -232,7 +234,7 @@ def test_connect_failure(refused_port):
     ids=["drop", "stall", "status line", "too many headers", "long line"],
 )
 def test_failures_after_the_request_is_written(server, behaviour, code):
-    client = PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=0.3)
+    client = PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=0.3, max_retries=0)
     server.expect(behaviour)
 
     error = failure(client)
@@ -242,7 +244,7 @@ def test_failures_after_the_request_is_written(server, behaviour, code):
 
 
 def test_total_timeout_cuts_the_attempt(server):
-    client = PidgeyClient(token=TOKEN, base_url=server.base_url, total_timeout=0.3)
+    client = PidgeyClient(token=TOKEN, base_url=server.base_url, total_timeout=0.3, max_retries=0)
     server.expect(stall())
     started = time.monotonic()
 
@@ -253,7 +255,7 @@ def test_total_timeout_cuts_the_attempt(server):
 
 
 def test_tls_with_a_private_ca(tls_server, ca_file, monkeypatch):
-    error = failure(PidgeyClient(token=TOKEN, base_url=tls_server.base_url))
+    error = failure(PidgeyClient(token=TOKEN, base_url=tls_server.base_url, max_retries=0))
     assert (error.code, error.possibly_sent) == ("NETWORK_ERROR", False)
     assert isinstance(error.__cause__, ssl.SSLCertVerificationError)
 
@@ -295,7 +297,8 @@ def test_interrupts_propagate_unwrapped(client, monkeypatch, interrupt):
 
 
 def test_send_inside_an_except_block_keeps_the_callers_traceback(refused_port):
-    client = PidgeyClient(token=TOKEN, base_url=f"http://127.0.0.1:{refused_port}")
+    url = f"http://127.0.0.1:{refused_port}"
+    client = PidgeyClient(token=TOKEN, base_url=url, max_retries=0)
 
     try:
         raise KeyError("mine")

@@ -16,7 +16,7 @@ from tests.support.server import drop, respond
 
 @pytest.fixture
 def client(server):
-    with PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=5) as made:
+    with PidgeyClient(token=TOKEN, base_url=server.base_url, timeout=5, max_retries=0) as made:
         yield made
 
 
