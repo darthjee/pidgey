@@ -75,7 +75,9 @@ clients-integration:
 	docker compose up -d mysql mailpit-plain
 	docker compose run --rm integration_app sh -c "composer install --no-interaction --no-progress && composer db:prepare"
 	docker compose up -d integration_app
-	docker compose run --rm clients clients/scripts/integration.sh || { docker compose stop integration_app; exit 1; }
+	{ docker compose run --rm clients clients/scripts/integration.sh \
+	  && docker compose run --rm clients_python clients/scripts/python_integration.sh; } \
+	  || { docker compose stop integration_app; exit 1; }
 	docker compose stop integration_app
 
 migrate:
