@@ -9,8 +9,8 @@ volumes, env files and `depends_on` between services, following the tent reposit
 | `app` | `dev_pidgey` | 8080 → 80 | Apache + PHP serving the API, auth endpoints and the built frontend at `/` (from `source/static/`, through the PHP static-file handler). Runs with `PHP_ENV=development`. |
 | `frontend_dev` | `vite_pidgey` | `${FRONTEND_PORT:-8030}` → 8080 | Vite dev server (`yarn server`) with hot reload; proxies `/v1` and `*.json` to `app:80`; depends on `app`. See [frontend/development.md](../frontend/development.md). |
 | `clients` | `darthjee/node:0.2.1` | — | Runs `clients/scripts/checks.sh` for `make clients-checks` and the one-off `yarn` scripts of the client packages. Mounts `./clients`, with a `node_modules` volume per package (`nodejs` and `cli`), and `./source/openapi` read-only (the document the library's contract spec and type generation read), and has no `depends_on`: the checks need no backend. See [clients/nodejs.md](../clients/nodejs.md#commands) and [clients/cli.md](../clients/cli.md#commands). |
-| `clients_python` | `darthjee/django:0.2.0` | — | Runs `clients/scripts/python_checks.sh` for `make clients-python-checks`, the checks of the Python client under `clients/python/`. Mounts `./clients` and, read-only, `./source/openapi` under `/home/app/app/`, plus a virtualenv volume and a Poetry cache volume (see [volumes.md](volumes.md)). Sets `POETRY_VIRTUALENVS_PATH=/home/app/.venvs`, so the virtualenv stays outside the project folder. Has no `depends_on`: the checks need no backend. See [clients/python.md](../clients/python.md). |
-| `integration_app` | `dev_pidgey` | — (no published port; `clients` reaches it as `http://integration_app`) | A second Pidgey backend, started only by `make clients-integration` for the client integration specs (`clients/scripts/integration.sh`). It runs `apache2-foreground` with `PHP_ENV=development`, its own database `pidgey_integration` (the `pidgey_%` grant already covers it), `USER_APPROVAL_REQUIRED=false` (a registered user is approved at once, so the seed needs no admin) and `SMTP_ALLOW_PRIVATE_HOSTS=true` (to reach `mailpit-plain`). Uses the backend anchor and depends on `base_build`, `mysql` and `mailpit-plain`. |
+| `clients_python` | `darthjee/django:0.2.0` | — | Runs `clients/scripts/python_checks.sh` for `make clients-python-checks`, the checks of the Python client under `clients/python/`. Mounts `./clients` and, read-only, `./source/openapi` under `/home/app/app/`, plus a virtualenv volume and a Poetry cache volume (see [volumes.md](volumes.md)). Sets `POETRY_VIRTUALENVS_PATH=/home/app/.venvs`, so the virtualenv stays outside the project folder. `make clients-integration` also runs `clients/scripts/python_integration.sh` here, against `integration_app` and `mailpit-plain`. Has no `depends_on`: the checks need no backend, and the integration target starts the stack itself. See [clients/python.md](../clients/python.md). |
+| `integration_app` | `dev_pidgey` | — (no published port; `clients` and `clients_python` reach it as `http://integration_app`) | A second Pidgey backend, started only by `make clients-integration` for the client integration tests (`clients/scripts/integration.sh` and `clients/scripts/python_integration.sh`). It runs `apache2-foreground` with `PHP_ENV=development`, its own database `pidgey_integration` (the `pidgey_%` grant already covers it), `USER_APPROVAL_REQUIRED=false` (a registered user is approved at once, so the seed needs no admin) and `SMTP_ALLOW_PRIVATE_HOSTS=true` (to reach `mailpit-plain`). Uses the backend anchor and depends on `base_build`, `mysql` and `mailpit-plain`. |
 | `mysql` | `mysql:9` | 3306 | Database (development and test databases). Mounts `./dockerfiles/mysql/initdb.d` read-only at `/docker-entrypoint-initdb.d`. |
 | `phpmyadmin` | `phpmyadmin` | 8040 | DB inspection during development. |
 | `mailpit` | `axllent/mailpit:v1.32.0` | 8025 (UI), 1025 (SMTP) | Development SMTP server: plain, no auth, no TLS. Used by `app` and the manual checks only; tests never send to it or clear it. |
@@ -26,7 +26,8 @@ Notes:
   the Vite layer, and does not use the backend anchor either. Node client checks run in
   `clients`.
 - `clients_python` uses the `darthjee/django` image as published: nothing is built here. It does
-  not use the backend anchor either. Python client checks run in `clients_python`.
+  not use the backend anchor either. Python client checks and integration tests run in
+  `clients_python`.
 - Integration tests use a dedicated test database (`pidgey_test`) on the same `mysql`
   service; see [architecture/database.md](../architecture/database.md#test-database).
 - The `mysql` image only grants `MYSQL_USER` on `MYSQL_DATABASE`. The init script
@@ -56,7 +57,8 @@ The behavior and the paths each instance covers are in
 - **Ports:** each test instance listens on its own SMTP and API ports inside its container
   (`MP_SMTP_BIND_ADDR` / `MP_UI_BIND_ADDR`), identical to the CI instances, which all run
   on `localhost`. The test instances' ports are **not published**
-  to the host: only `tests` reaches them.
+  to the host: only containers on the compose network reach them (`tests`, and for
+  `mailpit-plain` also the client integration run ([makefile.md](makefile.md))).
 - **Auth:** `mailpit-starttls` and `mailpit-ssl` take the test-only auth user and password
   inline through `MP_SMTP_AUTH`.
 - **TLS:** `source/tests/fixtures/tls/` is mounted **read-only** at `/fixtures/tls` into
@@ -64,7 +66,8 @@ The behavior and the paths each instance covers are in
   covers their service names: `MP_SMTP_TLS_CERT=/fixtures/tls/server.pem` and
   `MP_SMTP_TLS_KEY=/fixtures/tls/server-key.pem`. The fixtures are regenerated with
   `source/tests/fixtures/tls/generate.sh`.
-- `make dev-up` does not start the test instances; they start as dependencies of `tests`.
+- `make dev-up` does not start the test instances; they start as dependencies of `tests`
+  (`mailpit-plain` also as one of `integration_app`).
 
 ## Environment
 

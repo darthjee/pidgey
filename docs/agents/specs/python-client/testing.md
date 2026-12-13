@@ -319,6 +319,9 @@ A failure prints one line naming the failed step and the offending file or value
 
 ### Integration tests
 
+**Status:** built (#352) and described in
+[clients/python.md](../../clients/python.md#integration-tests).
+
 **Decision: yes, against the real Pidgey integration stack**, as for the Node clients.
 
 - **Where:** `clients/python/tests/integration/`, run by `clients/scripts/python_integration.sh`
@@ -384,7 +387,8 @@ backend's tests run with Django 5.2 on the Python floor (3.11) and with the newe
 on the newest Python.
 
 Of the jobs below, `clients_python_checks` is built, with its `.circleci/config.yml` entry and
-`python_checks.sh` (without the later [smoke check](#build-smoke-check)). The remaining
+`python_checks.sh` (without the later [smoke check](#build-smoke-check)), and so are the
+[changes to `clients_integration`](#integration-in-ci). The remaining
 `.circleci/config.yml`, `python_checks.sh` and `pyproject.toml` changes belong to the
 implementation work of the epic. The PyPI release and
 publish jobs are decided by #282: `python_release_build`, `python_publish_testpypi` and
