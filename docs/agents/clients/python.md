@@ -31,7 +31,7 @@ and the two exported by `django/__init__.py`.
 | `_options.py` | Validation of the options and of the `send` arguments, the `base_url` parsing, the cleartext rule and the JSON request body. |
 | `_retry.py` | The retry decision and the backoff delay, as two pure functions mirroring `retry.js` of the Node.js client. |
 | `_errors.py` | `PidgeyError`, the client-local codes and the clearing and redaction of the cause chain. |
-| `_secret.py` | The wrapper holding the token and its redaction forms. |
+| `_secret.py` | `_Secret`, the wrapper holding the token and its redaction forms. It is private, but `django/_settings.py` and `django/_cache.py` import it too. |
 | `_pool.py` | The lock-protected, fork-safe pool of idle connections and the stale-connection check. |
 | `_transport.py` | One attempt over `http.client`: connecting, the phases, the deadline and the response cap. It never raises `PidgeyError`. |
 | `_types_v1.py` | `TypedDict` types generated from `source/openapi/v1.json`, committed and never edited by hand. |
@@ -121,9 +121,13 @@ token. An absent setting has its own marker.
 - The type is there because `True`, `1` and `1.0` are equal in Python: with bare values, a value
   the constructor refuses could find the client of an accepted one.
 - The digest is `HMAC-SHA-256(salt, token)`, with a random salt per process. It keeps the raw
-  token out of the keys; it is not a secrecy control. A token that is not a `str`, or that UTF-8
-  cannot encode, does not make the digest fail: it reaches the constructor, which refuses it, so
-  the error is `ImproperlyConfigured` and no error report quotes part of the token.
+  token out of the keys; it is not a secrecy control.
+- The token digested is the stripped one held in the library's `_Secret` wrapper, which is what
+  `token_digest` takes, so a padded and an unpadded form of a token share a client.
+- `token_digest` never raises. A value that is not a `str` is held, and digested, as `""`; a token
+  with a surrogate, which UTF-8 cannot encode, is digested with `surrogatepass`. Both then reach
+  the constructor, which refuses them, so the error is `ImproperlyConfigured` and no error report
+  quotes part of the token.
 
 **Equivalent options are not normalised**, on purpose. An absent setting and the same default
 written out, `5` and `5.0`, or `base_url` with and without a trailing slash give separate
@@ -131,13 +135,17 @@ entries. Each client is correct for its options, so the only cost is a slot of t
 
 ### Token hygiene
 
-- `_client_for`, in `django/_settings.py`, is the only reader of `settings.PIDGEY_TOKEN`. It is
-  decorated with bare `@sensitive_variables()`, so Django's debug reports hide all of its local
-  variables.
+- `_client_for`, in `django/_settings.py`, is the only reader of `settings.PIDGEY_TOKEN`. It reads
+  it once per call, straight into a `_Secret`, so the value checked, digested and sent is the
+  same one.
+- No local variable of `_client_for` names the raw token, so its frame does not show it even with
+  `DEBUG=True`. It is also decorated with bare `@sensitive_variables()`, so with `DEBUG` off
+  Django's error reports hide all of its local variables.
 - The `PIDGEY_TOKEN` setting itself is cleansed by Django's `SafeExceptionReporterFilter`, by its
   name, with no configuration.
-- Neither the backend nor the cache stores the raw token, and `repr(backend)` shows no option
-  values.
+- Neither the backend nor a cache key holds the raw token. The cached clients hold it, each in
+  its `_Secret` wrapper, and `token_digest` reads it without binding it to a name. `repr(backend)`
+  shows no option values.
 
 ### Settings and constructor
 
