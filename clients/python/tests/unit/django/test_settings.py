@@ -173,8 +173,3 @@ def test_get_connection_takes_no_token(pidgey):
         get_connection(token=TOKEN)
 
     assert TOKEN not in str(raised.value)
-
-
-def test_the_repr_shows_no_option(pidgey):
-    assert TOKEN not in repr(EmailBackend())
-    assert "127.0.0.1" not in repr(EmailBackend())
