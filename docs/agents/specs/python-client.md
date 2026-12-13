@@ -1,8 +1,9 @@
 # Python Client (spec)
 
-Spec of a feature **built in part**: the library core (#349) and its retries (#350) are built and
-described in [clients/python.md](../clients/python.md); the rest is not. Parent epic: #271
-("Create and publish a Python client for Pidgey").
+Spec of a feature **built in part**: the library core (#349), its retries (#350) and the Django
+email backend (#351) are built and described in [clients/python.md](../clients/python.md); the
+rest is not, including the backend's shared client cache and token hygiene (#363). Parent epic:
+#271 ("Create and publish a Python client for Pidgey").
 
 Pidgey exposes a JSON API authenticated by scoped API tokens, and ships a Node.js client
 ([clients.md](../clients.md)), but no Python one. A Python consumer hand-rolls the request body

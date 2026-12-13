@@ -151,10 +151,13 @@ clients/python/tests/
   unit/                      # mirrors pidgey_client/ module by module
     test_client.py
     test_errors.py
+    test_django_import.py    # the lazy import and the missing-Django hint
     ...
     django/
       conftest.py            # settings.configure() once for the session
-      test_email_backend.py
+      test_backend.py
+      test_mapping.py
+      test_settings.py
   integration/
     conftest.py              # gating and seed (see Integration tests)
     test_send.py
@@ -262,7 +265,9 @@ client's module with `monkeypatch`.
   `django.setup()`. Each test sets its Pidgey settings with `override_settings`, pointing
   `PIDGEY_BASE_URL` at the local test server.
 - The core unit tests never depend on Django being configured. The "without Django" cases stay
-  in the build smoke check, already decided by #277.
+  in the build smoke check, already decided by #277. For the 100 % coverage of the import guard,
+  one unit test also hides Django (`sys.modules["django"] = None`) and checks the `ImportError`
+  hint.
 - The Django version used locally is the one in `poetry.lock`. Running the backend tests with
   Django 5.2 on the floor and with the newest Django on the newest Python is done by the CI
   matrix ([Django per Python version](#django-per-python-version)).
@@ -455,8 +460,12 @@ Python version, and does the same for `django-stubs`:
 
 ```toml
 django = [
-  { version = ">=5.2,<6", python = "<3.12" },
-  { version = ">=6",      python = ">=3.12" },
+  { version = "==5.2.20", python = "<3.12" },
+  { version = "==6.1.4", python = ">=3.12" },
+]
+django-stubs = [
+  { version = "==5.2.9", python = "<3.12" },
+  { version = "==6.1.3", python = ">=3.12" },
 ]
 ```
 
@@ -464,8 +473,8 @@ django = [
   (3.15) jobs install the newest Django locked. `make tests` (3.12) runs the newest Django too.
 - Everything still comes from `poetry.lock` through `poetry sync`. CI does no extra install, so
   local and CI stay identical per Python version.
-- "Newest stable Django" means the newest one in `poetry.lock`: a lock refresh moves it, as for
-  every development tool.
+- "Newest stable Django" means the newest one in `poetry.lock`. The versions are pinned exactly,
+  as for every development tool, so moving it is a change of the pin and the lock.
 - The published extra stays `django>=5.2`
   ([django.md > Packaging and versions](django.md#packaging-and-versions)). The split only affects
   the development group.

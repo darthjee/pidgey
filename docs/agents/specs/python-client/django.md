@@ -5,6 +5,12 @@ on the library of [library.md](library.md), so a Django project sends its email 
 without changing its code. First consumer: Majora's Django backend, which sends email with
 `django.core.mail.send_mail`.
 
+**Status:** built (#351) and described in [clients/python.md](../../clients/python.md), except the
+process-wide [shared client cache](#security-and-performance), `@sensitive_variables` and the
+debug-report hygiene, with their [test cases](#testing). Those stay decided and are owned by #363,
+and no release ships without it. The "without Django" check of an installed wheel is owned by
+#353.
+
 ## Decided
 
 - **A Django email backend**: a subclass of
@@ -22,8 +28,9 @@ without changing its code. First consumer: Majora's Django backend, which sends 
   it works without Django installed and without Django settings
   ([library.md](library.md#decided)).
 - **Settings only.** A Django project switches to Pidgey by changing its settings
-  (`EMAIL_BACKEND` and the backend's own settings); no code change. Wiring it into Majora
-  happens in Majora's repository, not in this epic.
+  (`EMAIL_BACKEND`, or a [`MAILERS` entry](#packaging-and-versions) on Django 6.1, and the
+  backend's own settings); no code change. Wiring it into Majora happens in Majora's repository,
+  not in this epic.
 - **v1 fields only.** The backend sends through the library, so each request carries only `to`
   (one address), `subject`, `text` and `html`
   ([library.md](library.md#decided)); the `From:` header is set by the server. A Django message
@@ -75,6 +82,12 @@ versions, the backend's required test cases, and logging. Not owned here:
   floor ([packaging.md](packaging.md#python-versions)); 4.2 LTS is end of life (April 2026).
   Supported means what CI tests: 5.2 on the Python floor, and the newest stable Django on the
   newest Python ([Testing](#testing)).
+- **Django 6.1 and `MAILERS`:** Django 6.1 deprecates `EMAIL_BACKEND`, `get_connection()`,
+  `fail_silently=` and `connection=` in favour of the `MAILERS` setting (removal in Django 2028).
+  They still work, so they stay the documented path, which also covers 5.2. A `MAILERS` entry can
+  name the backend as its `BACKEND`, with the [keyword overrides](#settings) as its `OPTIONS`; a
+  `token` there is a `TypeError`, as everywhere. Django 6.1 no longer sets `fail_silently` on a
+  backend subclass, so the backend sets it itself.
 
 **Rejected:**
 
@@ -103,13 +116,22 @@ versions, the backend's required test cases, and logging. Not owned here:
   | `PIDGEY_ALLOW_INSECURE_HTTP` | `False` | `allow_insecure_http` |
 
 - **Keyword overrides:** `EmailBackend(fail_silently=False, *, base_url=None, timeout=None, ...)`.
-  A keyword argument given to `get_connection(...)` overrides the setting, as Django's SMTP
-  backend does with `host` and `timeout`. **There is no `token` keyword**: `PIDGEY_TOKEN` is the
-  only source of the token, and `get_connection(token=...)` is Python's own `TypeError`
-  ([Security and performance](#security-and-performance)).
+  A keyword argument given to `get_connection(...)` overrides the setting when it is not `None`,
+  as Django's SMTP backend does with `host` and `timeout`. So an override cannot set
+  `total_timeout` back to `None`. **There is no `token` keyword and no `**kwargs`**:
+  `PIDGEY_TOKEN` is the only source of the token, and `get_connection(token=...)` is Python's own
+  `TypeError` ([Security and performance](#security-and-performance)).
+- **What Django passes on its own** is also accepted by the constructor:
+  - `username` and `password`, only as `None`, which `send_mail` and `send_mass_mail` of Django
+    5.2 always pass. A value (`auth_user`, `auth_password`) is a `TypeError`, not naming it: the
+    backend has no use for SMTP credentials and does not drop them silently.
+  - `alias` and `_ignore_unknown_kwargs`, which a `MAILERS` entry of Django 6.1 passes.
 - **Django's `EMAIL_*` settings are not read.** `EMAIL_TIMEOUT` does not mean the same thing as
   `timeout`, and `EMAIL_HOST` and the other SMTP settings have no counterpart.
 - **Configuration errors:**
+  - `PIDGEY_BASE_URL` and `PIDGEY_TOKEN` count as missing when absent, `None` or `""`. Any other
+    setting that is present is passed to the library, `None` included (valid for
+    `PIDGEY_TOTAL_TIMEOUT`, invalid for `PIDGEY_TIMEOUT`).
   - A missing `PIDGEY_BASE_URL` or token raises `django.core.exceptions.ImproperlyConfigured`
     when the backend is constructed.
   - The library's `CLIENT_CONFIGURATION` for an invalid value (a bad URL, a wrong type) is
@@ -133,11 +155,12 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 | Django feature | Behaviour |
 | --- | --- |
-| `to`, `cc`, `bcc` (`message.recipients()`) | **Fan-out:** one request per distinct recipient, in order: `to`, then `cc`, then `bcc`. Duplicates are dropped, comparing the bare address with the **local part exact and the domain case-insensitive**: local parts are case-sensitive (RFC 5321 §2.4), and a duplicate is better than dropping a real mailbox. Each copy is addressed to its own recipient, so `To:` lists only that recipient and no `Cc:` header exists, and each gets its own `Message-ID`: recipients cannot reply-all or see the copies as one thread (the README says so). Bcc privacy is preserved by construction. |
-| Address forms (`"jane@example.com"`, `"Jane <jane@example.com>"`, a `(name, address)` tuple as Django's `sanitize_address` accepts) | The bare address is sent and the name is dropped (v1 has no display names). An address containing CR or LF is refused **before** parsing (Django's `sanitize_address` raises on newlines, and parsing can hide them). A string is parsed with `email.utils.getaddresses([value])`, not `parseaddr`, whose result for `"a@x, b@y"` differs across Python versions since the CVE-2023-27043 fix. It must yield exactly one address that is non-empty and contains `@`, otherwise the message is refused (this covers group syntax, comma lists and a bare `"jane"`). The API stays the validator for everything else: ASCII-only and syntax. |
+| `to`, `cc`, `bcc` (`message.recipients()`) | **Fan-out:** one request per distinct recipient, in order: `to`, then `cc`, then `bcc`. Duplicates are dropped, comparing the bare address with the **local part exact and the domain case-insensitive**: local parts are case-sensitive (RFC 5321 §2.4), and a duplicate is better than dropping a real mailbox. Only an ASCII domain is compared case-insensitively: lowercasing maps the Kelvin sign to `k`, which is another domain. Each copy is addressed to its own recipient, so `To:` lists only that recipient and no `Cc:` header exists, and each gets its own `Message-ID`: recipients cannot reply-all or see the copies as one thread (the README says so). Bcc privacy is preserved by construction. |
+| Address forms (`"jane@example.com"`, `"Jane <jane@example.com>"`, a `(name, address)` tuple as Django's `sanitize_address` accepts) | The bare address is sent and the name is dropped (v1 has no display names). The address sent is always a literal slice of what was written, never a rewritten one; a recipient that is not exactly one address is refused ([address rule](#message-mapping), below). The API stays the validator for the rest: ASCII-only, dots and further syntax. |
 | IDN domain (`jane@exämple.com`) | Passed as is, and the API refuses it (`VALIDATION_FAILED`), since Pidgey never converts a domain. Django's SMTP backend punycode-encodes such domains, so an address that works over SMTP fails here; the README says so. |
 | `from_email` | **Ignored, no warning.** Django always sets it (`DEFAULT_FROM_EMAIL` at worst), so refusing it would refuse every message. `From:` is the SMTP connection's `fromAddress`, which also keeps SPF, DKIM and DMARC aligned; the README says to set `DEFAULT_FROM_EMAIL` to the same value. |
 | `subject` | `str(subject)`, so lazy translation strings work. Length, newlines and control characters are left to the API (`400 VALIDATION_FAILED`). |
+| `body` or alternative content as `bytes`, `bytearray` or `memoryview` | Decoded as UTF-8, the encoding of the request. Bytes that are not UTF-8 are **refused**. |
 | `body` with `content_subtype == "plain"` | `text`. Its alternatives may hold **at most one** `text/html` alternative, which becomes `html` (`EmailMultiAlternatives`, `send_mail(html_message=...)`). |
 | `body` with `content_subtype == "html"` | `html`. Its alternatives may hold **at most one** `text/plain` alternative, which becomes `text`. |
 | Any other `content_subtype` | **Refused.** |
@@ -148,11 +171,27 @@ versions, the backend's required test cases, and logging. Not owned here:
 | `extra_headers` | **Refused** when non-empty. This includes `Reply-To`, `Message-ID` and `List-Unsubscribe` given as headers. Nothing else is lost: Django adds `Date` and `Message-ID` only in `message()`, which this backend never calls. |
 | `encoding` | Ignored: the request is JSON in UTF-8, and the server picks the MIME encoding. |
 
+- **Address rule** (it applies to a string recipient and to the address of a `(name, address)`
+  tuple; lazy strings and `Address` objects are converted with `str()`):
+  - Refused: CR or LF in any part (address or name), and a part that is a list, a tuple, `bytes`
+    or `bytearray`.
+  - Otherwise the whole string must be `ADDRESS`, optionally preceded by spaces or tabs, or
+    `NAME <ADDRESS>`. Each is followed only by spaces or tabs and at most one comment.
+  - `ADDRESS` is `local@domain`. `local` is a quoted string (no control characters; a backslash
+    escapes printable ASCII) or one or more characters other than ASCII controls, space, DEL and
+    `" ( ) , : ; < > @ [ \ ]`. `domain` is the same unquoted run, or a `[...]` literal with no
+    ASCII control, space, DEL, `[`, `\` or `]`.
+  - `NAME` is dropped and may be empty. It holds quoted strings and any other characters except
+    `" \ , : ; < > @`, so `J. Doe <jane@example.com>` is accepted and
+    `Doe, Jane <jane@example.com>` is refused.
+  - The comment holds no parentheses or backslash.
+  - So group syntax, comma lists, a bare `jane`, and whitespace or a comment inside an address are
+    refused. `a b@example.com` is refused by the backend, without reaching the API.
 - **Refusal:**
   - It raises `pidgey_client.django.UnsupportedMessageError`, a `ValueError` subclass. It names
     the field and the message's index in the batch, never an address or the content.
   - The whole batch is checked **before any request**, so a batch holding one refused message
-    sends nothing.
+    sends nothing. A message without recipients is checked like any other.
   - It is raised **even with `fail_silently=True`**: it is a call-site bug, as the library treats
     an unknown keyword argument (a `TypeError`), and as Django's SMTP backend raises address
     errors regardless of `fail_silently`.
@@ -168,8 +207,13 @@ versions, the backend's required test cases, and logging. Not owned here:
   production logs is easy to miss, and it silently loses content. Tightening it later would be a
   breaking change.
 - **Refuse `from_email`:** Django always sets it.
-- **`email.utils.parseaddr`:** its result for comma lists differs across Python versions
-  (CVE-2023-27043 fix); `getaddresses` with an exactly-one check is deterministic.
+- **`email.utils.getaddresses([value])` with an exactly-one check** (the first decision, dropped
+  at implementation): it silently rewrites addresses (`a@x.com .evil.org` becomes
+  `a@x.com.evil.org`, `a(c)b@x.com` becomes `ab@x.com`, a tab in `a@x.com<TAB>b` joins the two),
+  raises `RecursionError` on crafted input, behaves differently across patch releases, and
+  accepts group syntax such as `friends: a@x.com;`.
+- **`email.utils.parseaddr`:** it parses the same way, and its result for comma lists differs
+  across Python versions (CVE-2023-27043 fix).
 - **Case-insensitive deduplication of the whole address:** local parts are case-sensitive, so it
   could drop a real mailbox.
 - **Punycode-encoding IDN domains in the backend:** the server never converts domains, and v1 is
@@ -183,7 +227,8 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 - `send_messages(email_messages)` returns the number of **messages** for which every recipient's
   request succeeded (not the number of requests). An empty or `None` list returns `0` and sends
-  nothing. A message with no recipients is skipped and not counted, as in Django's SMTP backend.
+  nothing. A message with no recipients sends nothing and is not counted, as in Django's SMTP
+  backend.
 - Each request uses the library's default `Idempotency-Key` (a new UUID per `send`) and its retry
   policy ([errors-and-retry.md](errors-and-retry.md#retry-policy-and-idempotency-key)). The
   backend adds no retries of its own.
@@ -203,15 +248,16 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 **Edge cases:**
 
-- Empty or `None` list: returns `0`. A message with no recipients: skipped.
+- Empty or `None` list: returns `0`. A message with no recipients: not sent, not counted.
+  An empty-string recipient is dropped by Django's `message.recipients()`.
 - No `text` and no `html` (both empty): left to the API, `400 VALIDATION_FAILED`, a send failure
   like any other.
 - A body over 1 MiB: `413 HTTP_413`, raised per request (the same for every recipient, so the
   first failure stops the batch unless `fail_silently`).
-- Duplicate recipients across `to` / `cc` / `bcc`: sent once (local part exact, domain
+- Duplicate recipients across `to` / `cc` / `bcc`: sent once (local part exact, ASCII domain
   case-insensitive); `Jane@example.com` and `jane@example.com` are two recipients.
-- An address with CR/LF, a comma list, group syntax or no `@`: the message is refused before any
-  request.
+- A recipient that the [address rule](#message-mapping) does not accept (CR/LF, a comma list,
+  group syntax, no `@`): the message is refused before any request.
 - Lazy strings in the subject, body or addresses: converted with `str()`.
 - A non-ASCII or IDN address: passed as is; the API refuses it (`VALIDATION_FAILED`), unlike
   Django's SMTP backend.
@@ -258,6 +304,8 @@ style, Django setup; the CI jobs are decided by #281 in [testing.md](testing.md#
   installs the wheel **without** the extra in a clean environment, imports `pidgey_client`,
   asserts `"django" not in sys.modules`, and asserts that `import pidgey_client.django` raises
   the `ImportError` with the install hint.
+- The cases about `PIDGEY_TOKEN` cleansing, the debug report, the shared client, the cache bound
+  and the fork are owned by #363.
 - **Django matrix** (constraint for #281): the backend tests run with Django 5.2 on the Python
   floor (3.11) and with the newest stable Django on the newest Python. It is met by splitting
   Django by Python version in the development group
@@ -294,7 +342,10 @@ the setting's name is filtered.
 - **Logging:**
   - Logger `pidgey_client.django`. Each failed request is logged at `WARNING`, with the error's
     `code`, `status_code`, `possibly_sent`, the message's index in the batch and the recipient's
-    index within it.
+    index within it (both 0-based; the recipient's is its position after deduplication).
+  - The `code` is the server's text, so it is logged only when it matches `[A-Z0-9_]{1,64}`, and
+    as `unrecognized` otherwise: no server can put a forged line or an address in the log. The
+    error's message and traceback are not logged, as they may quote the message.
   - **Never** an address, the subject, the body or the token. Recipients are personal data, and
     Django projects often ship logs to third parties.
   - Successful sends are not logged (the caller logs, as Majora does).
