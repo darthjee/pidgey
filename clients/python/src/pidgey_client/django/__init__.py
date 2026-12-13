@@ -9,3 +9,7 @@ except ImportError as error:
     raise ImportError(
         'pidgey_client.django needs Django: install "pidgey-client[django]"'
     ) from error
+
+from pidgey_client.django._backend import EmailBackend
+
+__all__ = ["EmailBackend"]
