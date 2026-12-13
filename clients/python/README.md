@@ -255,7 +255,8 @@ no retries to [those of the client](#retries).
 - With `fail_silently=True`, the other recipients and messages are still sent. Each failed request
   is logged as a `WARNING` of the `pidgey_client.django` logger, with `code`, `status_code`,
   `possibly_sent` and the positions of the message and of the recipient, and never an address, the
-  subject, the body or the token.
+  subject, the body or the token. A `code` that is not 1 to 64 of `A-Z`, `0-9` and `_` is logged
+  as `unrecognized`, since the server chooses it.
 
 A message with *n* recipients makes *n* requests, one after the other. `PIDGEY_TOTAL_TIMEOUT`
 bounds each request, not the message or the batch, so the worst case is *n* times that bound.

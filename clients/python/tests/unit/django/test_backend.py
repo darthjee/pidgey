@@ -168,6 +168,30 @@ def test_fail_silently_goes_on_and_logs_without_the_message(server, pidgey, capl
         assert hidden not in caplog.text
 
 
+@pytest.mark.parametrize(
+    ("code", "logged"),
+    [
+        ("A" * 64, "A" * 64),
+        ("A" * 65, "unrecognized"),
+        ("HTTP_400\n", "unrecognized"),
+        ("X\nWARNING forged line", "unrecognized"),
+        ("ann@example.com", "unrecognized"),
+        ("lower_case", "unrecognized"),
+        ("", "unrecognized"),
+    ],
+    ids=["longest", "too-long", "newline-at-end", "forged-line", "address", "lower", "empty"],
+)
+def test_only_a_code_shaped_like_the_api_ones_is_logged(server, pidgey, caplog, code, logged):
+    server.expect(respond(400, envelope(400, code, "no")))
+
+    assert get_connection(fail_silently=True).send_messages([message("ann@example.com")]) == 0
+
+    assert [record.getMessage() for record in caplog.records] == [
+        f"Pidgey send failed: code={logged} status_code=400 possibly_sent=False "
+        "message=0 recipient=0"
+    ]
+
+
 def test_send_mail_fail_silently_returns_zero(server, pidgey):
     server.expect(REFUSED)
 

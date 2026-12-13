@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Sequence
 
 from django.core.mail.backends.base import BaseEmailBackend
@@ -13,6 +14,10 @@ from pidgey_client.django._mapping import Send, plan_batch
 from pidgey_client.django._settings import _client_for
 
 _log = logging.getLogger("pidgey_client.django")
+
+# An error code is the server's text, so only one shaped like the API's is logged: no other
+# can put a line or an address in the application's log.
+_LOGGABLE_CODE = re.compile(r"[A-Z0-9_]{1,64}")
 
 
 class EmailBackend(BaseEmailBackend):
@@ -102,7 +107,7 @@ class EmailBackend(BaseEmailBackend):
                 _log.warning(
                     "Pidgey send failed: code=%s status_code=%s possibly_sent=%s "
                     "message=%d recipient=%d",
-                    error.code,
+                    error.code if _LOGGABLE_CODE.fullmatch(error.code) else "unrecognized",
                     error.status_code,
                     error.possibly_sent,
                     index,
