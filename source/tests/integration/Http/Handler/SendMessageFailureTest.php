@@ -47,6 +47,9 @@ final class SendMessageFailureTest extends SendMessageEndpointTestCase
 
         $this->assertError($response, 502, 'SMTP_REJECTED', 'The SMTP server rejected the recipient');
         $this->assertSame(['code' => 550, 'message' => '5.1.1 Unknown'], self::json($response)['error']['smtp']);
+        $rows = $this->requestLogRows();
+        $this->assertCount(1, $rows);
+        $this->assertSame('failed', $rows[0]['status']);
     }
 
     public function testAnInvalidReplyAnswers502WithoutTheServerText(): void

@@ -58,6 +58,7 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertSame('completed', $rows[0]['state']);
         $this->assertSame('200', (string) $rows[0]['response_status']);
         $this->assertSame($first->body(), $rows[0]['response_body']);
+        $this->assertCount(1, $this->requestLogRows());
     }
 
     public function testTheStoredRowKeepsOnlyHashes(): void
@@ -149,6 +150,7 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
             'A request with this Idempotency-Key is still in progress',
         );
         $this->assertSame(0, $this->sentCount());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testAnInFlightKeyPastTheLeaseIsCompletedAsAStored504AndReplayed(): void
@@ -164,6 +166,7 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertSame($first->body(), $second->body());
         $this->assertSame(0, $this->sentCount());
         $this->assertSame('completed', $this->keyRows()[0]['state']);
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testATemporaryFailureReleasesTheKeySoTheRetrySends(): void
@@ -214,6 +217,9 @@ final class SendMessageIdempotencyTest extends SendMessageEndpointTestCase
         $this->assertSame('true', self::replayed($second));
         $this->assertSame('completed', $this->keyRows()[0]['state']);
         $this->assertCount(1, $this->attempts());
+        $rows = $this->requestLogRows();
+        $this->assertCount(1, $rows);
+        $this->assertSame('failed', $rows[0]['status']);
     }
 
     /**

@@ -329,6 +329,14 @@ abstract class SendMessageEndpointTestCase extends IntegrationTestCase
         return $this->pdo->query('SELECT * FROM idempotency_keys ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
     }
 
+    /**
+     * @return list<array<string, mixed>> The `integration_request_logs` rows, oldest first.
+     */
+    protected function requestLogRows(): array
+    {
+        return $this->pdo->query('SELECT * FROM integration_request_logs ORDER BY id')->fetchAll(PDO::FETCH_ASSOC);
+    }
+
     protected function sentCount(): int
     {
         return count($this->mailpit->messages());
