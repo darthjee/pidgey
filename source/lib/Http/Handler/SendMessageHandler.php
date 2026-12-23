@@ -27,9 +27,12 @@ use Pidgey\Http\Response;
 use Pidgey\Http\SmtpFailureException;
 use Pidgey\Http\UnknownIntegrationException;
 use Pidgey\Http\ValidationFailedException;
+use Pidgey\Model\IntegrationRequestLogStatus;
 use Pidgey\Model\SmtpConnection;
 use Pidgey\Repository\ApiTokenRepository;
+use Pidgey\Repository\IntegrationRequestLogRepository;
 use Pidgey\Repository\SmtpConnectionRepository;
+use Psr\Log\LoggerInterface;
 use Throwable;
 
 /**
@@ -54,16 +57,20 @@ final class SendMessageHandler extends RequestHandler
 
     public const NO_SMTP_CONNECTION_MESSAGE = 'No SMTP connection is available for this API token';
 
+    private const REQUEST_LOG_WRITE_FAILED_MESSAGE = 'integration-request-log-write-failed';
+
     private bool $smtpStarted = false;
 
     /**
      * Builds the handler.
      *
-     * @param SmtpConnectionRepository $connections The `smtp_connections` repository.
-     * @param SendFlow                 $sendFlow    The shared send flow.
-     * @param IdempotencyKeys          $keys        The `Idempotency-Key` rules.
-     * @param ErrorFormatter           $errors      Renders the error answers that get stored.
-     * @param ApiTokenRepository       $tokens      The token's integration links.
+     * @param SmtpConnectionRepository        $connections The `smtp_connections` repository.
+     * @param SendFlow                        $sendFlow    The shared send flow.
+     * @param IdempotencyKeys                 $keys        The `Idempotency-Key` rules.
+     * @param ErrorFormatter                  $errors      Renders the error answers that get stored.
+     * @param ApiTokenRepository              $tokens      The token's integration links.
+     * @param IntegrationRequestLogRepository $requestLogs The `integration_request_logs` repository.
+     * @param LoggerInterface                 $logger      Receives a write failure of the log row.
      */
     public function __construct(
         private readonly SmtpConnectionRepository $connections,
@@ -71,6 +78,8 @@ final class SendMessageHandler extends RequestHandler
         private readonly IdempotencyKeys $keys,
         private readonly ErrorFormatter $errors,
         private readonly ApiTokenRepository $tokens,
+        private readonly IntegrationRequestLogRepository $requestLogs,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -89,6 +98,8 @@ final class SendMessageHandler extends RequestHandler
             $container->idempotencyKeys(),
             $container->errorFormatter(),
             $container->apiTokenRepository(),
+            $container->integrationRequestLogRepository(),
+            $container->logger(),
         );
     }
 
@@ -180,6 +191,8 @@ final class SendMessageHandler extends RequestHandler
         $outcome = $this->sendFlow->send($connection, $message, SendActor::token($token->id));
         $this->smtpStarted = $outcome->step() !== SendOutcome::STEP_SEND_TIME_CHECK;
 
+        $this->recordAttempt($connection, $token, $message, $outcome);
+
         if (!$outcome->isSent()) {
             throw SmtpFailureException::fromOutcome($outcome, $connection->port, $connection->encryption);
         }
@@ -187,6 +200,42 @@ final class SendMessageHandler extends RequestHandler
         $reply = ['code' => $outcome->replyCode(), 'message' => $outcome->replyMessage()];
 
         return new JsonResponse(['status' => 'sent', 'smtp' => $reply]);
+    }
+
+    /**
+     * Writes the `integration_request_logs` row of this attempt. A write failure is only
+     * logged, never thrown: it must not turn a successful send into a `500`, nor change the
+     * answer stored by `IdempotencyKeys::finish()` for a reserved key.
+     *
+     * @param SmtpConnection        $connection The connection the message was sent through.
+     * @param AuthenticatedApiToken $token      The caller.
+     * @param Message               $message    The validated message.
+     * @param SendOutcome           $outcome    The outcome of the send.
+     *
+     * @return void
+     */
+    private function recordAttempt(
+        SmtpConnection $connection,
+        AuthenticatedApiToken $token,
+        Message $message,
+        SendOutcome $outcome,
+    ): void {
+        $status = $outcome->isSent() ? IntegrationRequestLogStatus::Sent : IntegrationRequestLogStatus::Failed;
+
+        try {
+            $this->requestLogs->create(
+                $connection->organizationId,
+                $connection->integrationId,
+                $token->id,
+                $message->to,
+                $status,
+            );
+        } catch (PDOException | LogicException $error) {
+            $this->logger->warning(self::REQUEST_LOG_WRITE_FAILED_MESSAGE, [
+                'organizationId' => $connection->organizationId,
+                'error' => $error->getMessage(),
+            ]);
+        }
     }
 
     /**
