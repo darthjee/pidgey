@@ -206,6 +206,23 @@ final class SchemaColumnsTest extends SchemaTestCase
                     'updated_at' => self::UPDATED_AT,
                 ],
             ],
+            'integration_request_logs' => [
+                'integration_request_logs',
+                [
+                    'id' => self::ID,
+                    'organization_id' => self::BIGINT,
+                    'integration_id' => self::NULLABLE_BIGINT,
+                    'api_token_id' => self::BIGINT,
+                    'recipient' => self::VARCHAR_255,
+                    'status' => [
+                        'type' => "enum('sent','failed')",
+                        'nullable' => false,
+                        'default' => null,
+                        'extra' => '',
+                    ],
+                    'created_at' => self::CREATED_AT,
+                ],
+            ],
         ];
     }
 

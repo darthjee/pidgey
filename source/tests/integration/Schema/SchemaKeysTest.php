@@ -147,6 +147,19 @@ final class SchemaKeysTest extends SchemaTestCase
                 'idempotency_keys',
                 ['idx_idempotency_keys_organization_id_expires_at' => ['organization_id', 'expires_at']],
             ],
+            'integration_request_logs' => [
+                'integration_request_logs',
+                [
+                    'ix_integration_request_logs_api_token_id' => ['api_token_id'],
+                    'ix_integration_request_logs_integration_id' => ['integration_id'],
+                    'ix_integration_request_logs_organization_id_created_at' => ['organization_id', 'created_at'],
+                    'ix_integration_request_logs_organization_id_integration_id_created_at' => [
+                        'organization_id',
+                        'integration_id',
+                        'created_at',
+                    ],
+                ],
+            ],
         ];
     }
 
@@ -227,6 +240,24 @@ final class SchemaKeysTest extends SchemaTestCase
             'idempotency_keys' => [
                 'idempotency_keys',
                 ['fk_idempotency_keys_organization_id' => self::ORGANIZATION_FK],
+            ],
+            'integration_request_logs' => [
+                'integration_request_logs',
+                [
+                    'fk_integration_request_logs_api_token_id' => [
+                        'column' => 'api_token_id',
+                        'referenced_table' => 'api_tokens',
+                        'referenced_column' => 'id',
+                        'delete_rule' => 'RESTRICT',
+                    ],
+                    'fk_integration_request_logs_integration_id' => [
+                        'column' => 'integration_id',
+                        'referenced_table' => 'integrations',
+                        'referenced_column' => 'id',
+                        'delete_rule' => 'SET NULL',
+                    ],
+                    'fk_integration_request_logs_organization_id' => self::ORGANIZATION_FK,
+                ],
             ],
         ];
     }

@@ -22,6 +22,7 @@ abstract class SchemaTestCase extends IntegrationTestCase
         'api_tokens',
         'authorization_requests',
         'idempotency_keys',
+        'integration_request_logs',
         'integrations',
         'organizations',
         'password_reset_tokens',
