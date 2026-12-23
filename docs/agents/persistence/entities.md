@@ -15,6 +15,7 @@
   | `api_tokens` | `ApiToken` |
   | `integrations` | `Integration` |
   | `smtp_connections` | `SmtpConnection` |
+  | `integration_request_logs` | `IntegrationRequestLog` |
 
   The join table `api_token_integrations` has no entity: its rows are only read joined with
   `integrations`.
@@ -69,6 +70,7 @@ enums in `Pidgey\Model\`, whose cases' values are the database values:
 | `authorization_requests.status` | `AuthorizationRequestStatus` (`Open`, `Approved`, `Denied`, `Logged`, `Expired`) |
 | `smtp_connections.encryption` | `SmtpEncryption` (`None`, `Tls`, `Ssl`) |
 | `refresh_tokens.revoked_reason` | `RevokedReason` (`Rotated`, `Logout`, `PasswordReset`, `ReplayDetected`, `AdminDenied`, `AdminEdit`) |
+| `integration_request_logs.status` | `IntegrationRequestLogStatus` (`Sent`, `Failed`) |
 
 ## Secrets in entities
 
