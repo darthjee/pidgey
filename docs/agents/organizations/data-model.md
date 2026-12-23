@@ -21,6 +21,7 @@ An SMTP connection reaches its organization through its integration.
 | [smtp-connections.md](data-model/smtp-connections.md) | `smtp_connections`. |
 | [smtp-test-limits.md](data-model/smtp-test-limits.md) | `smtp_test_limits` (per-organization test-email window and lease). |
 | [idempotency-keys.md](data-model/idempotency-keys.md) | `idempotency_keys` (per-organization `Idempotency-Key` answers of `POST /v1/messages`). |
+| [integration-request-logs.md](data-model/integration-request-logs.md) | `integration_request_logs` (per-organization record of every send attempted through `POST /v1/messages`). |
 
 `schema_migrations` is owned by the migrations runner and specified in
 [architecture/database.md](../architecture/database.md).
