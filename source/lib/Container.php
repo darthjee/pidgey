@@ -41,6 +41,7 @@ use Pidgey\Repository\ApiTokenRepository;
 use Pidgey\Repository\AuthorizationRequestRepository;
 use Pidgey\Repository\IdempotencyKeyRepository;
 use Pidgey\Repository\IntegrationRepository;
+use Pidgey\Repository\IntegrationRequestLogRepository;
 use Pidgey\Repository\OrganizationRepository;
 use Pidgey\Repository\PasswordResetTokenRepository;
 use Pidgey\Repository\RefreshTokenRepository;
@@ -82,6 +83,8 @@ final class Container
     private ?ApiTokenRepository $apiTokenRepository = null;
 
     private ?IntegrationRepository $integrationRepository = null;
+
+    private ?IntegrationRequestLogRepository $integrationRequestLogRepository = null;
 
     private ?SmtpConnectionRepository $smtpConnectionRepository = null;
 
@@ -612,6 +615,18 @@ final class Container
     public function integrationRepository(): IntegrationRepository
     {
         return $this->integrationRepository ??= new IntegrationRepository($this->pdo());
+    }
+
+    /**
+     * Returns the `integration_request_logs` repository, bound to the request's connection.
+     *
+     * @return IntegrationRequestLogRepository
+     *
+     * @throws RuntimeException When a required DB_* variable is missing or invalid.
+     */
+    public function integrationRequestLogRepository(): IntegrationRequestLogRepository
+    {
+        return $this->integrationRequestLogRepository ??= new IntegrationRequestLogRepository($this->pdo());
     }
 
     /**

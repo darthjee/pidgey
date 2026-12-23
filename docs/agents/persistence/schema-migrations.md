@@ -129,4 +129,6 @@ migration (`0010`, re-scoped to the integration by `0016` and `0024`, see
 not a change to `0008`; `smtp_test_limits` is created by `0011` (see
 [organizations/data-model/smtp-test-limits.md](../organizations/data-model/smtp-test-limits.md));
 `idempotency_keys` is created by `0012_create_idempotency_keys.sql` (see
-[organizations/data-model/idempotency-keys.md](../organizations/data-model/idempotency-keys.md)).
+[organizations/data-model/idempotency-keys.md](../organizations/data-model/idempotency-keys.md));
+`integration_request_logs` is created by `0031_create_integration_request_logs.sql` (see
+[organizations/data-model/integration-request-logs.md](../organizations/data-model/integration-request-logs.md)).
