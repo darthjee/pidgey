@@ -153,7 +153,7 @@ final class SchemaKeysTest extends SchemaTestCase
                     'ix_integration_request_logs_api_token_id' => ['api_token_id'],
                     'ix_integration_request_logs_integration_id' => ['integration_id'],
                     'ix_integration_request_logs_organization_id_created_at' => ['organization_id', 'created_at'],
-                    'ix_integration_request_logs_organization_id_integration_id_created_at' => [
+                    'ix_integration_request_logs_organization_id_integration_id' => [
                         'organization_id',
                         'integration_id',
                         'created_at',

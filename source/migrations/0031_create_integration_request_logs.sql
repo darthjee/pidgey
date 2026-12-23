@@ -8,7 +8,7 @@ CREATE TABLE integration_request_logs (
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY ix_integration_request_logs_organization_id_created_at (organization_id, created_at),
-    KEY ix_integration_request_logs_organization_id_integration_id_created_at
+    KEY ix_integration_request_logs_organization_id_integration_id
         (organization_id, integration_id, created_at),
     KEY ix_integration_request_logs_integration_id (integration_id),
     KEY ix_integration_request_logs_api_token_id (api_token_id),

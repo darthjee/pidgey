@@ -20,7 +20,9 @@ Keys:
 
 - index (`organization_id`, `created_at`) (`ix_integration_request_logs_organization_id_created_at`);
 - index (`organization_id`, `integration_id`, `created_at`)
-  (`ix_integration_request_logs_organization_id_integration_id_created_at`);
+  (`ix_integration_request_logs_organization_id_integration_id` — the name omits `created_at`
+  to stay within MySQL's 64-character identifier limit; the index itself covers all three
+  columns);
 - index (`integration_id`) (`ix_integration_request_logs_integration_id`);
 - index (`api_token_id`) (`ix_integration_request_logs_api_token_id`);
 - foreign keys `fk_integration_request_logs_organization_id`,
