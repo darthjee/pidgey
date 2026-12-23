@@ -102,4 +102,15 @@ final class SmtpConnectionTestDeliveryTest extends SmtpConnectionTestEndpointTes
     {
         $this->assertSame(401, $this->send(null, 'POST', self::path(1))->status());
     }
+
+    public function testNoIntegrationRequestLogRowIsWritten(): void
+    {
+        $user = $this->member('caller@example.com');
+        $id = $this->plainConnection($user);
+
+        $this->send($user, 'POST', self::path($id));
+
+        $count = $this->pdo->query('SELECT COUNT(*) FROM integration_request_logs')->fetchColumn();
+        $this->assertSame(0, (int) $count);
+    }
 }

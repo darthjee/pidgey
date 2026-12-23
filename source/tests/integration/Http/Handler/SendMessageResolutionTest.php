@@ -31,6 +31,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['linked@pidgey.test'], $this->senders());
+        $this->assertSame($linked, (int) $this->requestLogRows()[0]['integration_id']);
     }
 
     public function testWithTwoCandidatesTheLowestIntegrationIdIsUsed(): void
@@ -47,6 +48,10 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['lower@pidgey.test'], $this->senders());
+        $this->assertSame(
+            $this->integrationOf($account['organizationId']),
+            (int) $this->requestLogRows()[0]['integration_id'],
+        );
     }
 
     public function testTheSelectorPicksItsIntegrationOverTheLowestId(): void
@@ -61,6 +66,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
 
         $this->assertSame(200, $response->status(), $response->body());
         $this->assertSame(['billing@pidgey.test'], $this->senders());
+        $this->assertSame($billing, (int) $this->requestLogRows()[0]['integration_id']);
     }
 
     public function testASlugThatIsNotTheTokensAnswersTheSame422InEveryCase(): void
@@ -88,6 +94,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $this->assertCount(1, array_unique($bodies));
         $this->assertSame([], $this->attempts());
         $this->assertSame(0, $this->sentCount());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     /**
@@ -115,6 +122,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $this->assertError($response, 409, 'NO_SMTP_CONNECTION', 'No SMTP connection is available for this API token');
         $this->assertSame([], $this->attempts());
         $this->assertSame(0, $this->sentCount());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     /**
@@ -153,6 +161,7 @@ final class SendMessageResolutionTest extends SendMessageEndpointTestCase
         $this->assertSame([], $this->keyRows());
         $this->assertSame([], $this->attempts());
         $this->assertSame(0, $this->sentCount());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testATokenWithoutLinksOrTheSendScopeStillAnswers403(): void

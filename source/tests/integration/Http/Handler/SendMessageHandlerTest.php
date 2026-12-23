@@ -65,6 +65,94 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
         $this->formatterLog->assertNotLogged($account['token']);
     }
 
+    public function testASuccessfulSendWritesASentIntegrationRequestLogRow(): void
+    {
+        $account = $this->account();
+
+        $response = $this->post(
+            $account['token'],
+            ['to' => 'user@example.com', 'subject' => 'Hello', 'text' => 'secret body'],
+        );
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $rows = $this->requestLogRows();
+        $this->assertCount(1, $rows);
+        $row = $rows[0];
+        $this->assertSame(
+            ['id', 'organization_id', 'integration_id', 'api_token_id', 'recipient', 'status', 'created_at'],
+            array_keys($row),
+        );
+        $this->assertSame($account['organizationId'], (int) $row['organization_id']);
+        $this->assertSame($this->integrationOf($account['organizationId']), (int) $row['integration_id']);
+        $this->assertSame($account['tokenId'], (int) $row['api_token_id']);
+        $this->assertSame('user@example.com', $row['recipient']);
+        $this->assertSame('sent', $row['status']);
+        $this->assertStringNotContainsString('secret body', implode('|', array_map('strval', $row)));
+        $this->assertStringNotContainsString('Hello', implode('|', array_map('strval', $row)));
+    }
+
+    public function testASendTimeCheckFailureWritesAFailedIntegrationRequestLogRow(): void
+    {
+        $account = $this->account(connected: false);
+        $id = $this->fixtures->smtpConnection(
+            organizationId: $account['organizationId'],
+            host: $this->mailpit->host(),
+            port: $this->mailpit->smtpPort(),
+            username: 'mailer',
+            active: true,
+            integrationId: $this->integrationOf($account['organizationId']),
+        );
+        $this->pdo->prepare('UPDATE smtp_connections SET password = :password WHERE id = :id')
+            ->execute(['password' => 'not-a-valid-ciphertext', 'id' => $id]);
+
+        $response = $this->post($account['token']);
+
+        $this->assertError($response, 409, 'SMTP_INSECURE_CREDENTIALS');
+        $rows = $this->requestLogRows();
+        $this->assertCount(1, $rows);
+        $this->assertSame('failed', $rows[0]['status']);
+        $this->assertSame($this->integrationOf($account['organizationId']), (int) $rows[0]['integration_id']);
+    }
+
+    public function testALogWriteFailureStillAnswersNormallyAndWritesNoRow(): void
+    {
+        $account = $this->account();
+        $this->pdo->exec('RENAME TABLE integration_request_logs TO integration_request_logs_renamed_for_test');
+
+        try {
+            $response = $this->post($account['token']);
+        } finally {
+            $this->pdo->exec('RENAME TABLE integration_request_logs_renamed_for_test TO integration_request_logs');
+        }
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $this->assertSame(1, $this->sentCount());
+        $this->assertSame([], $this->requestLogRows());
+        $warnings = array_values(array_filter(
+            $this->log->records(),
+            static fn ($record): bool => $record->message === 'integration-request-log-write-failed',
+        ));
+        $this->assertCount(1, $warnings);
+    }
+
+    public function testALogWriteFailureUnderAReservedKeyStillStoresTheNormalAnswer(): void
+    {
+        $account = $this->account();
+        $this->pdo->exec('RENAME TABLE integration_request_logs TO integration_request_logs_renamed_for_test');
+
+        try {
+            $response = $this->post($account['token'], headers: ['Idempotency-Key' => 'key-0001']);
+        } finally {
+            $this->pdo->exec('RENAME TABLE integration_request_logs_renamed_for_test TO integration_request_logs');
+        }
+
+        $this->assertSame(200, $response->status(), $response->body());
+        $rows = $this->keyRows();
+        $this->assertCount(1, $rows);
+        $this->assertSame('completed', $rows[0]['state']);
+        $this->assertSame($response->body(), $rows[0]['response_body']);
+    }
+
     public function testTheTokenSendsThroughItsOwnOrganizationsConnectionOnly(): void
     {
         $account = $this->account();
@@ -134,6 +222,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
 
         $this->assertSame(0, $this->sentCount());
         $this->assertSame([], $this->attempts());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testATokenOfAnOrganizationWithoutAnApprovedUserIsNotRevoked(): void
@@ -180,6 +269,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
         $this->assertError($response, 403, 'FORBIDDEN');
         $this->assertSame(0, $this->sentCount());
         $this->assertNotNull($this->pdo->query('SELECT last_used_at FROM api_tokens')->fetchColumn());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testTheGuardsRunInOrder401Then403Then400(): void
@@ -193,6 +283,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
         $allowed = $this->account();
 
         $this->assertSame(400, $this->post($allowed['token'], $invalid)->status());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testACrossSiteBrowserRequestIsRejectedBeforeAuthentication(): void
@@ -299,6 +390,7 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
             'No SMTP connection is available for this API token',
         );
         $this->assertSame([], $this->attempts());
+        $this->assertSame([], $this->requestLogRows());
     }
 
     public function testSendTimeFailuresAnswer409(): void
@@ -322,6 +414,10 @@ final class SendMessageHandlerTest extends SendMessageEndpointTestCase
         $this->assertError($insecure, 409, 'SMTP_INSECURE_CREDENTIALS');
         $this->assertError($unreadable, 409, 'SMTP_PASSWORD_UNREADABLE');
         $this->assertSame(0, $this->sentCount());
+        $rows = $this->requestLogRows();
+        $this->assertCount(2, $rows);
+        $this->assertSame('failed', $rows[0]['status']);
+        $this->assertSame('failed', $rows[1]['status']);
     }
 
     public function testAHostThatIsNotAllowedAnswers409(): void
