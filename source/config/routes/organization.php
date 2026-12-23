@@ -17,6 +17,7 @@ use Pidgey\Http\Handler\ApiTokensHandler;
 use Pidgey\Http\Handler\IntegrationDisableHandler;
 use Pidgey\Http\Handler\IntegrationEnableHandler;
 use Pidgey\Http\Handler\IntegrationHandler;
+use Pidgey\Http\Handler\IntegrationRequestLogsHandler;
 use Pidgey\Http\Handler\IntegrationsHandler;
 use Pidgey\Http\Handler\SmtpConnectionActivateHandler;
 use Pidgey\Http\Handler\SmtpConnectionDeactivateHandler;
@@ -44,3 +45,4 @@ $router->post('/integrations/:integrationId/smtp-connections.json', SmtpConnecti
 $router->get('/api-tokens.json', ApiTokensHandler::class, [Gate::class]);
 $router->post('/api-tokens.json', ApiTokensHandler::class, [Gate::class]);
 $router->delete('/api-tokens/:id.json', ApiTokenHandler::class, [Gate::class]);
+$router->post('/integration-request-logs/search.json', IntegrationRequestLogsHandler::class, [Gate::class]);
