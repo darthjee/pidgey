@@ -6,7 +6,7 @@ namespace Pidgey\Http;
 
 /**
  * Field rules of the `POST /integration-request-logs/search.json` body (see
- * `api/endpoints/pidgey-admin/integration-request-logs.md#field-rules`).
+ * `api/endpoints/pidgey-admin/request-logs.md#field-rules`).
  *
  * Every field is optional; `null` or absent means "not given" for all three. `page` and
  * `perPage` default to `1` and `20` once validation passes — `IntegerRules` only resolves

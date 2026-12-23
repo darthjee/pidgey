@@ -19,7 +19,7 @@ use Throwable;
 
 /**
  * `POST /integration-request-logs/search.json`, gated (see
- * `api/endpoints/pidgey-admin/integration-request-logs.md`).
+ * `api/endpoints/pidgey-admin/request-logs.md`).
  *
  * The organization is always the gate's. A read, like every other list endpoint: no admin
  * check, no operator log line.

@@ -9,7 +9,7 @@ use Pidgey\Model\IntegrationRequestLogOverview;
 
 /**
  * The log item of the `/integration-request-logs/search.json` body (see
- * `api/endpoints/pidgey-admin/integration-request-logs.md`). Never carries the organization id,
+ * `api/endpoints/pidgey-admin/request-logs.md`). Never carries the organization id,
  * the API token used, or any message content (none is stored).
  */
 final readonly class IntegrationRequestLogPayload implements JsonSerializable
