@@ -84,7 +84,7 @@ final class IntegrationRequestLogRepository
      *
      * @param integer      $organizationId Owning organization.
      * @param integer|null $integrationId  Filter by integration, or null for no filter.
-     * @param integer      $page           1-based page number, already validated positive.
+     * @param integer      $page           Page number (1-based), already validated positive.
      * @param integer      $perPage        Page size, already validated positive.
      *
      * @return array{logs: list<IntegrationRequestLogOverview>, totalCount: integer}
