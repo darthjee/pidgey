@@ -11,6 +11,7 @@ defined in [organizations/scope.md](../../organizations/scope.md). Errors use
 | [smtp-connections.md](pidgey-admin/smtp-connections.md) | SMTP connections: list and create under `/integrations/:integrationId/`, then read, update, delete, activate, deactivate and test email on `/smtp-connections/:id*.json`. |
 | [integrations.md](pidgey-admin/integrations.md) | `/integrations*.json`: list, create, read, rename, delete, enable, disable. |
 | [api-tokens.md](pidgey-admin/api-tokens.md) | `/api-tokens*.json`: list, create (plain token returned once), revoke. |
+| [request-logs.md](pidgey-admin/request-logs.md) | `POST /integration-request-logs/search.json`: paginated, filterable send-attempt history. |
 
 ## Endpoints
 
@@ -36,6 +37,7 @@ defined in [organizations/scope.md](../../organizations/scope.md). Errors use
 | `GET /api-tokens.json` | List tokens | `200` |
 | `POST /api-tokens.json` | Create a token (plain token returned once) | `201` |
 | `DELETE /api-tokens/:id.json` | Revoke a token | `204` |
+| `POST /integration-request-logs/search.json` | List (paginated, filterable) the organization's send-attempt history | `201` |
 
 - Reads with no body use `GET`. The "reads as `POST`" rule of
   [conventions/format.md](../conventions/format.md#paths) applies only when a read needs a
@@ -100,7 +102,10 @@ handler, and an unknown id answers `404` before the field rules are checked.
 - Field names are `camelCase`; dates are ISO 8601 UTC with milliseconds
   ([conventions/format.md](../conventions/format.md#content-type)).
 - **Lists** are ordered by `id` ascending and are **not paginated** in v1: they are small and
-  organization-scoped (see the pagination item in [api/pending.md](../pending.md)).
+  organization-scoped (see the pagination item in [api/pending.md](../pending.md)) — except
+  `POST /integration-request-logs/search.json`
+  ([request-logs.md](pidgey-admin/request-logs.md)), which is paginated and ordered by
+  `created_at` descending (`id` descending as a tiebreaker).
 
 ## Operator log
 

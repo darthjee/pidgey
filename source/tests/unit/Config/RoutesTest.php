@@ -12,6 +12,7 @@ use Pidgey\Http\Handler\HealthHandler;
 use Pidgey\Http\Handler\IntegrationDisableHandler;
 use Pidgey\Http\Handler\IntegrationEnableHandler;
 use Pidgey\Http\Handler\IntegrationHandler;
+use Pidgey\Http\Handler\IntegrationRequestLogsHandler;
 use Pidgey\Http\Handler\IntegrationsHandler;
 use Pidgey\Http\Handler\LoginHandler;
 use Pidgey\Http\Handler\OpenApiHandler;
@@ -151,6 +152,12 @@ final class RoutesTest extends TestCase
                 '/smtp-connections/12/test.json',
                 SmtpConnectionTestHandler::class,
                 '/smtp-connections/:id/test.json',
+            ],
+            'POST /integration-request-logs/search.json' => [
+                'POST',
+                '/integration-request-logs/search.json',
+                IntegrationRequestLogsHandler::class,
+                '/integration-request-logs/search.json',
             ],
             'POST /v1/messages' => ['POST', '/v1/messages', SendMessageHandler::class, '/v1/messages'],
             'GET /v1/openapi.json' => ['GET', '/v1/openapi.json', OpenApiHandler::class, '/v1/openapi.json'],
