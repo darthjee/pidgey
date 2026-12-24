@@ -6,7 +6,7 @@ Main plan: [plan.md](plan.md)
 
 None — this is a single-owner plan with no other agent involved.
 
-Spec: [Release Script (spec)](../../specs/release-script.md)
+Spec: [Release Script (spec)](docs/agents/specs/release-script.md)
 
 Spec revision: `sha256:e34441fa283e1eeb8dfa3b530b3b1e5ce4dafe0e22d866d68afa5beb466f40c5`
 

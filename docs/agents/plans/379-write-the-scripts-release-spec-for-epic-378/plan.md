@@ -7,7 +7,7 @@ Issue: [379-write-the-scripts-release-spec-for-epic-378.md](../../issues/379-wri
 Write the forward-looking spec for epic #378 at `docs/agents/specs/release-script.md`, a
 single-file hub, and index it in `docs/agents/specs.md`. Documentation only.
 
-Spec: [Release Script (spec)](../../specs/release-script.md)
+Spec: [Release Script (spec)](docs/agents/specs/release-script.md)
 
 Spec revision: `sha256:e34441fa283e1eeb8dfa3b530b3b1e5ce4dafe0e22d866d68afa5beb466f40c5`
 
