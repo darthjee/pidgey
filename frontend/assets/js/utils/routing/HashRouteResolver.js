@@ -20,6 +20,7 @@ const ROUTES = [
   ['/integrations/:integrationId/smtp-connections/new', 'smtp-connection-new'],
   ['/integrations/:id', 'integration'],
   ['/integrations', 'integrations'],
+  ['/request-logs', 'request-logs'],
   ['/organization', 'organization'],
   ['/', 'home'],
 ];

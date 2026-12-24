@@ -38,7 +38,7 @@ function renderAdminLink(isAdmin) {
 /**
  * Render the "Organization" dropdown, shown to every logged-in user — like
  * {@link renderMyAccountDropdown}, it takes no `isAdmin`-style gate. Holds the Settings,
- * Integrations and API tokens items, in that order.
+ * Integrations, API tokens and Request log items, in that order.
  *
  * @returns {React.ReactElement} The rendered "Organization" dropdown.
  */
@@ -48,6 +48,7 @@ function renderOrganizationDropdown() {
       <NavDropdown.Item href="#/organization">Settings</NavDropdown.Item>
       <NavDropdown.Item href="#/integrations">Integrations</NavDropdown.Item>
       <NavDropdown.Item href="#/api-tokens">API tokens</NavDropdown.Item>
+      <NavDropdown.Item href="#/request-logs">Request log</NavDropdown.Item>
     </NavDropdown>
   );
 }

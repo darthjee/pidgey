@@ -15,6 +15,7 @@ import ApiTokenNew from '../resources/apiTokens/pages/ApiTokenNew.jsx';
 import Integrations from '../resources/integrations/pages/Integrations.jsx';
 import IntegrationNew from '../resources/integrations/pages/IntegrationNew.jsx';
 import Integration from '../resources/integrations/pages/Integration.jsx';
+import RequestLogs from '../resources/requestLogs/pages/RequestLogs.jsx';
 
 const PAGES = new Map([
   ['register', <ModalRedirect mode="register" />],
@@ -32,6 +33,7 @@ const PAGES = new Map([
   ['integrations', <Integrations />],
   ['integration-new', <IntegrationNew />],
   ['integration', <Integration />],
+  ['request-logs', <RequestLogs />],
   ['home', <Home />],
 ]);
 
