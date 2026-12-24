@@ -51,6 +51,10 @@
   - `apiTokens/list.json` — the token list (`{ "apiTokens": [ … ] }`);
   - `apiTokens/created.json` — the create answer, with the plain `token` placeholder;
   - `apiTokens/validationFailed.json` — `400 VALIDATION_FAILED` for `integrationIds`.
+  - `requestLogs/list.json` — a page of request log entries (`{ "requestLogs": [...],
+    "pagination": {...} }`), including one entry with a deleted integration
+    (`integrationId`/`integrationSlug` both `null`);
+  - `requestLogs/emptyList.json` — the empty page.
 
   Where the API docs give an error only in a table (`notFound.json`,
   `integrations/validationFailed.json`), the fixture follows the documented status, code and
@@ -78,6 +82,19 @@ screens ([screens.md](screens.md#smtp-connections-of-an-integration)) are done w
 - a **manual end-to-end check** in `make dev-up`, against the development `mailpit`, passes:
   create, edit, activate, deactivate, send a test email (delivered and seen in the Mailpit
   UI), a `400` path, a `502` path (a bad host), and delete.
+
+## Request log definition of done
+
+On top of the [definition of done](../contributing.md#definition-of-done-for-prs), the request
+log screen ([screens.md](screens.md#request-log-screen)) is done when:
+
+- its Jasmine specs use the [shared fixtures](#api-response-fixtures);
+- [api-compatibility.md](api-compatibility.md#pidgey-admin) is accurate for the
+  `/integration-request-logs/search.json` row;
+- a **manual end-to-end check** in `make dev-up` passes: send a couple of test emails through
+  an integration (one that succeeds, one that fails), open the Request log page, confirm both
+  rows appear with the right status, filter by that integration, and page through the results
+  (if there are enough entries to span a page).
 
 ## Linting
 

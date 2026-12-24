@@ -95,6 +95,7 @@ so the web server only needs to serve `index.html`.
 | `#/smtp-connections/:id/edit` | Edit SMTP connection: edit form; the password is write-only (see [SMTP connection form](#smtp-connection-form)). Page key `smtp-connection-edit`. |
 | `#/api-tokens` | API tokens: list the organization's tokens, including revoked ones, and revoke (every logged-in, approved user; see [API tokens screens](#api-tokens-screens)). |
 | `#/api-tokens/new` | New API token: create form, with the integrations to link, then the plain token shown **once** (see [API token create](#api-token-create)). |
+| `#/request-logs` | Request log: list the organization's integration request log entries, paginated and filterable by integration (every logged-in, approved user; see [Request log screen](#request-log-screen)). Page key `request-logs`. |
 
 - Unknown routes fall back to home. That includes `#/smtp-connections` and
   `#/smtp-connections/new`, removed by #321 with no redirect: the admin UI is internal, so old
@@ -108,7 +109,8 @@ so the web server only needs to serve `index.html`.
     Logout.
 - The **Organization** dropdown is shown to every logged-in, approved user, not only admins.
   It lists, in this order, **Settings** → `#/organization`, **Integrations** →
-  `#/integrations` and **API tokens** → `#/api-tokens`.
+  `#/integrations`, **API tokens** → `#/api-tokens` and **Request log** →
+  `#/request-logs`.
 
 ### Organization screen
 
@@ -383,6 +385,38 @@ the session ended, the screen stays idle.
 - **Never stored:** the plain token lives only in the create screen's component state. It is
   never written to `localStorage`, `sessionStorage`, the URL or a module-level variable, and
   never logged; it is gone once the user leaves the page (Done or any other navigation).
+
+### Request log screen
+
+Uses `RequestLogsClient` (the one `/integration-request-logs/search.json` endpoint,
+[api/endpoints/pidgey-admin/request-logs.md](../api/endpoints/pidgey-admin/request-logs.md)).
+Every user of the organization has the same access; there is no admin check. A `401` goes
+through the usual refresh / login-modal flow (see [On `401` and `403`](#on-401-and-403)); when
+the session ended, the screen stays idle. This is the frontend's **first paginated list**, and
+sets the pattern (`page`/`perPage`, Previous/Next, a "Page X of Y" indicator) that future
+paginated lists are expected to follow; see [api/pending.md](../api/pending.md) for the
+still-open pagination decision for the API's other (unpaginated) lists.
+
+- **Load:** fetches one page of the organization's request log entries, newest first, with a
+  loading state while the call runs and an error message when it fails.
+- **Filter:** a `<select>` above the list, loaded independently from `IntegrationsClient.list()`
+  — "All integrations" plus one `Name (slug)` option per integration of the organization,
+  regardless of its enabled/cannot-send state. It is hidden entirely while its own load is in
+  progress and when that load fails, so a broken or empty filter is never shown. Changing it
+  resets the list to page 1.
+- **Rows:** Integration (the slug, linking to `#/integrations/{id}`; "Deleted integration" as
+  plain text once `integrationId`/`integrationSlug` are both `null`), Recipient (`to`), Status
+  (a **Sent** / **Failed** badge, same success/danger styling as the integrations list's
+  Enabled/Disabled badge) and Date (`createdAt`, formatted in the user's locale by a private
+  `formatDate` helper, same one-line-helper convention as
+  [API tokens list](#api-tokens-list)).
+- **Empty states:** "No request log entries yet." when there are no rows at all; "No request
+  log entries match this filter." when a filter narrows the results to nothing.
+- **Pagination:** Previous / Next buttons plus a "Page X of Y (Z entries total)" indicator; no
+  page-size selector and no jump-to-page in v1. The controls are hidden entirely when there is
+  only one page (or none) to show. A requested page past the last page (e.g. after a filter
+  change shrinks the result set) is clamped back to page 1 and refetched automatically, rather
+  than showing an out-of-range empty page.
 
 ## Login modal
 

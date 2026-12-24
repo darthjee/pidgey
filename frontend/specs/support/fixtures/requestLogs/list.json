@@ -1,0 +1,21 @@
+{
+  "requestLogs": [
+    {
+      "id": 42,
+      "integrationId": 3,
+      "integrationSlug": "invoices",
+      "to": "user@example.com",
+      "status": "sent",
+      "createdAt": "2026-12-20T10:00:00.000Z"
+    },
+    {
+      "id": 41,
+      "integrationId": null,
+      "integrationSlug": null,
+      "to": "deleted@example.com",
+      "status": "failed",
+      "createdAt": "2026-12-19T08:30:00.000Z"
+    }
+  ],
+  "pagination": { "page": 1, "perPage": 20, "totalCount": 57, "totalPages": 3 }
+}

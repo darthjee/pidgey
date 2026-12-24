@@ -71,8 +71,10 @@ see [screens.md](screens.md#integrations-screens)), the SMTP connection endpoint
 [SMTP connections of an integration](screens.md#smtp-connections-of-an-integration) (#43,
 #321), and the API token endpoints by `ApiTokensClient` from the API tokens screens
 (#44, see [screens.md](screens.md#api-tokens-screens)), whose create screen also reads the
-integrations through `IntegrationsClient` (#318); `GET` requests go through
-`ApiClient.getJson`.
+integrations through `IntegrationsClient` (#318); the request log endpoint by
+`RequestLogsClient` from the [Request log screen](screens.md#request-log-screen) (#373), whose
+integration filter also reads the integrations through `IntegrationsClient`; `GET` requests go
+through `ApiClient.getJson`.
 
 **Integration management (#320, #321):** the API lists and creates SMTP connections under
 `/integrations/:integrationId/` and removed `GET` and `POST /smtp-connections.json`; the
@@ -108,6 +110,7 @@ run by the owner once #166 (test-email endpoint) is merged.
 | `GET /api-tokens.json` | `ApiTokensClient.list` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#get-api-tokensjson) | `200` | ✅ (`GET` with no body; `apiTokens` read in the API order, revoked ones flagged by `revokedAt`; the `integrations` names shown) |
 | `POST /api-tokens.json` | `ApiTokensClient.create` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#post-api-tokensjson) | `201` | ✅ (only `name` (trimmed), `scopes` and `integrationIds` sent, the last one required by the API; the plain `token` shown once and never stored; `VALIDATION_FAILED` details mapped to the name / scopes / integrations fields) |
 | `DELETE /api-tokens/:id.json` | `ApiTokensClient.revoke` | [api-tokens.md](../api/endpoints/pidgey-admin/api-tokens.md#delete-api-tokensidjson) | `204` | ✅ (no request body; empty body parsed as `{}`; the list is reloaded) |
+| `POST /integration-request-logs/search.json` | `RequestLogsClient.search` | [request-logs.md](../api/endpoints/pidgey-admin/request-logs.md#post-integration-request-logssearchjson) | `201` | ✅ (`integrationId`, `page`, `perPage` sent only when defined; `requestLogs` and `pagination` read; no admin check) |
 
 ## Operational
 
