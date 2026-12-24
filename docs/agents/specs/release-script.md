@@ -26,7 +26,8 @@ in [deployment/operations.md#release](../deployment/operations.md#release) and
 create a branch, run `scripts/bump-version.sh`, commit, push, open a PR, watch CI, merge, then
 push a tag. Each step is simple; the sequence is tedious and error-prone to do by hand,
 especially the client sequencing (library tag first, wait for `publish_client` to succeed, then
-the CLI tag).
+the CLI tag). Where this spec and those as-built runbooks disagree on **current** behaviour, the
+as-built docs win, the same rule the [python-client](python-client.md) spec uses.
 
 This spec defines `scripts/release`, a plain shell script (no AI/Claude session involved) that
 automates that whole sequence, the same way `scripts/bump-version.sh` already automates the
