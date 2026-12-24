@@ -23,15 +23,15 @@ especially the client sequencing (library tag first, wait for `publish_client` t
 the CLI tag). Where this spec and those as-built runbooks disagree on **current** behaviour, the
 as-built docs win, the same rule the [python-client](python-client.md) spec uses.
 
-This spec defines `scripts/release`, a plain shell script (no AI/Claude session involved) that
+This spec defines `scripts/release.sh`, a plain shell script (no AI/Claude session involved) that
 automates that whole sequence, the same way `scripts/bump-version.sh` already automates the
 version-bump step alone.
 
 In scope:
 
-- a `scripts/release` entrypoint and a `scripts/release/*.sh` subfolder it sources from, one
-  file per concern (argument parsing/help, branch + commit + push, PR open/monitor/merge,
-  tagging per target);
+- a `scripts/release.sh` entrypoint and a `scripts/release/*.sh` subfolder it sources from
+  (the same layout as `bump-version`), one file per concern
+  (argument parsing/help, branch + commit + push, PR open/monitor/merge, tagging per target);
 - flag-based target selection (`--project`, `--cli`, `--nodejs-client`), each combinable with
   the others, each taking an optional explicit version;
 - `--yes` (skip confirmation prompts) and `--dry-run` (stop after the local commit);
@@ -43,6 +43,7 @@ In scope:
 Out of scope:
 
 - changing `scripts/bump-version.sh` itself;
+- releasing the Python client, which `bump-version.sh` does not cover;
 - any new CI job or pipeline step;
 - recovering automatically from CI failures, merge conflicts or a blocked merge — see
   [Failure handling](#failure-handling);
@@ -62,9 +63,9 @@ Out of scope:
 ## CLI reference
 
 ```
-scripts/release [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--yes] [--dry-run]
-scripts/release --help
-scripts/release
+scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--yes] [--dry-run]
+scripts/release.sh --help
+scripts/release.sh
 ```
 
 - `--project [X.Y.Z]` — release the project itself. With no version, defaults to the README's
@@ -97,29 +98,44 @@ scripts/release
 
 ## Release flow
 
+Targets are always processed and named in the order `project`, `nodejs-client`, `cli`.
+
 1. **Preflight.** Refuse to start on a dirty working tree (same posture as a normal release:
-   never bump on top of uncommitted changes).
-2. **Resume detection.** Look for an existing open release branch (matching the branch naming
-   convention below) with an open PR. If found, resume monitoring/merging that PR instead of
-   opening a duplicate — skip to step 5.
-3. **Branch, bump, commit, push.** Create a release branch named `release/<summary>` (e.g.
-   `release/project-1.4.0` for a single target, `release/project-1.4.0-cli-2.1.0` for a
-   combined release). Call `scripts/bump-version.sh` once per requested target. Commit the
-   combined bump with a message describing every target and version. Push the branch.
-   `--dry-run` stops here.
+   never bump on top of uncommitted changes). Then fetch from `origin`.
+2. **Resume detection.** Only a PR from this repository (never a fork) into `main`, whose head is
+   `release/<summary>` with versions that are valid semver, is ever resumed. The repository is
+   public, so without this limit `--yes` could merge a stranger's `release/*` PR.
+   - **Open release PR:** resume it only if the requested targets, and any explicit versions,
+     match it, and skip to step 5. Otherwise stop and name the open PR.
+   - **Merged release PR whose tags are not all on `origin`:** resume at step 7,
+     with targets and versions taken from the branch name. Without this, re-running after a
+     failure past the merge would bump to a new version.
+3. **Branch, bump, commit, push.** Create a release branch from `origin/main`, named
+   `release/<summary>` (e.g. `release/project-1.4.0` for a single target,
+   `release/project-1.4.0-cli-2.1.0` for a combined release). A branch of that name with no PR
+   (left by `--dry-run` or a failed PR creation) is reused: check it out and re-run the bumps.
+   Call `scripts/bump-version.sh` once per requested target. Commit the combined bump with a
+   message describing every target and version, only if something changed. Push the branch.
+   `--dry-run` stops before the push.
 4. **Open the PR.** Open a PR from the release branch to `main`, titled `Release <summary>`
    (the same `<summary>` used for the branch), with a body listing each target and version
    being released.
-5. **Poll the PR.** Poll `gh pr view <branch> --json mergeStateStatus,statusCheckRollup` at a
-   30-second interval until `statusCheckRollup` is all green and `mergeStateStatus` is
-   `CLEAN`, or until a check fails, the PR becomes `CONFLICTING`, or `mergeStateStatus` reports
-   a block — see [Failure handling](#failure-handling).
+5. **Poll the PR.** Poll
+   `gh pr view <branch> --json mergeable,mergeStateStatus,statusCheckRollup` every 30 seconds,
+   for up to 30 minutes. `main` has no branch protection, so a new PR can look `CLEAN` before CI
+   starts. The PR is green only when the CircleCI `main` check is present and successful, every
+   other entry of `statusCheckRollup` (check runs and status contexts) has finished without
+   failing, and `mergeStateStatus` is `CLEAN`. A `mergeable` of `UNKNOWN` keeps polling. See
+   [Failure handling](#failure-handling) for the ways polling stops.
 6. **Confirm and merge.** Unless `--yes`, show what is about to happen (targets, versions, PR
-   URL) and prompt for confirmation before merging. Merge the PR once confirmed.
+   URL) and prompt for confirmation. Merge with `gh pr merge --squash` (the repository allows
+   only squash).
+7. **Wait for `main`.** The commit to tag is the PR's `mergeCommit`. Wait, for up to 30 minutes,
+   for CI on that commit in `main` to be green, as the release runbook requires.
 
 ## Tagging
 
-After the PR merges, tag the merge commit once per requested target:
+Once `main` is green, tag the merge commit once per requested target:
 
 - `project` — the bare `X.Y.Z` tag.
 - `cli` — `pidgey-cli-vX.Y.Z`.
@@ -129,45 +145,50 @@ These match the tag formats already documented in
 [deployment/operations.md#release-a-client-package](../deployment/operations.md#release-a-client-package).
 
 For a combined client release (`cli` and `nodejs-client` together), tag `nodejs-client` first,
-then wait for its `publish_client` CircleCI workflow to succeed (poll
-`npm view pidgey-client@X.Y.Z version` until it resolves, or poll the CircleCI workflow status
-for that tag) before pushing the `cli` tag — the documented client release order. A `project`
+then wait for its `publish_client` CircleCI job to succeed before pushing the `cli` tag: poll
+`npm view pidgey-client@X.Y.Z version` every 30 seconds until it resolves, for up to 30 minutes
+(no CircleCI token is needed). This is the documented client release order. A `project`
 tag has no ordering constraint with the client tags and can be pushed at any point in this
 step.
+
+A tag that already exists on `origin` on the expected commit is skipped. One on another commit
+stops the script.
 
 Unless `--yes`, confirm before pushing each tag (name, target commit).
 
 ## Failure handling
 
-In every failure case: print the PR URL and the reason, exit non-zero, attempt no automatic
-recovery.
+In every failure case: print the PR URL (when there is a PR) and the reason, exit non-zero,
+attempt no automatic recovery. Argument errors exit `2` (see
+[Validation errors](#validation-errors)).
 
 | Failure | Exit code | Behaviour |
 | --- | --- | --- |
-| Red CI (a failing check in `statusCheckRollup`) | `3` | Stop polling, print the failing check name(s) and the PR URL. |
-| Merge conflict (`mergeStateStatus: CONFLICTING`) | `4` | Stop polling, print the PR URL and that the branch needs rebasing. |
-| Non-mergeable for another reason (e.g. blocked by branch protection) | `5` | Stop polling, print `mergeStateStatus` and the PR URL. |
-| Publish wait failed or timed out (tagging step) | `6` | Print the tag that was pushed, the one withheld, and the npm/CircleCI check that did not resolve in time. |
+| A declined confirmation, or no input to read one from without `--yes` | `1` | Stop and change nothing further. |
+| A dirty working tree, an open release PR that does not match the request, or an existing tag on another commit | `1` | Stop and print what is in the way. |
+| Red CI (a failing entry in `statusCheckRollup`, or a red run on the merge commit in `main`) | `3` | Stop polling, print the failing check name(s). |
+| Merge conflict (`mergeable: CONFLICTING` or `mergeStateStatus: DIRTY`) | `4` | Stop polling, print that the branch needs rebasing. |
+| Non-mergeable for another reason, or PR or `main` polling timed out | `5` | Stop polling, print `mergeStateStatus` or what was still pending. |
+| Publish wait failed or timed out (tagging step) | `6` | Print the tag that was pushed, the one withheld, and the npm check that did not resolve in time. |
 
-Re-running `scripts/release` after fixing the underlying cause is always safe: step 2's resume
-detection picks the existing release branch/PR back up instead of starting over, the same
-idempotent-rerun posture as `scripts/bump-version.sh` and the rest of the release runbook.
+Re-running `scripts/release.sh` after fixing the underlying cause is safe: resume detection
+(step 2) picks up the open PR, or the merged PR with missing tags, instead of starting over.
 
 ## Testing
 
 `--dry-run` is the test harness: it exercises preflight, resume detection, the bump, the branch
 creation and the commit, leaving a local diff/branch/commit that can be inspected directly,
 without any network side effect (no push, PR, merge or tag). Full end-to-end coverage — the PR
-open/poll/merge flow and tagging — can only come from using `scripts/release` for a real
+open/poll/merge flow and tagging — can only come from using `scripts/release.sh` for a real
 release, the same way `scripts/bump-version.sh` has no dedicated test suite today and is
-exercised by actual use.
+exercised by actual use. The new scripts also pass `shellcheck`.
 
 ## Docs fold-in
 
 This spec folds entirely into the existing
 [Release](../deployment/operations.md#release) and
 [Release a client package](../deployment/operations.md#release-a-client-package) runbooks in
-`docs/agents/deployment/operations.md`, describing `scripts/release` as the primary path and
+`docs/agents/deployment/operations.md`, describing `scripts/release.sh` as the primary path and
 keeping the manual steps documented as a fallback. No new as-built doc file is created,
 mirroring how `scripts/bump-version.sh` itself has no dedicated doc page.
 
