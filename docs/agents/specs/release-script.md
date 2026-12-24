@@ -6,17 +6,11 @@
 
 Parent epic: #378 ("Add a `scripts/release` script to automate the project release flow").
 
-## Parts
-
-Section anchors within this file (single-file hub, no parts folder):
-
-- [Context & scope](#context--scope)
-- [CLI reference](#cli-reference)
-- [Release flow](#release-flow)
-- [Tagging](#tagging)
-- [Failure handling](#failure-handling)
-- [Testing](#testing)
-- [Docs fold-in](#docs-fold-in)
+Single-file hub, no parts folder: `Context & scope`, `CLI reference`, `Release flow`,
+`Tagging`, `Failure handling`, `Testing` and `Docs fold-in` below are this hub's own `##`
+sections, not a `## Parts` list — the resolver treats a single-file hub that lists any part as
+invalid (`docs/agents/architecture/spec-pipeline.md#resolver`), so a single-file hub carries no
+`## Parts` heading at all.
 
 ## Context & scope
 
