@@ -35,8 +35,8 @@ export function buildLoadEffect(controller, integrationIdFilter, page) {
 export default function RequestLogs() {
   const [requestLogs, setRequestLogs] = useState(INITIAL_REQUEST_LOGS);
   const [pagination, setPagination] = useState(INITIAL_PAGINATION);
-  const [integrationIdFilter] = useState(INITIAL_INTEGRATION_ID_FILTER);
-  const [page] = useState(INITIAL_PAGE);
+  const [integrationIdFilter, setIntegrationIdFilter] = useState(INITIAL_INTEGRATION_ID_FILTER);
+  const [page, setPage] = useState(INITIAL_PAGE);
   const [loadState, setLoadState] = useState(INITIAL_LOAD_STATE);
 
   const controller = useMemo(
@@ -49,7 +49,17 @@ export default function RequestLogs() {
     [controller, integrationIdFilter, page],
   );
 
-  return RequestLogsHelper.render({
-    requestLogs, pagination, integrationIdFilter, ...loadState,
-  });
+  return RequestLogsHelper.render(
+    {
+      requestLogs, pagination, integrationIdFilter, ...loadState,
+    },
+    {
+      onFilterChange: (newFilter) => {
+        setIntegrationIdFilter(newFilter);
+        setPage(1);
+      },
+      onPrevious: () => setPage(pagination.page - 1),
+      onNext: () => setPage(pagination.page + 1),
+    },
+  );
 }

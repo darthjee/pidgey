@@ -1,5 +1,7 @@
 import Table from 'react-bootstrap/cjs/Table.js';
 import RequestLogRow from '../items/RequestLogRow.jsx';
+import RequestLogFilter from '../items/RequestLogFilter.jsx';
+import RequestLogPagination from '../items/RequestLogPagination.jsx';
 
 /**
  * Pick the empty-state message: the generic one when there is no filter, or the
@@ -46,12 +48,13 @@ function renderList(state) {
 
 /**
  * Render the page body: a loading indicator while loading, the load error alert when the load
- * failed, otherwise the list.
+ * failed, otherwise the integration filter, the list, and the pagination controls.
  *
  * @param {object} state - Page state.
+ * @param {object} handlers - Event handlers.
  * @returns {React.ReactElement} The rendered body.
  */
-function renderBody(state) {
+function renderBody(state, handlers) {
   if (state.loading) {
     return <div className="spinner-border" role="status" aria-label="Loading" />;
   }
@@ -60,7 +63,17 @@ function renderBody(state) {
     return <div className="alert alert-danger">{state.loadError}</div>;
   }
 
-  return renderList(state);
+  return (
+    <>
+      <RequestLogFilter value={state.integrationIdFilter} onChange={handlers.onFilterChange} />
+      {renderList(state)}
+      <RequestLogPagination
+        pagination={state.pagination}
+        onPrevious={handlers.onPrevious}
+        onNext={handlers.onNext}
+      />
+    </>
+  );
 }
 
 /**
@@ -69,17 +82,20 @@ function renderBody(state) {
 const RequestLogsHelper = {
   /**
    * Render the request log page: a heading, then a loading indicator, the load error, or the
-   * list.
+   * filter, list and pagination controls.
    *
-   * @param {{requestLogs: Array<object>, integrationIdFilter: (number|string|undefined),
-   *   loading: boolean, loadError: (string|null)}} state - Page state.
+   * @param {{requestLogs: Array<object>, pagination: object,
+   *   integrationIdFilter: (number|string|undefined), loading: boolean,
+   *   loadError: (string|null)}} state - Page state.
+   * @param {{onFilterChange: Function, onPrevious: Function, onNext: Function}} handlers - Event
+   *   handlers.
    * @returns {React.ReactElement} The rendered request log page.
    */
-  render(state) {
+  render(state, handlers) {
     return (
       <div className="container mt-4">
         <h1>Request log</h1>
-        {renderBody(state)}
+        {renderBody(state, handlers)}
       </div>
     );
   },

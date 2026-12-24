@@ -3,6 +3,8 @@ import loadFixture from '../../../../../../../support/loadFixture.js';
 import { renderedOutput } from '../../../../../../../support/renderedOutput.js';
 
 describe('RequestLogsHelper', () => {
+  const noop = () => null;
+  const handlers = { onFilterChange: noop, onPrevious: noop, onNext: noop };
   const render = (state) => renderedOutput(RequestLogsHelper.render({
     requestLogs: [],
     pagination: {
@@ -12,7 +14,7 @@ describe('RequestLogsHelper', () => {
     loading: false,
     loadError: null,
     ...state,
-  }));
+  }, handlers));
 
   it('shows a loading indicator', () => {
     expect(render({ loading: true }).contains('spinner-border')).toBeTrue();
@@ -39,5 +41,18 @@ describe('RequestLogsHelper', () => {
     expect(page.contains('user@example.com')).toBeTrue();
     expect(page.contains('Deleted integration')).toBeTrue();
     expect(page.containsAttribute('href', '#/integrations/3')).toBeTrue();
+  });
+
+  it('shows the pagination controls below the list when there is more than one page', () => {
+    const page = render(loadFixture('requestLogs/list'));
+
+    expect(page.contains('Page 1 of 3')).toBeTrue();
+  });
+
+  it('hides the pagination controls when there is a single page', () => {
+    const page = render({});
+
+    expect(page.contains('Previous')).toBeFalse();
+    expect(page.contains('Next')).toBeFalse();
   });
 });
