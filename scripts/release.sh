@@ -5,8 +5,9 @@
 # Run scripts/release.sh --help for the usage.
 #
 # The per-concern logic lives in scripts/release/*.sh. It prepares and pushes
-# the release branch; the pull request, merge and tagging steps are not
-# implemented yet, so a run that reaches them exits 1.
+# the release branch, opens (or resumes) its pull request, waits for it to be
+# green, squash merges it and waits for CI on the merge commit in main. Tagging
+# is not implemented yet, so a run whose merge commit is green exits 1.
 #
 # The script checks out other commits while running, so everything it needs is
 # sourced first and its body is in main, parsed in full before the first
@@ -33,18 +34,41 @@ source "$SCRIPT_DIR/release/args.sh"
 source "$SCRIPT_DIR/release/summary.sh"
 # shellcheck source-path=SCRIPTDIR source=release/preflight.sh
 source "$SCRIPT_DIR/release/preflight.sh"
+# shellcheck source-path=SCRIPTDIR source=release/checks.sh
+source "$SCRIPT_DIR/release/checks.sh"
 # shellcheck source-path=SCRIPTDIR source=release/resume.sh
 source "$SCRIPT_DIR/release/resume.sh"
 # shellcheck source-path=SCRIPTDIR source=release/branch.sh
 source "$SCRIPT_DIR/release/branch.sh"
+# shellcheck source-path=SCRIPTDIR source=release/pr.sh
+source "$SCRIPT_DIR/release/pr.sh"
+# shellcheck source-path=SCRIPTDIR source=release/merge.sh
+source "$SCRIPT_DIR/release/merge.sh"
+# shellcheck source-path=SCRIPTDIR source=release/main_ci.sh
+source "$SCRIPT_DIR/release/main_ci.sh"
 
 main() {
   parse_args "$@"
   preflight
   resume_open_pr
-  prepare_release_branch
 
-  fail "The remaining release steps are not implemented yet."
+  # An empty PR_URL means nothing was resumed.
+  if [[ -z "$PR_URL" ]]; then
+    prepare_release_branch
+    open_release_pr "release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+  fi
+
+  poll_release_pr
+
+  if [[ "$PR_MERGED" != "true" ]]; then
+    confirm_merge
+    merge_release_pr
+  fi
+
+  read_merge_commit
+  wait_for_main
+
+  stop 1 "main is green on $MERGE_COMMIT, but tagging is not implemented yet: tag that commit by hand."
 }
 
 # On one line so bash never reads past it from the file, which a checkout may
