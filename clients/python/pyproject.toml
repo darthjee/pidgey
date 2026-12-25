@@ -4,7 +4,7 @@ build-backend = "poetry.core.masonry.api"
 
 [project]
 name = "pidgey-client"
-version = "0.0.0"
+version = "0.1.0"
 description = "Python client library for the Pidgey email-delivery API"
 readme = "README.md"
 requires-python = ">=3.11"
