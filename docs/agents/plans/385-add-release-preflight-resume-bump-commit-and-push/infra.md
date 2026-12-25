@@ -8,7 +8,7 @@ New files under `scripts/release/`, wired into the placeholder entrypoint from #
 ## Context
 `scripts/release.sh` only parses arguments today (`parse_args` in `scripts/release/args.sh` sets `TARGETS`, `RELEASE_*`, `*_VERSION`, `ASSUME_YES`, `DRY_RUN`).
 
-Spec: [Release Script (spec)](../../specs/release-script.md)
+Spec: [Release Script (spec)](docs/agents/specs/release-script.md)
 Spec revision: `sha256:a323ca9b0fffb8f3eece5053066460533a695bc787ec632862753ac79ec0168b`
 The spec wins on technical detail; the issue on scope.
 
