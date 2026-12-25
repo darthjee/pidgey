@@ -201,8 +201,10 @@ verdict() {
     PROBLEMS="${PROBLEMS}    expected: no twine or gh call"$'\n'
   fi
   # Past the global options and their values, a subcommand that only reads.
+  # `git config` can write, so only the listing of the build backend passes: it
+  # makes that call in a git checkout, as in CI.
   if ! awk -F '\t' '
-    $1 ~ /^git / {
+    $1 ~ /^git / && $1 != "git config -l" {
       count = split($1, words, " ")
       i = 2
       while (i <= count && words[i] ~ /^-/)
