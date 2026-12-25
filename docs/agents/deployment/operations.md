@@ -608,7 +608,14 @@ follows [First PyPI publish](#first-pypi-publish).
 
 3. Watch the `main` workflow for the tag: the check jobs, `python_release_build`,
    `python_publish_testpypi`, then `python_publish_pypi` (see
-   [pipeline.md](pipeline.md#pypi-publish-chain)).
+   [pipeline.md](pipeline.md#pypi-publish-chain)). To see where the attempt stands (tag, jobs and
+   the files on both indexes), run this from `clients/python/` on the checked-out tag. It only
+   reads and needs no token:
+
+   ```bash
+   poetry run ../scripts/python_release_status.sh pidgey-client-python-vX.Y.Z
+   ```
+
 4. Check that `pip install pidgey-client==X.Y.Z`, in a clean virtualenv, installs it from PyPI.
 
 The tag is independent of the npm tags: a `pidgey-client-vX.Y.Z` tag releases only the Node.js
@@ -657,6 +664,9 @@ fails.
 Use **Rerun from failed** in CircleCI, not an SSH rerun, which does not get the context. A publish
 is safe to repeat: the job uploads only the files the index does not serve yet, and uploads
 nothing when it serves them all (on TestPyPI it still runs the install check).
+
+Before acting, `clients/scripts/python_release_status.sh <tag>`, run on the checked-out tag, shows
+where the attempt stands (see [Release the Python client](#release-the-python-client), step 3).
 
 | Failure | Action |
 | --- | --- |
