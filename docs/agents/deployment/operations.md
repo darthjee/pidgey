@@ -10,18 +10,160 @@ Commands on the host run over SSH as the host user (see [variables.md](variables
 
 ## Release
 
-1. Make sure the commit to release is on `main` and its CI is green.
-2. Tag it with a bare semver tag (`X.Y.Z`, no `v` prefix) and push the tag:
+`scripts/release.sh` releases the project (and, with other flags, the
+[client packages](#release-a-client-package)) in one run: version bump, release PR, merge, wait
+for CI in `main` and tag. Run it from a clone of the repository, on a maintainer's machine or
+anywhere with the same credentials; it needs no AI session. When it cannot be used,
+[release by hand](#release-by-hand). Both paths end with [the same
+verification](#verify-the-release).
+
+### Run the release script
+
+```bash
+scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--yes] [--dry-run]
+```
+
+| Flag | Releases or does | Version when omitted |
+| --- | --- | --- |
+| `--project [X.Y.Z]` | The project. | README's "Next Release". |
+| `--nodejs-client [X.Y.Z]` | The `pidgey-client` npm package. | Its next patch. |
+| `--cli [X.Y.Z]` | The `pidgey-cli` npm package. | Its next patch. |
+| `--yes` | Skips every confirmation (see below). | |
+| `--dry-run` | Stops after the local commit: no push, PR, merge or tag. | |
+| `--help` | Prints the usage and exits `0`, whatever else is given. | |
+
+- Running it with no argument also prints the usage and exits `0`; it never defaults to a
+  project release.
+- Targets can be combined, and then share one branch and PR. They are always processed in the
+  order `project`, `nodejs-client`, `cli`.
+- Omitted versions are read from `origin/main`, or from the branch name of a
+  [resumed](#resume-a-release) release.
+- **`--yes` also skips the confirmations of the tags**, which deploy to production
+  (`--project`) or publish a package to npm (the client flags). Without it, only `y` or `yes`
+  confirms, once before the merge and once before each tag.
+- `--yes` with `--dry-run` is accepted and changes nothing.
+
+It needs:
+
+- `git` with push access to `origin`, and `gh` installed and authenticated;
+- `npm`, when both clients are released together;
+- a clean working tree. Untracked files count as dirty.
+
+`--dry-run` runs the preflight, the resume detection, the bump, the branch creation and the
+commit, so the result can be inspected. It still fetches `origin` and queries GitHub. When there
+is a release to resume, it reports it and exits `0` without doing anything else.
+
+The script **changes the checkout**: preparing a release, it detaches at `origin/main` and then
+checks out the release branch, and it does not return to the previous one. A run can therefore
+end on the release branch (also after `--dry-run`) or detached at `origin/main`.
+
+Argument errors exit `2`:
+
+| Condition | Message |
+| --- | --- |
+| Unknown argument | `Unknown flag: <flag>. See --help.` |
+| Target flag given twice | `<flag> given more than once. See --help.` |
+| Version not in `X.Y.Z` form | `Invalid version for <flag>: <value>` |
+| Arguments given, but no target flag | `At least one of --project, --cli, --nodejs-client is required. See --help.` |
+
+### What a run does
+
+1. **Preflight:** checks the clean tree and the required commands, then runs
+   `git fetch --prune origin`.
+2. **Resume detection:** looks for a [release to resume](#resume-a-release).
+3. **Branch and bump:** creates `release/<summary>` from `origin/main`, for example
+   `release/project-1.4.0` or `release/project-1.4.0-cli-2.1.0`, runs
+   `scripts/bump-version.sh` once per target, commits the changes and pushes the branch. A
+   branch of that name that already exists (left by `--dry-run` or by a failed PR creation) is
+   reused without rebasing: it is fast-forwarded to `origin`'s copy when behind, and the bumps
+   run again. The run stops when the branch diverged from its `origin` copy, or has no commit
+   ahead of `origin/main` (nothing to release).
+4. **PR:** opens `Release <summary>` into `main`, listing each target and version.
+5. **Wait for the PR:** polls it every 30 seconds, for up to 30 minutes. `main` has **no branch
+   protection**, so a PR can look mergeable before CI starts; the script itself requires a
+   successful CircleCI `main` check, every other check and commit status finished and passed
+   (`SUCCESS`, `NEUTRAL` or `SKIPPED`), a `mergeable` PR and a `mergeStateStatus` of `CLEAN` or
+   `UNSTABLE`. **Checks whose name starts with `Codacy` are ignored**, both waiting and failing.
+6. **Merge:** asks for confirmation, then squash merges with `--match-head-commit` set to the
+   head that was seen green, so a later push is never merged unchecked. The release branch is
+   not deleted. A PR that someone else merged during the wait is taken as merged.
+7. **Wait for `main`:** waits, for up to 30 minutes, for the same checks to be green on the
+   PR's merge commit.
+8. **Tag:** tags that merge commit once per target and pushes the tags one at a time:
+
+   | Target | Tag |
+   | --- | --- |
+   | `project` | `X.Y.Z` |
+   | `nodejs-client` | `pidgey-client-vX.Y.Z` |
+   | `cli` | `pidgey-cli-vX.Y.Z` |
+
+   The tags are lightweight and unsigned. Before the first push, every tag of the run is checked:
+   one that exists, on `origin` or locally, on another commit stops the run with nothing pushed.
+   A tag already on `origin` at the merge commit is skipped, and a local one at that commit is
+   just pushed.
+
+The run ends by listing the tags. It does not follow the deploy or publish pipelines: watch them
+in CircleCI and [verify the release](#verify-the-release).
+
+### Resume a release
+
+After fixing what stopped a run, run the script again. It resumes instead of starting over. Only
+a PR from this repository into `main`, with a `release/<summary>` head and `X.Y.Z` versions, is
+resumed: **PRs from forks are never considered**, since the repository is public.
+
+A PR matches the request when both name the same targets and every version given equals the
+PR's (an omitted version matches any).
+
+- **Merged release PR with missing tags** (checked first): the run goes to the wait for `main`
+  and tags the PR's merge commit. A target is missing when `origin` has no tag of it with that
+  version or a higher one, so an abandoned release older than a newer one never blocks. When
+  several merged PRs miss the same target, only the highest version counts (the last merged one,
+  on equal versions). The request must name every target of the branch, even one already
+  tagged; a superseded target is not tagged.
+  - When pending PRs exist and none matches, or more than one does, the run stops and lists
+    each one with its missing tags and the command that finishes it.
+  - To give up a merge commit that will never be green, request an explicit **higher** version
+    for every missing target of its PR. That PR is then ignored and a new release starts.
+- **Open release PR:** when it matches, the run continues from the wait for the PR, without
+  bumping or pushing again. Otherwise it stops and names the PR. More than one open release PR
+  also stops the run: close all but one.
+
+### Failures and exit codes
+
+The script prints the reason (and the PR URL, when it has one) and exits without attempting a
+recovery.
+
+| Exit code | Cause |
+| --- | --- |
+| `1` | Dirty working tree, missing command, failed `git` or `gh` step, failed bump, diverged branch, nothing to release, PR in the way (see [Resume a release](#resume-a-release)), declined or unreadable confirmation, tag on another commit, or failed tag push. |
+| `2` | [Argument error](#run-the-release-script). |
+| `3` | A check failed on the PR, or on the merge commit in `main`. The failing names are printed. |
+| `4` | The PR has merge conflicts: the release branch needs rebasing. |
+| `5` | The PR cannot be merged (for example `BLOCKED`, `BEHIND` or `DRAFT`), was closed unmerged, or the merge was refused; or waiting for the PR, its merge commit or `main` timed out. |
+| `6` | A combined client release timed out waiting for the library on npm (see [Release a client package](#release-a-client-package)). |
+
+A failed query of the PR or of the checks is retried until the timeout and is never read as
+green.
+
+### Release by hand
+
+1. **Release PR:** on a branch, run `scripts/bump-version.sh [X.Y.Z]` (README's versions and the
+   `version` of `frontend/package.json`), commit, open a PR into `main` and merge it once CI is
+   green.
+2. Make sure the commit to release is on `main` and its CI is green.
+3. Tag it with a bare semver tag (`X.Y.Z`, no `v` prefix) and push the tag:
 
    ```bash
    git tag X.Y.Z <commit>
    git push origin X.Y.Z
    ```
 
-3. Watch the `main` workflow for the tag in CircleCI: the check jobs, then `build_backend`,
+### Verify the release
+
+1. Watch the `main` workflow for the tag in CircleCI: the check jobs, then `build_backend`,
    `build_frontend`, `upload_backend`, `upload_frontend` and `release` (see
    [pipeline.md](pipeline.md#deploy-chain)).
-4. Verify the release:
+2. Check the deployment:
    - `https://<domain>/health.json` returns `200`;
    - unknown paths return `404`:
      `curl -s -o /dev/null -w '%{http_code}' https://<domain>/does-not-exist.json` prints `404`;
@@ -45,6 +187,8 @@ There is no automated test of the deploy workflow itself: it only runs against t
 Besides this check, it is covered by the `darthjee/scripts` test suite (the script's
 behaviour) and by the pre-swap guards (`SSH_KNOWN_HOSTS` set, `bin/check-config`,
 `bin/migrate`, and the `release` check that staging exists).
+
+> Folded from spec `docs/agents/specs/release-script.md` by #381.
 
 ## Rerun a failed workflow
 
@@ -357,6 +501,35 @@ definition ID changed (the project was added again, or the GitHub integration mi
 CI publishes a release. After the tag is pushed there is nothing to approve. The first release
 published this way also follows [First trusted publish](#first-trusted-publish).
 
+[`scripts/release.sh`](#run-the-release-script) is the primary path, with `--nodejs-client`,
+`--cli` or both, alone or together with `--project`:
+
+```bash
+scripts/release.sh --nodejs-client --cli
+```
+
+Usage, confirmations, resuming and exit codes are the ones of [Release](#release). It bumps the
+packages, merges the release PR and pushes `pidgey-client-vX.Y.Z` and `pidgey-cli-vX.Y.Z` on the
+merge commit. In a combined client release it keeps the required order:
+
+1. it pushes the library tag;
+2. it waits for the library on the public npm registry, running
+   `npm view pidgey-client@X.Y.Z version` every 30 seconds for up to 30 minutes;
+3. only then it asks to confirm, and pushes, the CLI tag.
+
+The `project` tag, when also released, is pushed before both, so the wait never delays the
+deploy. If the wait times out (exit `6`), the CLI tag is not pushed: fix the library publish
+(see [Rerun a failed publish](#rerun-a-failed-publish)) and run the script again. The wait is on
+the release's library version even when a newer release superseded its library tag; if that
+version never reached npm, give up the release with a
+[higher version](#resume-a-release).
+
+After the run, check `publish_client` / `publish_cli` in CircleCI and `npm view`, as in steps 3
+to 6 below. The script does not cover the
+[Python client](#release-the-python-client).
+
+### Release a client package by hand
+
 1. **Release PR:** bump `version` in the package's `package.json` (`clients/nodejs/` or
    `clients/cli/`) and add its `CHANGELOG.md` entry, a `## X.Y.Z` heading (optionally
    `## X.Y.Z - YYYY-MM-DD`). A release of both packages bumps both in the same PR.
@@ -424,6 +597,8 @@ If trusted publishing turns out not to work from CircleCI, publish
 [by hand](#publish-a-client-release-manually) meanwhile. Staged publishing (`npm stage publish`
 in CI, then `npm stage approve` with 2FA for every release) is only a last resort and needs its
 own change.
+
+> Folded from spec `docs/agents/specs/release-script.md` by #381.
 
 ## Dry-run a client release locally
 

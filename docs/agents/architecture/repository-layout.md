@@ -10,7 +10,7 @@ Define the top-level folders of the repository and their responsibilities.
 | `dockerfiles/` | Docker image definitions: `dev_pidgey-base/`, `dev_pidgey/`, `circleci_pidgey-base/`, `vite_pidgey-base/`, `vite_pidgey/`. See [docker/images.md](../docker/images.md). |
 | `docker_volumes/` | Host-side persistent data mounted into containers (mysql data, vendor, node_modules, configuration, cache). Git-ignored except placeholders. |
 | `dev/` | Development helpers (sample configuration, seed data, local scripts not used in production). |
-| `scripts/` | Host-side / CI-only operational scripts (DB scripts live in `source/bin/`, since only `source/` ships in a release). Holds `check_openapi_breaking.sh`, the `/v1` OpenAPI breaking-change check run by `backend_checks` and `make openapi-diff`. |
+| `scripts/` | Host-side / CI-only operational scripts (DB scripts live in `source/bin/`, since only `source/` ships in a release). Holds `check_openapi_breaking.sh`, the `/v1` OpenAPI breaking-change check run by `backend_checks` and `make openapi-diff`. Also holds `bump-version.sh` (version bump of the project and the Node.js clients) and `release.sh` (the release flow, see [deployment/operations.md](../deployment/operations.md#release)), each with its sourced scripts in a folder of the same name. |
 | `docs/agents/` | Agent documentation, starting at `AGENTS.md`. |
 | `docs/README.md`, `docs/guides/` | Consumer-facing guides for users of the `/v1` API and of the official Node.js library, kept apart from the agent documentation. |
 | `docker-compose.yml`, `Makefile` | Local orchestration. See [docker](../docker.md). |

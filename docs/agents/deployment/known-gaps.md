@@ -172,8 +172,17 @@ publish then runs after it, or is **skipped** if its pipeline number is lower. N
 is published; the workflows are rerun one at a time.
 
 Until that changes, push the CLI tag only after the library is published (see
-[operations.md](operations.md#release-a-client-package)). One serial group per package would
-remove the restriction; it is not tracked yet.
+[operations.md](operations.md#release-a-client-package)). `scripts/release.sh` does this: it
+waits for the library on npm before pushing the CLI tag. The gap remains for tags pushed by
+hand. One serial group per package would remove the restriction; it is not tracked yet.
+
+## Release script not exercised yet
+
+`scripts/release.sh` has no automated tests and has not
+run a real release yet: no `release/*` PR exists. `--dry-run` covers only the steps up
+to the local commit, so the PR, merge and tagging steps are first exercised by the first real
+release. Follow that run, and keep [releasing by hand](operations.md#release-by-hand) as the
+fallback. Not tracked yet.
 
 ## Client tags are not protected
 
