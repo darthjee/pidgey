@@ -6,7 +6,7 @@ Main plan: [plan.md](plan.md)
 
 The behaviour `infra` implements and `product-owner` records in the hub is the one in the issue's `Resume of a merged release PR`, `Tagging details` and `npm wait` sections. If `infra` has to change any of it while implementing, the hub update follows the script.
 
-Spec: [Release Script (spec)](../../specs/release-script.md)
+Spec: [Release Script (spec)](docs/agents/specs/release-script.md)
 Spec revision: `sha256:aa9ecd742aae4adc75a99773b0ad5535465c02d0b761b81f5c5a9e70c1f3ab67`
 The spec wins on technical detail; the issue on scope.
 
