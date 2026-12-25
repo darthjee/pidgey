@@ -7,7 +7,8 @@
 # The per-concern logic lives in scripts/release/*.sh. It prepares and pushes
 # the release branch, opens (or resumes) its pull request, waits for it to be
 # green, squash merges it, waits for CI on the merge commit in main and tags
-# that commit once per target.
+# that commit once per target, waiting for the library on npm before the CLI
+# tag.
 #
 # The script checks out other commits while running, so everything it needs is
 # sourced first and its body is in main, parsed in full before the first
@@ -46,6 +47,8 @@ source "$SCRIPT_DIR/release/pr.sh"
 source "$SCRIPT_DIR/release/merge.sh"
 # shellcheck source-path=SCRIPTDIR source=release/main_ci.sh
 source "$SCRIPT_DIR/release/main_ci.sh"
+# shellcheck source-path=SCRIPTDIR source=release/publish_wait.sh
+source "$SCRIPT_DIR/release/publish_wait.sh"
 # shellcheck source-path=SCRIPTDIR source=release/tags.sh
 source "$SCRIPT_DIR/release/tags.sh"
 

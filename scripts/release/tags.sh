@@ -2,8 +2,8 @@
 #
 # Tagging of the merge commit, of scripts/release.sh. Meant to be SOURCED: it
 # reads ROOT, ASSUME_YES, TARGETS and the versions of args.sh and
-# MERGE_COMMIT (merge.sh), and uses ref_exists (branch.sh) and stop
-# (checks.sh).
+# MERGE_COMMIT (merge.sh), and uses ref_exists (branch.sh), stop (checks.sh)
+# and wait_for_library_publish (publish_wait.sh).
 
 # Output of git ls-remote --tags origin
 REMOTE_TAGS=""
@@ -118,6 +118,20 @@ push_tag() {
   echo "Pushed the tag $tag."
 }
 
+# For a combined client release with the CLI tag still to be pushed, returns
+# only when the library is on npm: the CLI depends on it.
+wait_before_cli_tag() {
+  local cli_tag
+
+  [[ "$RELEASE_NODEJS_CLIENT" == "true" ]] || return 0
+
+  cli_tag="$(tag_name cli "$CLI_VERSION")"
+  [[ -z "$(remote_tag_commit "$cli_tag")" ]] || return 0
+
+  wait_for_library_publish "$NODEJS_CLIENT_VERSION" \
+    "$(tag_name nodejs-client "$NODEJS_CLIENT_VERSION")" "$cli_tag"
+}
+
 # Lists the tags of the run, now all on origin.
 report_tags() {
   local target
@@ -142,6 +156,9 @@ tag_release() {
 
   # A for loop, so the confirmations read the real stdin.
   for target in $TARGETS; do
+    if [[ "$target" == "cli" ]]; then
+      wait_before_cli_tag
+    fi
     push_tag "$(tag_name "$target" "$(target_version "$target")")"
   done
 
