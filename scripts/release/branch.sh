@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 #
 # The release branch of scripts/release.sh: version resolution, branch, bump,
-# commit and push. Meant to be SOURCED: it reads ROOT, SCRIPT_DIR, DRY_RUN and
-# the parsed request of args.sh, and uses fail (preflight.sh) and
-# build_summary (summary.sh).
+# commit and push. Meant to be SOURCED: it reads ROOT, DRY_RUN and the parsed
+# request of args.sh, and uses fail (preflight.sh), build_summary (summary.sh)
+# and the helpers of scripts/bump-version/*.sh.
 #
 # It checks out other commits, so every script it needs must be sourced before
 # it runs; bump-version.sh is deliberately the one of the checked out commit.
@@ -11,28 +11,11 @@
 # Prints the default version of <target>, as bump-version.sh resolves it, read
 # from the checked out tree.
 default_version() {
-  (
-    # shellcheck source-path=SCRIPTDIR source=../bump-version/lib.sh
-    source "$SCRIPT_DIR/bump-version/lib.sh"
-
-    case "$1" in
-      project)
-        # shellcheck source-path=SCRIPTDIR source=../bump-version/project.sh
-        source "$SCRIPT_DIR/bump-version/project.sh"
-        project_default_version
-        ;;
-      nodejs-client)
-        # shellcheck source-path=SCRIPTDIR source=../bump-version/nodejs-client.sh
-        source "$SCRIPT_DIR/bump-version/nodejs-client.sh"
-        nodejs_client_default_version
-        ;;
-      cli)
-        # shellcheck source-path=SCRIPTDIR source=../bump-version/cli.sh
-        source "$SCRIPT_DIR/bump-version/cli.sh"
-        cli_default_version
-        ;;
-    esac
-  )
+  case "$1" in
+    project) project_default_version ;;
+    nodejs-client) nodejs_client_default_version ;;
+    cli) cli_default_version ;;
+  esac
 }
 
 # Prints the version of <target>: <version> when given, else the default one.
@@ -44,7 +27,9 @@ resolve_version() {
       fail "Could not resolve the default version of $target."
   fi
 
-  valid_version "$version" || fail "Invalid version of $target: $version"
+  # In a subshell because validate_semver exits on failure.
+  (validate_semver "$version") 2>/dev/null ||
+    fail "Invalid version of $target: $version"
 
   printf '%s\n' "$version"
 }
