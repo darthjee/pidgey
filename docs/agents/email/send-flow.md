@@ -24,13 +24,19 @@ and the response carries the outcome. There is no queue and no retry in v1.
 7. Return the outcome: success with the SMTP server's reply to the final `.`, or a
    categorized failure (see [failures.md](failures.md)).
 8. Log the attempt (see [Attempt log](#attempt-log)).
+9. `POST /v1/messages` only: record the attempt in
+   [`integration_request_logs`](../organizations/data-model/integration-request-logs.md).
 
 The test email (`POST /smtp-connections/:id/test.json`) runs steps 5–8 with its fixed
 content; the rules below apply to both alike.
 
-**Pending decision:** whether send attempts are persisted (a `messages` log table). This
-stays open: the idempotency rows below hold answers, not messages (the content is never
-stored).
+The row of step 9 is written once the send flow returns an outcome, with status `sent` or
+`failed`, send-time check failures included. It holds the recipient, never the subject or
+body. No row is written for a request rejected before or at connection resolution, for an
+idempotency replay or conflict, or for a send that raises an unexpected error (`500`). A
+failed write is only logged (`integration-request-log-write-failed`) and does not change the
+response. The test email is not recorded. The idempotency rows below hold answers, not
+messages (the content is never stored).
 
 ## Idempotency key step
 
@@ -53,7 +59,7 @@ test email never uses it, and a request without the header never touches the
    - absent or expired → reserved (`INSERT`, or overwrite of the expired row) as
      `in_flight`, deleting at most **100** expired rows of the organization, and the flow
      continues with step 4.
-3. Steps 4–8 run as without a key.
+3. Steps 4–9 run as without a key.
 4. **Store** (`completed`) when the answer is `200`, `504 SMTP_TIMEOUT`,
    `502 SMTP_PROTOCOL_ERROR`, or a `500 INTERNAL_ERROR` raised after the SMTP transaction
    started. **Release** (delete the row) on every other answer: `422 UNKNOWN_INTEGRATION`,
