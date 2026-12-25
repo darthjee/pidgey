@@ -194,7 +194,9 @@ failure:
 8. the build smoke check, `clients/scripts/python_smoke_test.sh`
    ([below](#build-smoke-check));
 9. the [release script tests](#release-script-tests),
-   `clients/scripts/test/python_release_scripts_test.sh`, offline.
+   `clients/scripts/test/python_release_scripts_test.sh`, offline;
+10. the [status script tests](#release-script-tests),
+    `clients/scripts/test/python_release_status_test.sh`, offline.
 
 The checks publish nothing and need no git checkout. No source file is rewritten. The tools are
 pinned by `poetry.lock` and configured in `clients/python/pyproject.toml`. Besides the lint, type,
@@ -263,8 +265,9 @@ If an unexpected file appears, narrow the package contents instead of accepting 
 
 ## Release scripts
 
-In `clients/scripts/`. They are the bodies of the CircleCI [release jobs](#release-jobs), and
-also run locally. The reasons behind the chain are in the
+In `clients/scripts/`. The build and publish scripts are the bodies of the CircleCI
+[release jobs](#release-jobs), and also run locally; the [status script](#release-status) is run
+by hand only. The reasons behind the chain are in the
 [release spec](../specs/python-client/packaging.md#releases). A release tag is
 `pidgey-client-python-vX.Y.Z`, with no pre-, post- or dev-release.
 
@@ -272,8 +275,10 @@ also run locally. The reasons behind the chain are in the
 | --- | --- |
 | `python_release_build.sh <tag> <out_dir>` | Checks that the tag version equals the `pyproject.toml` one and has a changelog heading, builds with `SOURCE_DATE_EPOCH` set to the [`HEAD` commit time](#commit-time) (so a rebuild gives the same bytes), runs `twine check --strict`, the [expected-file lists](#package-contents) and the [smoke check](#build-smoke-check), then writes exactly one wheel and one sdist into `<out_dir>`, which must be missing or empty. |
 | `python_release_publish.sh [--dry-run] --index testpypi\|pypi <tag> <dist_dir>` | Publishes the files of `<dist_dir>` to one index, as below. |
-| `python_release_lib.sh` | Sourced, never run: the tag, version, changelog, commit time, build and file-list checks. |
-| `test/python_release_scripts_test.sh` | The [release script tests](#release-script-tests). |
+| `python_release_status.sh <tag>` | Reports [where a release attempt stands](#release-status). It only reads. |
+| `python_release_lib.sh` | Sourced, never run: the tag, version, changelog, commit time, build and file-list checks, and the comparison of the files an index serves with local ones, shared by the publish and status scripts. |
+| `test/python_release_scripts_test.sh` | The [release script tests](#release-script-tests) of the build and publish scripts. |
+| `test/python_release_status_test.sh` | The [tests](#release-script-tests) of the status script. |
 
 `twine` comes from the optional `release` dependency group, which a plain `poetry sync` does not
 install, and is called as found on `PATH`. The build needs the development group too, for the
@@ -337,6 +342,44 @@ The publish script, in order:
    step 3 found everything served, so that a rerun after a failed install or a wait timeout does
    not pass unchecked. Its retries have the same interval and bound as the wait.
 
+### Release status
+
+`python_release_status.sh <tag>` shows where a release attempt stands, for example before rerunning
+a failed publish ([runbook](../deployment/operations.md#release-the-python-client)). It only reads:
+nothing is retried, uploaded, fixed, fetched or checked out. From `clients/python/`, on the
+checked-out tag:
+
+```sh
+poetry run ../scripts/python_release_status.sh pidgey-client-python-vX.Y.Z
+```
+
+The report, on stdout, ends with `Result: clean`, `not clean` or `undetermined`:
+
+| Section | Reports |
+| --- | --- |
+| Tag | Whether the tag is on `origin`, and on which commit. |
+| CI | The newest state and URL of `python_release_build`, `python_publish_testpypi` and `python_publish_pypi`, or `not reported`. Skipped when the tag is not on `origin`. |
+| Digests | Whether the served files are compared with a local build of the tag and, if not, why. |
+| TestPyPI, PyPI | The wheel and the sdist: `matches`, `differs`, `missing` or `not checked`. Any other served file is `unexpected`. |
+
+A section that cannot be read says `unknown`, and the others are still reported.
+
+**Digests.** The local build is made as the publish rebuild is, and only when `HEAD` is the tag
+commit and `clients/python` has no change. A toolchain other than the one of the CI image can
+change the bytes, so when a file `differs` the report gives the local Poetry version and says so.
+
+**Requirements.** `git`, `curl`, `python3`, and Poetry for the digests; neither `twine` nor `gh`.
+It reads no token (the token variables are unset before anything else runs): the sources are
+`git ls-remote origin`, the public GitHub commit statuses API and the JSON API of the two indexes,
+all but the first unauthenticated. The GitHub rate limit for unauthenticated requests can leave the
+CI section `unknown`.
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Clean: the tag is on `origin`, the three jobs succeeded and both indexes serve both files with matching digests. |
+| `1` | The report is complete and the state is not clean, a tag absent from `origin` included. |
+| `2` | Usage error, or something could not be determined, a served file whose digest is not checked included. Takes precedence over `1`. |
+
 ### Release script tests
 
 `test/python_release_scripts_test.sh` needs no argument and no network, and publishes nothing. It
@@ -349,8 +392,14 @@ needs the development dependencies, because its builds are real. It puts stubs f
   the real command.
 
 The records are how every scenario asserts that the token is never printed or put on a command
-line, and is in the environment of `twine upload` only. git is never stubbed; where it cannot give
-a commit time, the tests set `PYTHON_RELEASE_SOURCE_DATE_EPOCH`.
+line, and is in the environment of `twine upload` only. git is never stubbed there; where it cannot
+give a commit time, the tests set `PYTHON_RELEASE_SOURCE_DATE_EPOCH`.
+
+`test/python_release_status_test.sh`, for the status script, has the same needs and also makes
+real builds, but fakes `git` as well as `curl`: the tag, `HEAD`, the tree state and the commit
+time come from each scenario. `twine` and `gh` are stubs that fail, and every scenario asserts
+that neither is called, that only reading git subcommands and GET requests are made, and that no
+token is printed or reaches any command.
 
 ## Integration tests
 

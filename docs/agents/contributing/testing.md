@@ -194,7 +194,8 @@ Details in [frontend/testing.md](../frontend/testing.md).
 - `clients/python/`: `clients/scripts/python_checks.sh`, called by
   `make clients-python-checks` and the CI job `clients_python_checks`: lint, types, tests
   (100 % coverage), the changelog heading of the current version, the build smoke check and the
-  release script tests (`clients/scripts/test/python_release_scripts_test.sh`). A change to a
+  release script tests (`clients/scripts/test/python_release_scripts_test.sh`, and
+  `python_release_status_test.sh` beside it for the status script). A change to a
   Python release script changes its tests (see
   [clients/python.md](../clients/python.md#release-scripts)).
 - Integration: `make clients-integration` (CI job `clients_integration`) runs the Node
