@@ -121,15 +121,20 @@ push_tag() {
 # For a combined client release with the CLI tag still to be pushed, returns
 # only when the library is on npm: the CLI depends on it.
 wait_before_cli_tag() {
-  local cli_tag
+  local cli_tag library_tag
 
   [[ "$RELEASE_NODEJS_CLIENT" == "true" ]] || return 0
 
   cli_tag="$(tag_name cli "$CLI_VERSION")"
   [[ -z "$(remote_tag_commit "$cli_tag")" ]] || return 0
 
-  wait_for_library_publish "$NODEJS_CLIENT_VERSION" \
-    "$(tag_name nodejs-client "$NODEJS_CLIENT_VERSION")" "$cli_tag"
+  library_tag="$(tag_name nodejs-client "$NODEJS_CLIENT_VERSION")"
+  # A resumed run drops a superseded library tag from TARGETS.
+  if [[ " $TARGETS " != *" nodejs-client "* ]]; then
+    library_tag="none, $library_tag is superseded"
+  fi
+
+  wait_for_library_publish "$NODEJS_CLIENT_VERSION" "$library_tag" "$cli_tag"
 }
 
 # Lists the tags of the run, now all on origin.
