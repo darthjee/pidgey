@@ -6,8 +6,9 @@
 #
 # The per-concern logic lives in scripts/release/*.sh. It prepares and pushes
 # the release branch, opens (or resumes) its pull request, waits for it to be
-# green, squash merges it and waits for CI on the merge commit in main. Tagging
-# is not implemented yet, so a run whose merge commit is green exits 1.
+# green, squash merges it, waits for CI on the merge commit in main and tags
+# that commit once per target, waiting for the library on npm before the CLI
+# tag. A merged release PR with missing tags is resumed at the wait for main.
 #
 # The script checks out other commits while running, so everything it needs is
 # sourced first and its body is in main, parsed in full before the first
@@ -38,6 +39,8 @@ source "$SCRIPT_DIR/release/preflight.sh"
 source "$SCRIPT_DIR/release/checks.sh"
 # shellcheck source-path=SCRIPTDIR source=release/resume.sh
 source "$SCRIPT_DIR/release/resume.sh"
+# shellcheck source-path=SCRIPTDIR source=release/resume_merged.sh
+source "$SCRIPT_DIR/release/resume_merged.sh"
 # shellcheck source-path=SCRIPTDIR source=release/branch.sh
 source "$SCRIPT_DIR/release/branch.sh"
 # shellcheck source-path=SCRIPTDIR source=release/pr.sh
@@ -46,29 +49,37 @@ source "$SCRIPT_DIR/release/pr.sh"
 source "$SCRIPT_DIR/release/merge.sh"
 # shellcheck source-path=SCRIPTDIR source=release/main_ci.sh
 source "$SCRIPT_DIR/release/main_ci.sh"
+# shellcheck source-path=SCRIPTDIR source=release/publish_wait.sh
+source "$SCRIPT_DIR/release/publish_wait.sh"
+# shellcheck source-path=SCRIPTDIR source=release/tags.sh
+source "$SCRIPT_DIR/release/tags.sh"
 
 main() {
   parse_args "$@"
   preflight
-  resume_open_pr
+  resume_merged_pr
 
-  # An empty PR_URL means nothing was resumed.
-  if [[ -z "$PR_URL" ]]; then
-    prepare_release_branch
-    open_release_pr "release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
-  fi
-
-  poll_release_pr
-
+  # A merged PR with missing tags only needs the wait for main and the tags.
   if [[ "$PR_MERGED" != "true" ]]; then
-    confirm_merge
-    merge_release_pr
+    resume_open_pr
+
+    # An empty PR_URL means nothing was resumed.
+    if [[ -z "$PR_URL" ]]; then
+      prepare_release_branch
+      open_release_pr "release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+    fi
+
+    poll_release_pr
+
+    if [[ "$PR_MERGED" != "true" ]]; then
+      confirm_merge
+      merge_release_pr
+    fi
   fi
 
   read_merge_commit
   wait_for_main
-
-  stop 1 "main is green on $MERGE_COMMIT, but tagging is not implemented yet: tag that commit by hand."
+  tag_release
 }
 
 # On one line so bash never reads past it from the file, which a checkout may

@@ -102,15 +102,36 @@ scripts/release.sh
 Targets are always processed and named in the order `project`, `nodejs-client`, `cli`.
 
 1. **Preflight.** Refuse to start on a dirty working tree (same posture as a normal release:
-   never bump on top of uncommitted changes). Then fetch from `origin`.
+   never bump on top of uncommitted changes). When both client targets are requested, require
+   `npm` (see [Tagging](#tagging)) before anything is changed. Then fetch from `origin`.
 2. **Resume detection.** Only a PR from this repository (never a fork) into `main`, whose head is
    `release/<summary>` with versions that are valid semver, is ever resumed. The repository is
    public, so without this limit `--yes` could merge a stranger's `release/*` PR.
+   - **Merged release PR whose tags are not all on `origin`** (checked first, before the open
+     one): resume at step 7, with targets and versions taken from the branch name. Without this,
+     re-running after a failure past the merge would bump to a new version.
+     - A target of such a PR is **pending** when its tag is not on `origin` and `origin` has no
+       tag of that target with an equal or higher version. An older, abandoned release therefore
+       never blocks, and an old commit is never tagged (and deployed) after a newer release.
+     - When two merged PRs have the same target pending, only the higher version counts; on equal
+       versions the last merged PR wins. A target is dropped from an older PR when a newer one
+       holds it as pending.
+     - The request must match the pending PR by the same rule as for an open one (same targets;
+       an omitted version matches any). This prevents, for example, a `--cli` run from pushing a
+       pending project tag and deploying to production. The match covers every target of the
+       branch name, so a PR with only its `cli` tag left still requires `--cli` in the request.
+     - With several pending PRs, the matching one is resumed. With no match, stop (exit `1`) and
+       name each pending PR, its missing tags and the flags that finish it. With more than one
+       match (e.g. versions omitted), stop (exit `1`) and ask for explicit versions.
+     - Escape from a merge commit that will never be green: when the request names, for every
+       pending target of a PR, an explicit higher version, that PR is ignored and a new release
+       starts. Only such PRs are ignored: any other pending PR the request does not match still
+       stops the run.
+     - `--dry-run` reports the matching pending PR and exits `0` without tagging.
+     - A resumed run goes through the wait for `main` (step 7) like any other. Tags already
+       present are skipped.
    - **Open release PR:** resume it only if the requested targets, and any explicit versions,
      match it, and skip to step 5. Otherwise stop and name the open PR.
-   - **Merged release PR whose tags are not all on `origin`:** resume at step 7,
-     with targets and versions taken from the branch name. Without this, re-running after a
-     failure past the merge would bump to a new version.
 3. **Branch, bump, commit, push.** Create a release branch from `origin/main`, named
    `release/<summary>` (e.g. `release/project-1.4.0` for a single target,
    `release/project-1.4.0-cli-2.1.0` for a combined release). A branch of that name with no PR
@@ -159,13 +180,42 @@ For a combined client release (`cli` and `nodejs-client` together), tag `nodejs-
 then wait for its `publish_client` CircleCI job to succeed before pushing the `cli` tag: poll
 `npm view pidgey-client@X.Y.Z version` every 30 seconds until it resolves, for up to 30 minutes
 (no CircleCI token is needed). This is the documented client release order. A `project`
-tag has no ordering constraint with the client tags and can be pushed at any point in this
-step.
+tag has no ordering constraint with the client tags; tags are pushed in the order `project`,
+`nodejs-client`, then (after the wait) `cli`, so the wait never delays the deploy.
 
 A tag that already exists on `origin` on the expected commit is skipped. One on another commit
 stops the script.
 
-Unless `--yes`, confirm before pushing each tag (name, target commit).
+Unless `--yes`, confirm before pushing each tag (name, target commit). The `cli` confirmation is
+asked after the wait. A declined or unreadable confirmation exits `1` and pushes no further tag.
+
+Tags and pushes:
+
+- Tags are lightweight, like every existing tag, and created with `--no-sign`.
+- Fetch from `origin` after the merge, so the merge commit exists locally (the preflight fetch
+  predates it).
+- Remote tags are read with `git ls-remote --tags origin`, comparing the peeled commit for
+  annotated tags.
+- All the run's tags are checked for a conflict (on `origin` or locally, on another commit: exit
+  `1`) before any is pushed.
+- A local tag on the expected commit that is not on `origin` is just pushed.
+- One tag is pushed at a time, by its full ref (`git push origin refs/tags/<tag>`) with
+  `--no-follow-tags`, never `--tags`.
+- A failed tag push exits `1` with the tag name; re-running resumes.
+
+The npm wait:
+
+- It applies only to a combined client release, and only while the `cli` tag is still to be
+  pushed; it also applies when the library tag was skipped because it already existed.
+- The version counts as published only when the output of
+  `npm view pidgey-client@X.Y.Z version` equals `X.Y.Z`: a missing version fails with `E404` on
+  current npm, and prints nothing with exit `0` on some older ones.
+- The query passes `--prefer-online --registry https://registry.npmjs.org/`, so a cache or a
+  user-configured registry cannot mislead the wait.
+- When both client targets are requested, the preflight requires `npm`.
+- Known edge: the wait is on the library version of the release even when that library tag was
+  superseded. If that version never reached npm, the wait times out (exit `6`) with nothing
+  wrong pushed; the way out is an explicit higher version.
 
 ## Failure handling
 
@@ -176,7 +226,7 @@ attempt no automatic recovery. Argument errors exit `2` (see
 | Failure | Exit code | Behaviour |
 | --- | --- | --- |
 | A declined confirmation, or no input to read one from without `--yes` | `1` | Stop and change nothing further. |
-| A dirty working tree, an open release PR that does not match the request, or an existing tag on another commit | `1` | Stop and print what is in the way. |
+| A dirty working tree, an open release PR that does not match the request, pending merged release PRs of which none or more than one matches it, an existing tag on another commit, or a failed tag push | `1` | Stop and print what is in the way. |
 | Red CI (a failing non-Codacy entry in `statusCheckRollup`, or a red non-Codacy run or status on the merge commit in `main`) | `3` | Stop polling as soon as it is seen, print the failing check name(s). |
 | Merge conflict (`mergeable: CONFLICTING` or `mergeStateStatus: DIRTY`) | `4` | Stop polling, print that the branch needs rebasing. |
 | Non-mergeable for another reason, or PR or `main` polling timed out | `5` | Stop polling, print `mergeStateStatus` or what was still pending. |
