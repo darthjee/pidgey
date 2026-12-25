@@ -125,14 +125,24 @@ Targets are always processed and named in the order `project`, `nodejs-client`, 
    `gh pr view <branch> --json mergeable,mergeStateStatus,statusCheckRollup` every 30 seconds,
    for up to 30 minutes. `main` has no branch protection, so a new PR can look `CLEAN` before CI
    starts. The PR is green only when the CircleCI `main` check is present and successful, every
-   other entry of `statusCheckRollup` (check runs and status contexts) has finished without
-   failing, and `mergeStateStatus` is `CLEAN`. A `mergeable` of `UNKNOWN` keeps polling. See
-   [Failure handling](#failure-handling) for the ways polling stops.
+   other entry of `statusCheckRollup` (check runs and status contexts) has finished and passed,
+   and `mergeStateStatus` is `CLEAN` or, under the Codacy exception, `UNSTABLE`. A `mergeable` of
+   `UNKNOWN` keeps polling. See [Failure handling](#failure-handling) for the ways polling stops.
+   - **Passing:** the conclusions `SUCCESS`, `NEUTRAL` and `SKIPPED`, and the status state
+     `SUCCESS`. Any other finished conclusion, and the status states `FAILURE` and `ERROR`, are
+     red.
+   - **Codacy exception:** check runs whose name starts with `Codacy` are neither waited for nor
+     counted as failures. Because a failing or pending Codacy check makes `mergeStateStatus`
+     `UNSTABLE`, `UNSTABLE` is accepted when every other check has passed. A Codacy upload step
+     failing inside a CircleCI job is a CircleCI failure and still blocks.
 6. **Confirm and merge.** Unless `--yes`, show what is about to happen (targets, versions, PR
-   URL) and prompt for confirmation. Merge with `gh pr merge --squash` (the repository allows
-   only squash).
+   URL) and prompt for confirmation; only `y` or `yes` confirms. Merge with
+   `gh pr merge --squash` (the repository allows only squash) and `--match-head-commit` set to the
+   head that was seen green, so a later push is never merged unchecked.
 7. **Wait for `main`.** The commit to tag is the PR's `mergeCommit`. Wait, for up to 30 minutes,
-   for CI on that commit in `main` to be green, as the release runbook requires.
+   for CI on that commit in `main` to be green, as the release runbook requires. Green follows
+   the same rule as step 5 (the `main` check, passing results and the Codacy exception), applied
+   to both the commit's check runs and its commit statuses.
 
 ## Tagging
 
@@ -167,10 +177,16 @@ attempt no automatic recovery. Argument errors exit `2` (see
 | --- | --- | --- |
 | A declined confirmation, or no input to read one from without `--yes` | `1` | Stop and change nothing further. |
 | A dirty working tree, an open release PR that does not match the request, or an existing tag on another commit | `1` | Stop and print what is in the way. |
-| Red CI (a failing entry in `statusCheckRollup`, or a red run on the merge commit in `main`) | `3` | Stop polling, print the failing check name(s). |
+| Red CI (a failing non-Codacy entry in `statusCheckRollup`, or a red non-Codacy run or status on the merge commit in `main`) | `3` | Stop polling as soon as it is seen, print the failing check name(s). |
 | Merge conflict (`mergeable: CONFLICTING` or `mergeStateStatus: DIRTY`) | `4` | Stop polling, print that the branch needs rebasing. |
 | Non-mergeable for another reason, or PR or `main` polling timed out | `5` | Stop polling, print `mergeStateStatus` or what was still pending. |
+| A final non-green `mergeStateStatus`: every non-Codacy check has finished and it is not green, `UNKNOWN` or `DIRTY` (e.g. `BLOCKED`, `BEHIND`, `DRAFT`) | `5` | Stop without waiting for the timeout, print `mergeStateStatus`. |
+| The PR is closed unmerged | `5` | Stop polling and say so. |
+| The merge is refused or fails | `5` | Stop and print the reason. |
 | Publish wait failed or timed out (tagging step) | `6` | Print the tag that was pushed, the one withheld, and the npm check that did not resolve in time. |
+
+While polling, a PR merged by someone else is not a failure: the script moves on to step 7. A
+failed `gh` query is retried until the 30-minute timeout and is never read as green.
 
 Re-running `scripts/release.sh` after fixing the underlying cause is safe: resume detection
 (step 2) picks up the open PR, or the merged PR with missing tags, instead of starting over.
