@@ -10,7 +10,7 @@ State on 2026-12-25: #355 is closed (release PR merged), but no `pidgey-client-p
 exists on `origin` and both indexes serve only `0.0.0`. The tool should be merged before the
 `v0.1.0` tag is pushed. It is also meant for every later release.
 
-- Owner: `python`.
+- Owner: `infra` (`clients/scripts/` is its scope); the docs follow their own owners.
 - Depends on: none.
 - Spec: none; this issue decides the shape.
 
@@ -73,7 +73,8 @@ script tests must pass unchanged.
 - `1`: the report is complete and the state is not clean (unfinished, failed, missing,
   differing or unexpected).
 - `2`: usage error (including a malformed tag), or something could not be determined (network
-  error, unexpected answer, rate limit, digests `not checked`). Takes precedence over `1`.
+  error, unexpected answer, rate limit, a served file whose digest was `not checked`). Takes
+  precedence over `1`.
 
 A failed read marks only its own section `unknown`; the other sections are still reported.
 
