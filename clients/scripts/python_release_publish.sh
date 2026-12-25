@@ -131,44 +131,11 @@ WAIT_TIMEOUT="${PYTHON_RELEASE_WAIT_TIMEOUT:-300}"
 
 # ------------------------------------------------------------------------ index
 
-# Arguments: the answer of the index, then the local files. Prints the names of
-# the local files the index does not serve, and exits with a message when what it
-# serves cannot be completed by an upload.
-# shellcheck disable=SC2016
-COMPARE_SERVED='
-import hashlib, json, os, sys
-
-answer, paths = sys.argv[1], sys.argv[2:]
-local = {}
-for path in paths:
-    with open(path, "rb") as handle:
-        local[os.path.basename(path)] = hashlib.sha256(handle.read()).hexdigest()
-
-try:
-    with open(answer, "rb") as handle:
-        urls = json.load(handle)["urls"]
-    served = [(item["filename"], item["digests"]["sha256"]) for item in urls]
-    if not all(isinstance(value, str) for pair in served for value in pair):
-        raise TypeError
-except (ValueError, KeyError, TypeError):
-    sys.exit("the answer of the index is not the expected JSON")
-
-for name, digest in served:
-    if name not in local:
-        sys.exit(f"the index serves {name!r}, which is not in the dist folder")
-    if digest != local[name]:
-        sys.exit(f"the index serves {name} with a digest other than the local one")
-
-names = {name for name, _ in served}
-for name in local:
-    if name not in names:
-        print(name)
-'
-
 # Sets MISSING to the names, one per line, of the files of the version the index
 # does not serve. Ends the script on anything the partial-upload rule rejects.
 read_served() {
   local url="${JSON_BASE}/pidgey-client/${VERSION}/json" answer="${WORK}/answer.json" status
+  local states state name rejected
 
   rm -f "$answer"
   status="$(curl -q -sS --max-time 30 -o "$answer" -w '%{http_code}' "$url")" \
@@ -177,9 +144,25 @@ read_served() {
   case "$status" in
     404) MISSING="${WHEEL_NAME}"$'\n'"${SDIST_NAME}" ;;
     200)
-      MISSING="$(python3 -I -c "$COMPARE_SERVED" "$answer" \
-        "${REFERENCE_DIR}/${WHEEL_NAME}" "${REFERENCE_DIR}/${SDIST_NAME}")" \
-        || fail "cannot publish ${VERSION} to ${INDEX}, see ${url}"
+      rejected="cannot publish ${VERSION} to ${INDEX}, see ${url}"
+      states="$(compare_served "$answer" "$REFERENCE_DIR")" || fail "$rejected"
+      MISSING=""
+      while IFS=$'\t' read -r state name; do
+        case "$state" in
+          unexpected)
+            log "the index serves ${name}, which is not in the dist folder"
+            fail "$rejected"
+            ;;
+          differs)
+            log "the index serves ${name} with a digest other than the local one"
+            fail "$rejected"
+            ;;
+          missing)
+            [ -z "$MISSING" ] || MISSING+=$'\n'
+            MISSING+="$name"
+            ;;
+        esac
+      done <<< "$states"
       ;;
     *) fail "${url} answered ${status}" ;;
   esac

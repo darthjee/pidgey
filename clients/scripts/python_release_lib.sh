@@ -2,8 +2,8 @@
 # The Python counterpart of release_lib.sh, with which it shares no code. Sourced,
 # never run, by python_release_build.sh, python_release_publish.sh,
 # python_smoke_test.sh and python_checks.sh, so they all read the release tag,
-# check the version and the changelog, build and compare the file lists in exactly
-# the same way. The publish jobs build the checkout again and require the bytes of
+# check the version and the changelog, build, compare the file lists and compare
+# with what an index serves in exactly the same way. The publish jobs build the checkout again and require the bytes of
 # the build job.
 #
 # The sourcing script runs with `set -euo pipefail` and defines fail().
@@ -167,4 +167,54 @@ check_members() {
 check_file_lists() {
   check_members wheel_members "$1" "${PYTHON_DIR}/wheel-files.txt"
   check_members sdist_members "$2" "${PYTHON_DIR}/sdist-files.txt"
+}
+
+# compare_served <answer> [<reference_dir>]: compares the files of <answer>, the
+# JSON an index gives for the version, with WHEEL_NAME and SDIST_NAME (set by
+# dist_names). Only reports: one "<state><TAB><name>" line per file. First the
+# served files, in the served order: matches or differs (by sha256 against the
+# file of <reference_dir>), unexpected (neither of the two names), or not checked
+# without a reference folder. Then missing for each of the two not served. Fails
+# when <answer> is not the expected JSON.
+#
+# The name of an unexpected file comes from the network: it is printed with
+# repr(), so it cannot forge a line or send terminal escapes.
+compare_served() {
+  # shellcheck disable=SC2016
+  python3 -I -c '
+import hashlib, json, os, sys
+
+answer, reference_dir, expected = sys.argv[1], sys.argv[2], sys.argv[3:]
+sys.stdout.reconfigure(errors="backslashreplace")
+
+local = {}
+if reference_dir:
+    for name in expected:
+        with open(os.path.join(reference_dir, name), "rb") as handle:
+            local[name] = hashlib.sha256(handle.read()).hexdigest()
+
+try:
+    with open(answer, "rb") as handle:
+        urls = json.load(handle)["urls"]
+    served = [(item["filename"], item["digests"]["sha256"]) for item in urls]
+    if not all(isinstance(value, str) for pair in served for value in pair):
+        raise TypeError
+except (ValueError, KeyError, TypeError):
+    sys.exit("the answer of the index is not the expected JSON")
+
+for name, digest in served:
+    if name not in expected:
+        print(f"unexpected\t{name!r}")
+    elif not reference_dir:
+        print(f"not checked\t{name}")
+    elif digest == local[name]:
+        print(f"matches\t{name}")
+    else:
+        print(f"differs\t{name}")
+
+names = {name for name, _ in served}
+for name in expected:
+    if name not in names:
+        print(f"missing\t{name}")
+' "$1" "${2:-}" "$WHEEL_NAME" "$SDIST_NAME"
 }
