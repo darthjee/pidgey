@@ -93,6 +93,7 @@ scripts/release.sh
 | Condition | Exit code | Message |
 | --- | --- | --- |
 | Unknown flag | `2` | `Unknown flag: <flag>. See --help.` |
+| Repeated target flag | `2` | `<flag> given more than once. See --help.` |
 | Malformed version (fails the same validation `bump-version.sh` applies) | `2` | `Invalid version for --<target>: <value>` |
 | No target flag given, but at least one other argument given | `2` | `At least one of --project, --cli, --nodejs-client is required. See --help.` |
 
