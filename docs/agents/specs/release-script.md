@@ -1,6 +1,6 @@
 # Release Script (spec)
 
-- **Status:** Ready
+- **Status:** Implementing
 - **Origin:** #379
 - **Folded by:** #381
 
