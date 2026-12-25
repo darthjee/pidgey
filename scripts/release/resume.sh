@@ -3,6 +3,10 @@
 # Detection of an already open release PR. Meant to be SOURCED: it reads
 # ROOT, DRY_RUN and the parsed request of args.sh, and uses fail
 # (preflight.sh) and parse_release_head (summary.sh).
+#
+# PR_URL and the *_VERSION globals it sets are read by the other sourced
+# scripts.
+# shellcheck disable=SC2034
 
 # Prints "<url><tab><head>" of each open PR into main whose head is in this
 # repository. The repository is public, so a fork's PR is never considered.
@@ -36,8 +40,10 @@ head_matches_request() {
     target_matches "$RELEASE_CLI" "$CLI_VERSION" "$HEAD_CLI_VERSION"
 }
 
-# Returns when there is no open release PR. Otherwise reports it and exits,
-# changing nothing.
+# Returns when there is no open release PR, leaving PR_URL empty. When the open
+# one matches the request, sets PR_URL and the versions of the targets from it
+# and returns, or exits 0 on a dry run. Otherwise reports it and exits. Changes
+# nothing.
 resume_open_pr() {
   local prs url head found="" found_url="" found_head="" count=0
 
@@ -71,5 +77,8 @@ resume_open_pr() {
     exit 0
   fi
 
-  fail "The remaining release steps are not implemented yet."
+  PR_URL="$found_url"
+  PROJECT_VERSION="$HEAD_PROJECT_VERSION"
+  NODEJS_CLIENT_VERSION="$HEAD_NODEJS_CLIENT_VERSION"
+  CLI_VERSION="$HEAD_CLI_VERSION"
 }
