@@ -1,5 +1,6 @@
 import { isLoopbackHost, resolveConfig } from '../../lib/config.js';
 import { PidgeyError } from '../../lib/PidgeyError.js';
+import { VERSION } from '../../lib/version.js';
 
 const TOKEN = 'pdg_secret_token';
 const valid = (extra = {}) => ({ token: TOKEN, baseUrl: 'https://pidgey.example.com', ...extra });
@@ -31,6 +32,7 @@ describe('resolveConfig', () => {
         retryDelayMs: 500,
         retryAmbiguous: false,
         timeoutMs: 30000,
+        userAgent: `pidgey-client-node/${VERSION}`,
       });
     });
 
@@ -179,6 +181,41 @@ describe('resolveConfig', () => {
         });
       }
     }
+  });
+
+  describe('application', () => {
+    const library = `pidgey-client-node/${VERSION}`;
+    const accepted = [
+      'billing-worker/1.4.0', 'a/b', 'pidgey-cli/0.3.0-rc.1+build', 'pidgey-client-node/next',
+      "!#$%&'*+-.^_`|~09AZaz/!#$%&'*+-.^_`|~09AZaz", `${'a'.repeat(98)}/1`,
+    ];
+    for (const application of accepted) {
+      it(`puts ${application} before the library product`, () => {
+        expect(resolveConfig(valid({ application })).userAgent).toBe(`${application} ${library}`);
+      });
+    }
+
+    it('treats undefined as absent', () => {
+      expect(resolveConfig(valid({ application: undefined })).userAgent).toBe(library);
+    });
+
+    const rejected = [
+      null, 42, true, {}, ['app/1'], { toString: () => 'app/1' }, '', ' app/1', 'app/1 ', 'my app/1',
+      'app/1 other/2', 'app/1 (linux)', 'app(x)/1', 'app', 'app/', '/1', 'app/1/2', 'app//1',
+      'app/1\n', 'app/1\r\nX-Evil: 1', 'app\t/1', 'app\u0000/1', 'app/1\u007f', 'caf\u00e9/1',
+      `${'a'.repeat(99)}/1`,
+    ];
+    for (const application of rejected) {
+      it(`rejects ${JSON.stringify(application)}`, () => {
+        expectConfigError(valid({ application }), /application must be a single name\/version product/);
+      });
+    }
+
+    it('does not echo the value in the message', () => {
+      const error = expectConfigError(valid({ application: 'secret value' }), /application/);
+
+      expect(error.message).not.toContain('secret value');
+    });
   });
 
   it('never includes the token in a message', () => {

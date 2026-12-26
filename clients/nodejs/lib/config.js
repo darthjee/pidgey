@@ -1,4 +1,11 @@
 import { PidgeyError } from './PidgeyError.js';
+import { VERSION } from './version.js';
+
+/** One `name/version` product: two HTTP tokens (RFC 9110) around a single `/`. */
+const PRODUCT = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+\/[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+/** Longest accepted `application` value, in characters. */
+const MAX_APPLICATION_LENGTH = 100;
 
 /**
  * Resolved, validated client configuration.
@@ -10,6 +17,7 @@ import { PidgeyError } from './PidgeyError.js';
  * @property {number} retryDelayMs - Base delay of the exponential backoff.
  * @property {boolean} retryAmbiguous - Whether ambiguous failures are retried.
  * @property {number} timeoutMs - Per-attempt timeout in milliseconds.
+ * @property {string} userAgent - The `User-Agent` of every request.
  */
 
 /**
@@ -104,9 +112,17 @@ export function resolveConfig(options = {}) {
   const retryDelayMs = optional(opts, 'retryDelayMs', 500, isNonNegativeInteger, 'a non-negative integer');
   const retryAmbiguous = optional(opts, 'retryAmbiguous', false, isBoolean, 'a boolean');
   const timeoutMs = optional(opts, 'timeoutMs', 30000, isPositiveInteger, 'a positive integer');
+  const isProduct = (/** @type {unknown} */ v) =>
+    typeof v === 'string' && v.length <= MAX_APPLICATION_LENGTH && PRODUCT.test(v);
+  const application = optional(
+    opts, 'application', undefined, isProduct,
+    `a single name/version product of at most ${MAX_APPLICATION_LENGTH} characters`,
+  );
+  const library = `pidgey-client-node/${VERSION}`;
+  const userAgent = application === undefined ? library : `${application} ${library}`;
   const endpoint = resolveEndpoint(baseUrl, allowInsecureHttp);
 
   return Object.freeze({
-    token, endpoint, allowInsecureHttp, maxRetries, retryDelayMs, retryAmbiguous, timeoutMs,
+    token, endpoint, allowInsecureHttp, maxRetries, retryDelayMs, retryAmbiguous, timeoutMs, userAgent,
   });
 }

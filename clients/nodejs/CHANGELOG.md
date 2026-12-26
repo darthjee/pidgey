@@ -7,6 +7,15 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+## 0.3.0
+
+### Added
+
+- Every request sends `User-Agent: pidgey-client-node/<VERSION>`, so that the server can log the
+  client and version behind a send.
+- The `application` client option, one `name/version` product of at most 100 characters that
+  precedes the library's own in `User-Agent`. An invalid value throws `CLIENT_CONFIGURATION`.
+
 ### Changed
 
 - A `500` (with or without the error envelope), any `5xx` answer without the error envelope (for

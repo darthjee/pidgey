@@ -38,6 +38,10 @@ export class PidgeyClient {
    *   (default `false`). Turning it on risks a duplicate email, so it stays off unless an
    *   occasional duplicate is preferred to a lost send.
    * @param {number} [options.timeoutMs] - Per-attempt timeout in milliseconds (default `30000`).
+   * @param {string} [options.application] - The application using the library, as one
+   *   `name/version` product of at most `100` characters. Every request sends
+   *   `User-Agent: pidgey-client-node/<VERSION>`, preceded by this product and a space when it is
+   *   given. The server logs it, so it must not carry secrets or personal data.
    * @throws {PidgeyError} `CLIENT_CONFIGURATION` when an option is invalid.
    */
   constructor(options = {}) {
@@ -132,7 +136,7 @@ export class PidgeyClient {
    * @returns {Promise<SendResult>} The parsed success body, plus `replayed`.
    */
   async #attempt(body, key, signal) {
-    const { token, endpoint, timeoutMs } = this.#config;
+    const { token, endpoint, timeoutMs, userAgent } = this.#config;
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), timeoutMs);
     const combined = signal ? AbortSignal.any([signal, timeout.signal]) : timeout.signal;
@@ -150,6 +154,7 @@ export class PidgeyClient {
           'Content-Type': 'application/json',
           Accept: 'application/json',
           'Idempotency-Key': key,
+          'User-Agent': userAgent,
         },
         body,
         signal: combined,
