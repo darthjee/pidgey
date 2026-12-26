@@ -7,7 +7,7 @@ Main plan: [plan.md](plan.md)
 - `pidgey-client` `0.3.0` sends `User-Agent: pidgey-client-node/<VERSION>`, or `<application> pidgey-client-node/<VERSION>`, on every attempt.
 - `application`: optional string, one `name/version` product of HTTP token characters, at most 100 characters; anything else but `undefined` throws `CLIENT_CONFIGURATION`.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 

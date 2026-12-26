@@ -8,7 +8,7 @@ Main plan: [plan.md](plan.md)
 - `application`: optional string, at most 100 characters, matching ``^[!#$%&'*+\-.^_`|~0-9A-Za-z]+/[!#$%&'*+\-.^_`|~0-9A-Za-z]+$``. `undefined` means absent. Anything else, `null` and non-strings included, throws `CLIENT_CONFIGURATION` (`possiblySent: false`) without echoing the value.
 - The package version becomes `0.3.0`.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 

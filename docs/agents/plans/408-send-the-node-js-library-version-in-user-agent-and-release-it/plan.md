@@ -6,7 +6,7 @@ Issue: [408-send-the-node-js-library-version-in-user-agent-and-release-it.md](..
 
 `pidgey-client` always sends `User-Agent: pidgey-client-node/<VERSION>`, gains a validated `application` option that precedes that product, and is bumped to `0.3.0`. `nodejs` changes the library, its specs and its guide; `product-owner` updates the as-built library doc.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 
