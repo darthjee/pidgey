@@ -1,6 +1,6 @@
 # Pidgey Documentation
 
-This is the index of the consumer-facing guides of Pidgey, for anyone using a Pidgey through its API or through the official Node.js library.
+This is the index of the consumer-facing guides of Pidgey, for anyone using a Pidgey through its API or through the official Node.js or Python library.
 Documentation for working on the Pidgey codebase itself is kept apart and is not listed here.
 
 ## Guides
@@ -20,3 +20,10 @@ Documentation for working on the Pidgey codebase itself is kept apart and is not
 | [Node.js client: Idempotency](./guides/pidgey-nodejs/idempotency.md) | The key the library sends, the `idempotencyKey` option and replayed answers. |
 | [Node.js client: Errors](./guides/pidgey-nodejs/errors.md) | The `PidgeyError` fields, the client-local codes, `possiblySent` and retries. |
 | [Node.js client: Limits and compatibility](./guides/pidgey-nodejs/limits-and-compatibility.md) | Versioning, supported servers and Node.js releases, and forward compatibility. |
+| [Using The Pidgey Python Client](./guides/pidgey-python/README.md) | Hub of the Python library guide: installation, a first send, the exports and typing. |
+| [Python client: Authentication](./guides/pidgey-python/authentication.md) | The token option, how it is protected, the cleartext transport rule and TLS. |
+| [Python client: Sending a message](./guides/pidgey-python/sending.md) | The `send` call, every option, the result, timeouts, connections and threads. |
+| [Python client: Django email backend](./guides/pidgey-python/django.md) | Sending Django's mail through Pidgey: settings, refused messages, failures and logging. |
+| [Python client: Idempotency](./guides/pidgey-python/idempotency.md) | The key the library sends, the `idempotency_key` argument and replayed answers. |
+| [Python client: Errors](./guides/pidgey-python/errors.md) | The `PidgeyError` fields, the client-local codes, `possibly_sent` and retries. |
+| [Python client: Limits and compatibility](./guides/pidgey-python/limits-and-compatibility.md) | Versioning, supported servers, Python and Django releases, and forward compatibility. |
