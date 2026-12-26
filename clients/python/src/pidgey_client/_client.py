@@ -108,15 +108,20 @@ class PidgeyClient:
         subject: str,
         text: str | None = None,
         html: str | None = None,
+        integration: str | None = None,
         idempotency_key: str | None = None,
     ) -> SendResult:
         """Sends one message and returns the success body plus ``replayed``.
+
+        ``integration`` is the slug of one of the token's linked integrations to send
+        through; ``None`` leaves the choice to the server, which needs Pidgey 0.7.0 or
+        later to honour it. Only its type is checked here.
 
         A failure that is safe to repeat is retried up to ``max_retries`` times, with the
         same body and ``Idempotency-Key``. Raises ``PidgeyError`` for every failure: the
         last one, with ``possibly_sent`` set if any attempt may have delivered.
         """
-        body = build_body(to=to, subject=subject, text=text, html=html)
+        body = build_body(to=to, subject=subject, text=text, html=html, integration=integration)
         if idempotency_key is None:
             idempotency_key = str(uuid.uuid4())
         else:

@@ -6,6 +6,7 @@ import logging
 import re
 from collections.abc import Sequence
 
+from django.core.exceptions import ImproperlyConfigured
 from django.core.mail.backends.base import BaseEmailBackend
 from django.core.mail.message import EmailMessage
 
@@ -28,8 +29,12 @@ class EmailBackend(BaseEmailBackend):
     keyword argument (or an ``OPTIONS`` entry) that is not ``None`` overrides its setting.
     There is none for the token: ``PIDGEY_TOKEN`` is its only source.
 
-    Raises ``ImproperlyConfigured`` for a missing or an invalid setting, whatever
-    ``fail_silently`` is.
+    ``integration`` is the slug of one of the token's linked integrations, sent with every
+    request of the backend (Pidgey 0.7.0 or later). It is a keyword argument (or an
+    ``OPTIONS`` entry) only, with no setting; ``None`` selects nothing.
+
+    Raises ``ImproperlyConfigured`` for a missing or an invalid setting, and for an
+    ``integration`` that is not a ``str``, whatever ``fail_silently`` is.
     """
 
     def __init__(
@@ -43,6 +48,7 @@ class EmailBackend(BaseEmailBackend):
         retry_delay: float | None = None,
         retry_ambiguous: bool | None = None,
         allow_insecure_http: bool | None = None,
+        integration: str | None = None,
         username: object = None,
         password: object = None,
         alias: str | None = None,
@@ -54,7 +60,10 @@ class EmailBackend(BaseEmailBackend):
         # ``_ignore_unknown_kwargs`` from a ``MAILERS`` entry of Django 6.1.
         if username is not None or password is not None:
             raise TypeError("pidgey_client.django takes no auth_user or auth_password")
+        if integration is not None and not isinstance(integration, str):
+            raise ImproperlyConfigured("integration must be a str or None")
         super().__init__(alias=alias)
+        self._integration = integration
         # Set here, since Django 6.1 no longer does it for a subclass.
         self.fail_silently = fail_silently
         self._client = _client_for(
@@ -93,7 +102,13 @@ class EmailBackend(BaseEmailBackend):
         delivered = bool(sends)
         for recipient, send in enumerate(sends):
             try:
-                self._client.send(to=send.to, subject=send.subject, text=send.text, html=send.html)
+                self._client.send(
+                    to=send.to,
+                    subject=send.subject,
+                    text=send.text,
+                    html=send.html,
+                    integration=self._integration,
+                )
             except PidgeyError as error:
                 if not self.fail_silently:
                     raise

@@ -32,8 +32,8 @@ installed wheel is built (#353), as part of the
   backend's own settings); no code change. Wiring it into Majora happens in Majora's repository,
   not in this epic.
 - **v1 fields only.** The backend sends through the library, so each request carries only `to`
-  (one address), `subject`, `text` and `html`
-  ([library.md](library.md#decided)); the `From:` header is set by the server. A Django message
+  (one address), `subject`, `text` and `html`, plus the `integration` selector when the backend
+  was built with one ([library.md](library.md#decided)); the `From:` header is set by the server. A Django message
   can carry more (several recipients, `cc`/`bcc`, a `from_email`, `reply_to`, extra headers,
   attachments); the backend fans recipients out and refuses what it cannot carry
   ([Message mapping](#message-mapping)).
@@ -121,6 +121,16 @@ versions, the backend's required test cases, and logging. Not owned here:
   `total_timeout` back to `None`. **There is no `token` keyword and no `**kwargs`**:
   `PIDGEY_TOKEN` is the only source of the token, and `get_connection(token=...)` is Python's own
   `TypeError` ([Security and performance](#security-and-performance)).
+- **Integration selector** (#315): `EmailBackend(..., integration=None)`, a keyword argument with
+  **no setting** (no `PIDGEY_INTEGRATION`). Why it is exposed: the token has no keyword override,
+  so without it a Django project could reach only one sender.
+  - It is passed to every `send` of the instance, every recipient of the fan-out included;
+    `None` sends no field.
+  - A value that is not a `str` raises `ImproperlyConfigured` when the backend is built, even
+    with `fail_silently=True`.
+  - It is not a client option, so it is not part of the client cache key
+    ([Security and performance](#security-and-performance)).
+  - It requires Pidgey 0.7.0 or later ([library.md](library.md#surface)).
 - **What Django passes on its own** is also accepted by the constructor:
   - `username` and `password`, only as `None`, which `send_mail` and `send_mass_mail` of Django
     5.2 always pass. A value (`auth_user`, `auth_password`) is a `TypeError`, not naming it: the
@@ -151,7 +161,8 @@ versions, the backend's required test cases, and logging. Not owned here:
 
 ### Message mapping
 
-**Decision:** each Django message becomes **one `send` per recipient**, with only the v1 fields.
+**Decision:** each Django message becomes **one `send` per recipient**, with only the v1 fields
+(plus the backend's [integration selector](#settings), which no message feature sets).
 
 | Django feature | Behaviour |
 | --- | --- |

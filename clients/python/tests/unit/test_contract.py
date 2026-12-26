@@ -53,8 +53,13 @@ def test_types_are_up_to_date(tmp_path):
 
 @pytest.mark.parametrize(
     "bodies",
-    [{"text": "Hi!"}, {"html": "<p>Hi!</p>"}, {"text": "Olá", "html": "<p>日本</p>"}],
-    ids=["text", "html", "both, non-ascii"],
+    [
+        {"text": "Hi!"},
+        {"html": "<p>Hi!</p>"},
+        {"text": "Olá", "html": "<p>日本</p>"},
+        {"text": "Hi!", "integration": "billing"},
+    ],
+    ids=["text", "html", "both, non-ascii", "integration"],
 )
 def test_requests_match_the_document(server, bodies):
     server.expect(respond(200, SUCCESS))

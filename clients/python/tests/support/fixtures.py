@@ -35,6 +35,7 @@ ERROR_CASES: list[tuple[int, str, bool]] = [
     (413, "HTTP_413", False),
     (415, "HTTP_415", False),
     (422, "IDEMPOTENCY_KEY_REUSED", False),
+    (422, "UNKNOWN_INTEGRATION", False),
     (500, "INTERNAL_ERROR", True),
     (502, "SMTP_REJECTED", False),
     (502, "SMTP_PROTOCOL_ERROR", True),

@@ -43,15 +43,38 @@ with PidgeyClient(
     client.send(to="user@example.com", subject="Hello", text="Hi!", idempotency_key="order-1234")
 ```
 
-`send` takes keyword arguments only: `to`, `subject`, `text`, `html` and `idempotency_key`. An
-argument left as `None` is not sent. Each must be a `str`; every other rule (address, subject
-length, at least one of `text` and `html`) is checked by the API.
+`send` takes keyword arguments only: `to`, `subject`, `text`, `html`, `integration` and
+`idempotency_key`. An argument left as `None` is not sent. Each must be a `str`; every other rule
+(address, subject length, at least one of `text` and `html`) is checked by the API.
 
 The result is the success body of the API plus `replayed`, which is `True` when the server
 answered with the stored result of an earlier request with the same idempotency key. Every call
 carries an `Idempotency-Key`: yours (1 to 255 visible ASCII characters), or a new UUID.
 
 `close()`, or leaving the `with` block, closes the kept connections. The client stays usable.
+
+## Choosing the integration
+
+`integration` names, by its slug, which of the token's linked integrations sends the message, and
+so the sender:
+
+```python
+client.send(to="user@example.com", subject="Invoice", text="Attached below.", integration="billing")
+```
+
+- It requires Pidgey 0.7.0 or later. An older server ignores it, without an error, and sends
+  through the token's usable integration with the lowest id; the client does not detect this.
+- Without it, that same lowest-id integration sends.
+- The value is sent as is, never trimmed or lowercased; the API alone validates it, so `""`
+  answers `VALIDATION_FAILED`.
+- A slug that is not available to the token raises `PidgeyError` with code `UNKNOWN_INTEGRATION`
+  (422), with `possibly_sent=False`. It is never retried.
+- Reusing an `idempotency_key` with another `integration`, or adding or removing it, raises
+  `IDEMPOTENCY_KEY_REUSED`.
+- It chooses who the email is from, so do not build it from untrusted input.
+
+There is no option of the client and no environment variable for it. The Django backend takes it
+as a [keyword argument](#choosing-the-integration-in-django).
 
 ## Options
 
@@ -78,7 +101,7 @@ Every failure of `send`, and every bad option, raises `PidgeyError`. Branch on `
 | `CLIENT_CONFIGURATION` | A bad option or argument. Nothing was sent. |
 | `NETWORK_ERROR` | The connection failed or timed out. |
 | `INVALID_RESPONSE` | The answer is not one of the Pidgey API (a redirect, a proxy page, a body over 64 KiB, ...). |
-| any other | The error code of the API, such as `VALIDATION_FAILED` or `SMTP_REJECTED`. |
+| any other | The error code of the API, such as `VALIDATION_FAILED`, `UNKNOWN_INTEGRATION` or `SMTP_REJECTED`. |
 
 | Attribute | Content |
 | --- | --- |
@@ -111,8 +134,8 @@ and an unknown `SMTP_*` code on a `504`. Turn it on only when an occasional dupl
 than a lost message.
 
 Nothing else is retried, whatever the options: for example `VALIDATION_FAILED`, `SMTP_REJECTED`,
-`SMTP_AUTH_FAILED`, `SMTP_PROTOCOL_ERROR`, `IDEMPOTENCY_KEY_IN_USE`, a `500` or an
-`INVALID_RESPONSE`.
+`SMTP_AUTH_FAILED`, `SMTP_PROTOCOL_ERROR`, `UNKNOWN_INTEGRATION`, `IDEMPOTENCY_KEY_IN_USE`, a
+`500` or an `INVALID_RESPONSE`.
 
 Every attempt of one `send` carries the same body and the same `Idempotency-Key`. When Pidgey
 already holds the answer for that key, it replays it instead of sending again, and `replayed` is
@@ -225,6 +248,43 @@ it is not `None`: `get_connection(timeout=10)`. See [Options](#options) for thei
   override, so never build that value from untrusted input.
 - Django's `EMAIL_HOST`, `EMAIL_TIMEOUT` and the other SMTP settings are not read.
 - A missing or invalid value raises `ImproperlyConfigured`, also with `fail_silently=True`.
+
+### Choosing the integration in Django
+
+The backend takes `integration`, the slug described in
+[Choosing the integration](#choosing-the-integration), as a keyword argument. It applies to every
+request of that backend, including each recipient of a message. It requires Pidgey 0.7.0 or later;
+older servers ignore it.
+
+```python
+from django.core.mail import get_connection, send_mail
+
+billing = get_connection(integration="billing")
+send_mail("Invoice", "Hi!", None, ["user@example.com"], connection=billing)
+```
+
+On Django 6.1 or later, it can be an `OPTIONS` entry of a `MAILERS` alias, chosen with `using=`:
+
+```python
+# settings.py
+MAILERS = {
+    "default": {"BACKEND": "pidgey_client.django.EmailBackend"},
+    "billing": {
+        "BACKEND": "pidgey_client.django.EmailBackend",
+        "OPTIONS": {"integration": "billing"},
+    },
+}
+
+# anywhere
+send_mail("Invoice", "Hi!", None, ["user@example.com"], using="billing")
+```
+
+- There is no `PIDGEY_INTEGRATION` setting.
+- `None` selects nothing. A value that is not a `str` raises `ImproperlyConfigured`, also with
+  `fail_silently=True`.
+- With `fail_silently=True`, an `UNKNOWN_INTEGRATION` is logged like any other failure; the slug
+  is not logged.
+- The slug chooses the sender, so never build it from untrusted input.
 
 ### Switching from `smtp.EmailBackend`
 

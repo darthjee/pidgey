@@ -63,6 +63,26 @@ def test_request(server, client):
     assert json.loads(first.body) == MESSAGE
 
 
+@pytest.mark.parametrize("integration", ["billing", "", " Billing "], ids=["slug", "empty", "raw"])
+def test_integration_is_sent_as_given(server, client, integration):
+    server.expect(respond(200, SUCCESS))
+
+    client.send(**MESSAGE, integration=integration)
+
+    assert json.loads(server.requests[0].body) == {**MESSAGE, "integration": integration}
+
+
+@pytest.mark.parametrize("arguments", [{}, {"integration": None}], ids=["absent", "None"])
+def test_without_integration_the_body_is_unchanged(server, client, arguments):
+    server.expect(respond(200, SUCCESS))
+
+    client.send(**MESSAGE, **arguments)
+
+    assert server.requests[0].body == (
+        b'{"to": "user@example.com", "subject": "Hello", "text": "Hi!"}'
+    )
+
+
 def test_path_prefix_and_caller_key(server):
     client = PidgeyClient(token=f" {TOKEN}\n", base_url=f"{server.base_url}/pidgey/")
     server.expect(respond(200, SUCCESS))
@@ -91,12 +111,24 @@ def test_non_ascii_body_is_utf8(server, client):
         {"subject": "a\ud800"},
         {"to": 1},
         {"text": b"Hi"},
+        {"integration": 1},
+        {"integration": b"billing"},
         {"idempotency_key": ""},
         {"idempotency_key": "a b"},
         {"idempotency_key": "k" * 256},
         {"idempotency_key": 1},
     ],
-    ids=["surrogate", "int", "bytes", "empty key", "space in key", "long key", "int key"],
+    ids=[
+        "surrogate",
+        "int",
+        "bytes",
+        "int integration",
+        "bytes integration",
+        "empty key",
+        "space in key",
+        "long key",
+        "int key",
+    ],
 )
 def test_bad_arguments_send_nothing(server, client, arguments):
     error = failure(client, **arguments)
