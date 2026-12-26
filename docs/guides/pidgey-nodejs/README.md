@@ -67,6 +67,7 @@ Expected output:
 | `maxRetries` | The number of retries. | [Sending a message](./sending.md#options) |
 | `retryAmbiguous` | Retrying failures of unknown delivery. | [Errors](./errors.md#retries) |
 | `retryDelayMs` | The pace of the retries. | [Errors](./errors.md#retries) |
+| `application` | The name and version of your application, sent in `User-Agent`. | [Sending a message](./sending.md#identifying-your-application) |
 | `PidgeyClient` | The client class. | [Sending a message](./sending.md) |
 | `PidgeyError` | The class of every failure. | [Errors](./errors.md#the-pidgeyerror-fields) |
 | `VERSION` | The version of the library, as a string. | [Limits and compatibility](./limits-and-compatibility.md#versioning) |

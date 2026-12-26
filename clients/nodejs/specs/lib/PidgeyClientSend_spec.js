@@ -1,5 +1,6 @@
 import { PidgeyClient } from '../../lib/PidgeyClient.js';
 import { PidgeyError } from '../../lib/PidgeyError.js';
+import { VERSION } from '../../lib/version.js';
 import { SUCCESS_BODY, errorReply } from '../support/Fixtures.js';
 import { TestServer } from '../support/TestServer.js';
 
@@ -67,6 +68,29 @@ describe('PidgeyClient#send', () => {
       await start({ json: SUCCESS_BODY });
 
       expect((await clientFor().send(MESSAGE, null)).status).toBe('sent');
+    });
+  });
+
+  describe('User-Agent', () => {
+    const library = `pidgey-client-node/${VERSION}`;
+    const userAgents = () => server.requests.map((request) => request.headers['user-agent']);
+
+    const cases = [[undefined, library], ['billing-worker/1.4.0', `billing-worker/1.4.0 ${library}`]];
+    for (const [application, expected] of cases) {
+      it(`sends ${expected}`, async () => {
+        await start({ json: SUCCESS_BODY });
+        await clientFor({ application }).send(MESSAGE);
+
+        expect(userAgents()).toEqual([expected]);
+      });
+    }
+
+    it('sends the same value on a retried attempt', async () => {
+      await start(errorReply('SMTP_UNAVAILABLE', 503));
+      const client = clientFor({ application: 'billing-worker/1.4.0', maxRetries: 1, retryDelayMs: 0 });
+      await failureOf(client.send(MESSAGE));
+
+      expect(userAgents()).toEqual(Array(2).fill(`billing-worker/1.4.0 ${library}`));
     });
   });
 

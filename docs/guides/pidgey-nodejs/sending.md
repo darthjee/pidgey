@@ -112,10 +112,39 @@ Options are given once, to `new PidgeyClient(options)`. They are checked at once
 | `maxRetries` | no | `2` | A non-negative integer: retries after the first attempt, so a call makes at most `maxRetries + 1` attempts. `0` makes exactly one. |
 | `retryAmbiguous` | no | `false` | A boolean: also retry the failures that may have delivered the message. See [Retries](./errors.md#retries). |
 | `retryDelayMs` | no | `500` | A non-negative integer: the base of the wait between attempts, in milliseconds. See [Retries](./errors.md#retries). |
+| `application` | no | none | Your application, as one `name/version` product of at most 100 characters. See [Identifying your application](#identifying-your-application). Needs `0.3.0` or newer. |
 
 A client keeps no state between calls, so one instance serves concurrent `send` calls.
 
 **Do not:** build a new client for every message.
+
+## Identifying your application
+
+From `0.3.0`, every request identifies the library in its `User-Agent` header, as `pidgey-client-node/<version>`, and Pidgey logs it with each send for diagnostics. With `application` your own product goes first, so a failure in the server's logs can be traced to your application:
+
+```js
+import { PidgeyClient } from 'pidgey-client';
+
+const client = new PidgeyClient({
+  token: process.env.PIDGEY_TOKEN,
+  baseUrl: 'https://pidgey.example.com',
+  application: 'billing-worker/1.4.0', // User-Agent: billing-worker/1.4.0 pidgey-client-node/<version>
+});
+
+const result = await client.send({ to: 'alice@example.com', subject: 'Hello', text: 'Hi!' });
+
+console.log(result.status);
+```
+
+Expected output:
+
+```text
+sent
+```
+
+The name and the version are separated by one `/`, and each uses letters, digits and ``!#$%&'*+-.^_`|~``. The version need not be `N.N.N`, but the server logs the client version only in that form, and only for the clients it knows. Anything else, such as a space, a second product, a comment or `null`, throws `CLIENT_CONFIGURATION`; nothing is trimmed.
+
+**Do not:** put a token, a password, an address or any other secret or personal data in `application`: it is written to the server's logs.
 
 ## The result
 
@@ -222,6 +251,7 @@ Connections are reused through the dispatcher of the global `fetch` of Node.js, 
 | Bound the whole call | `send(message, { signal: AbortSignal.timeout(ms) })` |
 | Cancel | `send(message, { signal: controller.signal })` |
 | Detect a replay | `result.replayed` |
+| Identify your application | `new PidgeyClient({ token, baseUrl, application: 'name/version' })` |
 
 ## Limitations
 

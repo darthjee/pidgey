@@ -13,6 +13,7 @@ const client: PidgeyClient = new PidgeyClient({
   retryDelayMs: 500,
   retryAmbiguous: false,
   timeoutMs: 30000,
+  application: 'billing-worker/1.4.0',
 });
 
 async function main(): Promise<void> {

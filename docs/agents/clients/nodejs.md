@@ -51,7 +51,7 @@ await client.send({ to: 'user@example.com', subject: 'Hello', text: 'Hi!' }, { i
 | Field | Value |
 | --- | --- |
 | Name | `pidgey-client` |
-| Version | `0.1.0`, the first release line, on npm since 2026-11-30 (published by hand), see [Releases](../clients.md#releases). |
+| Version | `0.3.0`, which reaches npm only when its `pidgey-client-v0.3.0` tag is pushed. The first release, `0.1.0`, has been on npm since 2026-11-30 (published by hand). See [Releases](../clients.md#releases). |
 | Module system | ESM (`"type": "module"`). |
 | Entry point | `exports` maps `.` to `{ "types": "./dist/lib/index.d.ts", "default": "./lib/index.js" }`: the runtime is `lib/index.js` and the declarations are in `dist/`, see [Types](#types). |
 | Node.js | `engines.node` is `>=22.12.0`. |
@@ -67,8 +67,9 @@ fails the checks.
 ## Surface
 
 `lib/index.js` exports `PidgeyClient`, `PidgeyError` and `VERSION`, and nothing else.
-`VERSION` is a string literal (`'0.1.0'`) that `specs/lib/Version_spec.js` keeps equal to
-`package.json`, since there is no build step to inject it; the CLI prints it in `--version`.
+`VERSION` is a string literal (`'0.3.0'`) that `specs/lib/Version_spec.js` keeps equal to
+`package.json`, since there is no build step to inject it; the CLI prints it in `--version`, and
+the library sends it in `User-Agent` ([`send`](#sendmessage--signal-idempotencykey-)).
 Every public export carries accurate JSDoc, which references the generated schema types
 ([Types](#types)).
 
@@ -99,8 +100,9 @@ Every public export carries accurate JSDoc, which references the generated schem
 | `retryDelayMs` | `500` | A non-negative integer. The base of the backoff; every wait is capped at 8000 ms, so a larger value waits 8000 ms. |
 | `retryAmbiguous` | `false` | A boolean. When `true`, an attempt that may have delivered the message is retried too, at the risk of a duplicate. |
 | `timeoutMs` | `30000` | A positive integer. |
+| `application` | absent | A string holding one `name/version` product, at most 100 characters, see [Application product](#application-product). |
 
-The error messages never include the token, the URL or the key.
+The error messages never include the token, the URL, the key or the `application` value.
 
 **Cleartext rule.** An `http:` URL on a non-loopback host needs `allowInsecureHttp: true`, because
 the Bearer token would travel in clear text. The check runs on the hostname as normalized by URL
@@ -118,6 +120,25 @@ has no effect.
   (easy to ignore, and a library warning is noise for server consumers); requiring the opt-in
   for loopback too (friction with no gain, since loopback traffic never leaves the host).
 
+#### Application product
+
+`application` names the application that uses the library, so that the server log can tell it
+apart. It precedes the library's own product in
+[`User-Agent`](#sendmessage--signal-idempotencykey-), which it cannot disable or replace.
+
+- **Grammar.** `name/version`, where each part is a non-empty HTTP token (RFC 9110 `tchar`:
+  letters, digits and ``!#$%&'*+-.^_`|~``), separated by exactly one `/`, at most 100 characters
+  in total. The version need not be `N.N.N`, and no product name is reserved.
+- **Invalid values.** Anything else but `undefined` is a `CLIENT_CONFIGURATION` error, including
+  `null`, a non-string, an empty string, any space (nothing is trimmed), several products,
+  comments, control characters and non-ASCII characters. The strict grammar rules out header
+  injection.
+- **No secrets.** The value is sent to the server and logged there
+  ([api/endpoints/sending.md](../api/endpoints/sending.md)), so it must hold no secret or
+  personal data.
+- **Why generic.** Any application can name itself. A CLI-specific flag was rejected for that
+  reason.
+
 ### `send(message, { signal, idempotencyKey })`
 
 - **Arguments.** A mistake rejects with `CLIENT_CONFIGURATION` before any request: a message that
@@ -126,7 +147,10 @@ has no effect.
   aborted rejects with `ABORTED` and `possiblySent: false`.
 - **Request.** `POST <endpoint>` with `Authorization: Bearer <token>`, `Content-Type` and
   `Accept` as `application/json`, no `Origin`, and an `Idempotency-Key` always sent: the
-  caller's key, or a `crypto.randomUUID()` generated once per `send` call. The body holds only
+  caller's key, or a `crypto.randomUUID()` generated once per `send` call. Every attempt,
+  retries included, carries `User-Agent: pidgey-client-node/<VERSION>`, or
+  `<application> pidgey-client-node/<VERSION>` (one space) when
+  [`application`](#application-product) is set. The body holds only
   `to`, `subject`, `text`, `html` (the v1 fields of
   [email/message-scope.md](../email/message-scope.md#v1)) and `integration` (the
   [request selector](../api/endpoints/sending.md#request-selector)), with `undefined` fields omitted and
