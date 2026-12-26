@@ -7,6 +7,7 @@ from typing import Any
 
 import django
 import pytest
+from django.core.exceptions import ImproperlyConfigured
 from django.core.mail import (
     EmailMessage,
     EmailMultiAlternatives,
@@ -256,6 +257,75 @@ def test_the_arguments_of_a_django_mailer_are_accepted(server, pidgey):
     backend = EmailBackend(alias="default", fail_silently=True, _ignore_unknown_kwargs={"x"})
 
     assert backend.send_messages([message("ann@example.com")]) == 0
+
+
+@pytest.mark.parametrize("make", [EmailBackend, get_connection], ids=["class", "get_connection"])
+def test_the_integration_is_on_every_request_of_the_fan_out(server, pidgey, make):
+    server.expect(SENT, SENT, SENT)
+    batch = [message("al@example.com", "ann@example.com"), message("bob@example.com")]
+
+    assert make(integration="billing").send_messages(batch) == 2
+
+    assert [body["integration"] for body in bodies(server)] == ["billing"] * 3
+
+
+@pytest.mark.parametrize("options", [{}, {"integration": None}], ids=["absent", "None"])
+def test_without_an_integration_no_field_is_sent(server, pidgey, options):
+    server.expect(SENT)
+
+    with override_settings(PIDGEY_INTEGRATION="billing"):
+        EmailBackend(**options).send_messages([message("ann@example.com")])
+
+    assert bodies(server) == [
+        {"to": "ann@example.com", "subject": "Secret subject", "text": "Secret body"}
+    ]
+
+
+@pytest.mark.parametrize("integration", [1, b"billing"], ids=["int", "bytes"])
+@pytest.mark.parametrize("fail_silently", [False, True])
+def test_an_integration_that_is_not_a_str_is_refused(server, pidgey, fail_silently, integration):
+    with pytest.raises(ImproperlyConfigured) as raised:
+        EmailBackend(fail_silently=fail_silently, integration=integration)
+
+    assert str(raised.value) == "integration must be a str or None"
+    assert server.requests == []
+
+
+def test_backends_with_different_integrations_share_one_client(server, pidgey):
+    server.expect(SENT, SENT)
+    backends = [EmailBackend(integration=slug) for slug in ("billing", "news")]
+
+    for backend in backends:
+        backend.send_messages([message("ann@example.com")])
+
+    assert backends[0]._client is backends[1]._client
+    assert [body["integration"] for body in bodies(server)] == ["billing", "news"]
+    assert server.connections == 1
+
+
+def test_an_unknown_integration_is_logged_without_the_slug(server, pidgey, caplog):
+    server.expect(respond(422, envelope(422, "UNKNOWN_INTEGRATION", "no such hidden-slug")))
+    backend = EmailBackend(fail_silently=True, integration="hidden-slug")
+
+    assert backend.send_messages([message("ann@example.com")]) == 0
+
+    assert [record.getMessage() for record in caplog.records] == [
+        "Pidgey send failed: code=UNKNOWN_INTEGRATION status_code=422 possibly_sent=False "
+        "message=0 recipient=0"
+    ]
+    assert "hidden-slug" not in caplog.text
+
+
+@pytest.mark.skipif(django.VERSION < (6, 1), reason="MAILERS exists since Django 6.1")
+def test_the_options_of_a_mailers_entry_select_the_integration(server):
+    server.expect(SENT)
+    options = {"base_url": server.base_url, "integration": "billing"}
+    mailers = {"default": {"BACKEND": BACKEND, "OPTIONS": options}}
+
+    with override_settings(MAILERS=mailers, PIDGEY_TOKEN=TOKEN):
+        assert send_mail("Hello", "Hi!", None, ["ann@example.com"]) == 1
+
+    assert bodies(server)[0]["integration"] == "billing"
 
 
 @pytest.mark.skipif(django.VERSION < (6, 1), reason="MAILERS exists since Django 6.1")
