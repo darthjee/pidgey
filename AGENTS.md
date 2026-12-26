@@ -25,7 +25,8 @@ point for consumers of Pidgey.
    not own (e.g. `backend` altering `/v1`), the guide's owner updates it and `architect`
    dispatches that owner in the same task. A change to the public `/v1` surface also triggers a
    check of every client guide. Guide owners: `product-owner` for `docs/guides/pidgey-api/` and
-   `docs/README.md`, `nodejs` for `docs/guides/pidgey-nodejs/`; `architect` owns no guide files and
+   `docs/README.md`, `nodejs` for `docs/guides/pidgey-nodejs/`,
+   `python` for `docs/guides/pidgey-python/`; `architect` owns no guide files and
    only routes guide work.
 3. **Respect pending decisions.** Items marked "Pending decision" must not be
    implemented by guessing; raise them or record the decision in the doc first.
@@ -55,6 +56,7 @@ Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-f
 | [Issues](docs/agents/issues/) | Detailed issue files. |
 | [Pidgey API guide](docs/guides/pidgey-api/README.md) | Consumer-facing guide for third-party client authors: tokens, sending, idempotency, errors, retries, limits. Owner: `product-owner`. |
 | [Pidgey Node.js client guide](docs/guides/pidgey-nodejs/README.md) | Consumer-facing guide for users of the `pidgey-client` library: installation, authentication, sending, idempotency, errors, retries, compatibility. Owner: `nodejs`. |
+| [Pidgey Python client guide](docs/guides/pidgey-python/README.md) | Consumer-facing guide for users of the `pidgey-client` PyPI package: installation, authentication, sending, the Django email backend, idempotency, errors, retries, compatibility. Owner: `python`. |
 
 ### Issues (`docs/agents/issues/`)
 

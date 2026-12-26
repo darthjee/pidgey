@@ -31,13 +31,15 @@ For local development only, a Pidgey on your own machine may be addressed as `ht
 | Official package | Use it for |
 | --- | --- |
 | [`pidgey-client`](https://www.npmjs.com/package/pidgey-client) | Sending from Node.js code (library). |
+| [`pidgey-client`](https://pypi.org/project/pidgey-client/) | Sending from Python or Django code (library). |
 | [`pidgey-cli`](https://www.npmjs.com/package/pidgey-cli) | Sending from a shell or a script (command line). |
 
-This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The library has its own [usage guide](../pidgey-nodejs/README.md).
+This guide is for anyone writing a client in another language, or wanting to understand the wire protocol. The libraries have their own usage guides, for [Node.js](../pidgey-nodejs/README.md) and for [Python](../pidgey-python/README.md).
 
 | Scenario | Option |
 | --- | --- |
-| Your code runs on Node.js | Use `pidgey-client`. |
+| Your code runs on Node.js | Use `pidgey-client` from npm. |
+| Your code runs on Python | Use `pidgey-client` from PyPI. |
 | You send from a shell script or a scheduled job | Use `pidgey-cli`. |
 | You use any other language | Follow this guide and [Building a client](./building-a-client.md). |
 

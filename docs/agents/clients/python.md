@@ -12,11 +12,12 @@ and `__version__` are built, `send` [retries](#retries) as the spec decides (`ma
 the backend against a real Pidgey. The [release scripts](#release-scripts), the `CHANGELOG.md`,
 the offline build smoke check and the CircleCI [release jobs](#release-jobs) are built, but the
 jobs have never run (the first release is #355), so only the yanked `0.0.0` name placeholder is on
-PyPI. The package is at version `0.0.0`, requires Python 3.11 or later, ships a `py.typed` marker
+PyPI. The package is at version `0.1.0`, requires Python 3.11 or later, ships a `py.typed` marker
 and has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
 
 The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
-`clients/python/README.md`, which is also the PyPI long description.
+the [Python client guide](../../guides/pidgey-python/README.md); `clients/python/README.md`, the
+PyPI long description, holds only the installation, one example and a link to that guide.
 
 ## Modules
 

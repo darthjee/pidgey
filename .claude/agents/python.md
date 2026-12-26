@@ -15,7 +15,7 @@ You own everything inside `clients/python/`:
 - `pyproject.toml` with its tool sections, `poetry.lock`, the package README
 - `CHANGELOG.md` with the version bump, and the expected-file lists `wheel-files.txt` and `sdist-files.txt`
 
-You also own the consumer-facing guide for this package, `docs/guides/pidgey-python/`: once it exists, you update it in the same change set as any change to the library's options or behaviour. Create it only when an issue asks for it.
+You also own the consumer-facing guide for this package, `docs/guides/pidgey-python/`: you update it in the same change set as any change to the library's options or behaviour.
 
 Do NOT touch `clients/nodejs/` (`nodejs`), `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose, `docker_volumes/` or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/guides/pidgey-nodejs/` (`nodejs`), `docs/agents/clients.md` + `docs/agents/clients/` and `docs/agents/specs/python-client/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/python/` and `docs/guides/pidgey-python/`.
 
