@@ -22,7 +22,8 @@ default; every deviation is listed in
 - **The codes of the endpoint** are those of its errors table
   ([api/endpoints/sending.md](../../api/endpoints/sending.md#errors)): `401 UNAUTHORIZED`,
   `403 FORBIDDEN`, `400 BAD_REQUEST`, `400 VALIDATION_FAILED`, `413 HTTP_413`, `415 HTTP_415`,
-  `422 IDEMPOTENCY_KEY_REUSED`, `409 IDEMPOTENCY_KEY_IN_USE`, the `409` connection codes
+  `422 IDEMPOTENCY_KEY_REUSED`, `422 UNKNOWN_INTEGRATION`, `409 IDEMPOTENCY_KEY_IN_USE`, the
+  `409` connection codes
   (`NO_SMTP_CONNECTION`, `SMTP_INSECURE_CREDENTIALS`, `SMTP_HOST_NOT_ALLOWED`,
   `SMTP_PASSWORD_UNREADABLE`), the `502` / `503` / `504` `SMTP_*` codes and
   `500 INTERNAL_ERROR`. What each `SMTP_*` code means, and that its `error.message` is a fixed
@@ -136,7 +137,7 @@ the same `Idempotency-Key` on every attempt of one `send`.
   jitter, no `Retry-After` (`/v1` sends none).
 - **Decision order,** from `code`, `status_code` and `possibly_sent`, in Node's order:
   1. Never retried: `INVALID_RESPONSE`, `CLIENT_CONFIGURATION`, `SMTP_PROTOCOL_ERROR`,
-     `IDEMPOTENCY_KEY_IN_USE`, `IDEMPOTENCY_KEY_REUSED`.
+     `IDEMPOTENCY_KEY_IN_USE`, `IDEMPOTENCY_KEY_REUSED`, `UNKNOWN_INTEGRATION`.
   2. An ambiguous attempt is retried only with `retry_ambiguous=True`.
   3. `NETWORK_ERROR`, `SMTP_CONNECTION_FAILED` and `SMTP_TEMPORARY_FAILURE` are retried.
   4. `SMTP_TIMEOUT` is retried (gated by step 2).

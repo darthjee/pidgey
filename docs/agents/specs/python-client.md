@@ -39,7 +39,8 @@ In scope (decided by #271):
 
 - A Python library for **`POST /v1/messages` only**, sending only the v1 fields: `to` (a single
   address), `subject`, `text`, `html`. The `From:` header is set by the server (the active SMTP
-  connection's `fromAddress`).
+  connection's `fromAddress`). The optional `integration` selector was added after the epic
+  (#315, [library.md](python-client/library.md#surface)).
 - An **optional Django email backend** (a `BaseEmailBackend` subclass) shipped with the library
   as an optional extra, so a Django project switches to Pidgey with settings only: the
   `[django]` extra, `pidgey_client.django.EmailBackend`, Django 5.2 and later

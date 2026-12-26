@@ -19,7 +19,8 @@ Names are `snake_case`, and durations are in **seconds** (`float`), as Python's 
 - **Authentication.** Every request carries `Authorization: Bearer <token>`, with a token of
   scope `send` ([api/authentication/api-tokens.md](../../api/authentication/api-tokens.md)).
 - **The v1 field whitelist.** The request body holds only the v1 fields of
-  [email/message-scope.md](../../email/message-scope.md#v1):
+  [email/message-scope.md](../../email/message-scope.md#v1), plus the optional `integration`
+  [selector](../../api/endpoints/sending.md#request-selector) (#315):
 
   | Field | Rule (enforced by the API) |
   | --- | --- |
@@ -106,7 +107,7 @@ body unchanged plus `replayed` ([clients/nodejs.md](../../clients/nodejs.md#opti
 
   What the retry options do is in
   [errors-and-retry.md](errors-and-retry.md#retry-policy-and-idempotency-key).
-- **`send(*, to, subject, text=None, html=None, idempotency_key=None)`**: keyword arguments, not
+- **`send(*, to, subject, text=None, html=None, integration=None, idempotency_key=None)`**: keyword arguments, not
   a dict. Why: the v1 whitelist becomes the signature (an unknown field is a `TypeError` from
   Python itself, IDEs and type checkers see the fields), and supporting a new API field is a
   client release anyway.
@@ -116,6 +117,11 @@ body unchanged plus `replayed` ([clients/nodejs.md](../../clients/nodejs.md#opti
     lengths, address syntax, "at least one of `text`/`html`" and empty strings are left to it.
   - A missing or unknown keyword argument is Python's own `TypeError`: a call-site bug, not a
     send failure.
+  - `integration` (`str` or `None`, #315) is the body field of the same name, under the same
+    rules: `None` omits it, only its type is checked, and the value is never trimmed, lowercased
+    or dropped (`""` is sent). No constructor default and no environment variable. It requires
+    Pidgey 0.7.0 or later: an older server silently ignores it, and the client does not detect
+    that.
 - **Result:** a `dict`, the success body unchanged plus `replayed` (`True` only with
   `Idempotent-Replayed: true`), typed as the `SendResult` `TypedDict`
   ([OpenAPI document](#openapi-document)). Why: a field the API adds reaches the consumer without
@@ -473,7 +479,7 @@ the retry policy behind some rows are in [errors-and-retry.md](errors-and-retry.
 | --- | --- | --- |
 | `camelCase`, milliseconds (`timeoutMs`, `retryDelayMs`) | `snake_case`, seconds (`timeout`, `retry_delay`) | Python naming; the standard library's timeouts are in seconds. |
 | Options object | Keyword-only arguments | Python idiom; swapping `token` and `base_url` is impossible. |
-| `send(message, { signal, idempotencyKey })` | `send(*, to, subject, text, html, idempotency_key)` | Typed whitelist; there is no `AbortSignal`. |
+| `send(message, { signal, idempotencyKey })` | `send(*, to, subject, text, html, integration, idempotency_key)` | Typed whitelist; there is no `AbortSignal`. |
 | `ABORTED` code, `signal` | None; `KeyboardInterrupt` and friends propagate | Sync API, no cancellation primitive. |
 | `VERSION` | `__version__` | Python convention. |
 | Absent fields on the error | `None` | Python attributes are always defined. |

@@ -93,8 +93,8 @@ Explicitly out of scope:
   `fromAddress` override, quotas or rate limits);
 - changes to the test email route, to the send flow, or to any send-time check;
 - the request selector's follow-ups: a default selector per token or client, a list of fallback
-  integrations, the selector on the SMTP connection test email, and the selector in the Python
-  client (follow-up #315, which does not block its first release).
+  integrations and the selector on the SMTP connection test email. The selector in the Python
+  client was added by #315 ([clients/python.md](../clients/python.md#integration-selector)).
 
 ## Alternatives considered
 

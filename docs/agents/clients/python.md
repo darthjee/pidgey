@@ -50,9 +50,28 @@ Facts of the built client beyond the spec:
 - The name resolution is not bounded by `timeout` or `total_timeout`.
 - The token is also redacted from the messages of the cause chain, because `http.client` can quote
   what a server answered (a bad status line).
-- `send` has no `integration` argument: the generated `SendMessageRequest` lists the
-  [selector](../api/endpoints/sending.md#request-selector), but the client never sends it.
 
+### Integration selector
+
+`send` takes an optional keyword argument, `integration`, sent as the request body field of the
+same name ([request selector](../api/endpoints/sending.md#request-selector)).
+
+- `None`, the default, omits the field: the request is byte-identical to one without the
+  argument.
+- A value that is not a `str` raises `PidgeyError` `CLIENT_CONFIGURATION`, and nothing is sent.
+- A `str` is never trimmed, lowercased or dropped: `""` is sent, and the API refuses it
+  (`400 VALIDATION_FAILED`).
+- There is no constructor default and no environment variable.
+- `422 UNKNOWN_INTEGRATION` raises `PidgeyError` with that `code` and `possibly_sent=False`, and
+  is never retried, whatever the options. Retries of other failures repeat the same body,
+  selector included.
+- Reusing an `idempotency_key` with another selector, or adding or removing it, answers
+  `422 IDEMPOTENCY_KEY_REUSED`.
+- **Minimum server version: Pidgey 0.7.0.** An older server (or one rolled back below it)
+  silently ignores the field and sends through the token's lowest-id usable integration. The
+  client does not detect or refuse older servers.
+
+The [Django backend](#integration-selector-of-the-backend) takes the same selector.
 ### Client identification
 
 Every request carries `User-Agent: pidgey-client-python/<version>`. The server reads it and logs
@@ -90,13 +109,29 @@ behaviour from the spec:
 - The backoff bounds `retry_delay` to 8 s and the exponent to 64 **before** the product, so no
   accepted option (a huge `max_retries` or `retry_delay`) raises `OverflowError`; Node gets
   `Infinity` and caps it.
-- `UNKNOWN_INTEGRATION` is in the never-retried set, as in Node, although the spec's list omits it:
-  no later step would retry it.
 
 ## Django backend
 
 The behaviour (settings, message mapping, address rule, refusals, sending, logging) is in the
 [Django backend spec](../specs/python-client/django.md). As built, beyond it:
+
+### Integration selector of the backend
+
+`EmailBackend` takes `integration` as a keyword argument only:
+`get_connection(integration="billing")`, passed as `connection=`, or the `OPTIONS` of a `MAILERS`
+entry on Django 6.1.
+
+- There is **no `PIDGEY_INTEGRATION` setting**, and no per-message selector.
+- It is passed to every `send` of the backend instance, every recipient of the fan-out included.
+  `None` sends no field.
+- A value that is not a `str` raises `ImproperlyConfigured` when the backend is built, even with
+  `fail_silently=True`.
+- It is an argument of each `send`, not a client option, so it is not part of the
+  [cache key](#shared-client): backends that differ only by selector share one client and its
+  connections.
+- With `fail_silently=True`, an `UNKNOWN_INTEGRATION` failure is logged like any other. The slug
+  is not logged.
+- The [minimum server version](#integration-selector) is that of the library.
 
 ### Shared client
 
@@ -422,13 +457,17 @@ with delivery asserted through Mailpit's HTTP API
 | Token of an organization with no SMTP connection | `409 NO_SMTP_CONNECTION`, `possibly_sent` false. |
 | Revoked token | `401 UNAUTHORIZED`. |
 | Django `send_mail` through `pidgey_client.django.EmailBackend` | Returns `1`, and the message reaches Mailpit. |
+| `send` with `integration="billing"`, not the lowest id | The message is delivered from the `billing` connection's `fromAddress`. |
+| `send` with an unknown integration slug | `422 UNKNOWN_INTEGRATION`, `possibly_sent` false. |
 
 `409 IDEMPOTENCY_KEY_IN_USE` is not covered (it needs a send still in flight). The clients are
 built with `allow_insecure_http=True` and no retries.
 
 **Seed.** The test process itself creates two fresh organizations per run through the admin JSON
 API: one with an active Mailpit connection, a `send` token and a revoked one, and one with a
-`send` token and no SMTP connection. The tokens stay in the memory of that process: no token file,
+`send` token and no SMTP connection. The first one also has a second integration, `billing`, with
+its own active Mailpit connection and `fromAddress`, and a token linked to both it and `default`.
+The tokens stay in the memory of that process: no token file,
 no environment variable, nothing printed. A failed seed request reports the method, path and
 status with the error code, or why it could not be sent, without a traceback.
 
