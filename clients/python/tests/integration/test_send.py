@@ -34,6 +34,35 @@ def test_a_sent_message_reaches_the_mail_server(
     assert [address["Address"] for address in message["To"]] == [RECIPIENT]
 
 
+def test_the_selected_integration_sends_the_message(
+    integration: Integration, client_for: ClientFor
+) -> None:
+    subject = unique_subject("pidgey-python selector")
+
+    client_for(integration.two_integrations_token).send(
+        to=RECIPIENT, subject=subject, text=_TEXT, integration="billing"
+    )
+    message = wait_for_message(integration.mailpit_url, subject)
+
+    assert message["From"]["Address"] == "billing@example.com"
+
+
+def test_an_unknown_integration_is_refused(integration: Integration, client_for: ClientFor) -> None:
+    client = client_for(integration.two_integrations_token)
+
+    with pytest.raises(PidgeyError) as excinfo:
+        client.send(
+            to=RECIPIENT,
+            subject=unique_subject("pidgey-python unknown"),
+            text=_TEXT,
+            integration="no-such-integration",
+        )
+
+    assert excinfo.value.status_code == 422
+    assert excinfo.value.code == "UNKNOWN_INTEGRATION"
+    assert excinfo.value.possibly_sent is False
+
+
 def test_the_same_key_and_body_replay_the_stored_answer(
     integration: Integration, client_for: ClientFor
 ) -> None:

@@ -32,6 +32,7 @@ class Integration:
     token: str = field(repr=False)
     revoked_token: str = field(repr=False)
     no_connection_token: str = field(repr=False)
+    two_integrations_token: str = field(repr=False)
 
 
 class SeedError(Exception):
@@ -121,14 +122,40 @@ def _default_integration_id(base_url: str, cookie: str) -> int:
     raise SeedError("GET /integrations.json listed no default integration")
 
 
-def _create_token(base_url: str, cookie: str, name: str, integration_id: int) -> tuple[int, str]:
+def _create_integration(base_url: str, cookie: str, slug: str) -> int:
+    body, _ = _call(
+        base_url, "POST", "/integrations.json", cookie=cookie, body={"name": slug, "slug": slug}
+    )
+    return int(body["integration"]["id"])
+
+
+def _connect_mailpit(base_url: str, cookie: str, integration_id: int, from_address: str) -> None:
+    """Gives the integration an active SMTP connection to Mailpit."""
+    connection, _ = _call(
+        base_url,
+        "POST",
+        f"/integrations/{integration_id}/smtp-connections.json",
+        cookie=cookie,
+        body={
+            "name": "Mailpit",
+            "host": "mailpit-plain",
+            "port": 2025,
+            "encryption": "none",
+            "fromAddress": from_address,
+        },
+    )
+    connection_id = connection["smtpConnection"]["id"]
+    _call(base_url, "POST", f"/smtp-connections/{connection_id}/activate.json", cookie=cookie)
+
+
+def _create_token(base_url: str, cookie: str, name: str, *integration_ids: int) -> tuple[int, str]:
     """Creates a send token; returns its id and plain value."""
     body, _ = _call(
         base_url,
         "POST",
         "/api-tokens.json",
         cookie=cookie,
-        body={"name": name, "scopes": ["send"], "integrationIds": [integration_id]},
+        body={"name": name, "scopes": ["send"], "integrationIds": list(integration_ids)},
     )
     return int(body["apiToken"]["id"]), str(body["apiToken"]["token"])
 
@@ -137,32 +164,27 @@ def _seed(url: str, mailpit_url: str) -> Integration:
     """Organization A sends through Mailpit; organization B has no SMTP connection."""
     cookie_a = _register(url, "a")
     integration_a = _default_integration_id(url, cookie_a)
-    connection, _ = _call(
-        url,
-        "POST",
-        f"/integrations/{integration_a}/smtp-connections.json",
-        cookie=cookie_a,
-        body={
-            "name": "Mailpit",
-            "host": "mailpit-plain",
-            "port": 2025,
-            "encryption": "none",
-            "fromAddress": "noreply@example.com",
-        },
-    )
-    connection_id = connection["smtpConnection"]["id"]
-    _call(url, "POST", f"/smtp-connections/{connection_id}/activate.json", cookie=cookie_a)
+    _connect_mailpit(url, cookie_a, integration_a, "noreply@example.com")
 
     _, token = _create_token(url, cookie_a, "integration active", integration_a)
     revoked_id, revoked_token = _create_token(url, cookie_a, "integration revoked", integration_a)
     _call(url, "DELETE", f"/api-tokens/{revoked_id}.json", cookie=cookie_a)
+
+    # A second integration of organization A, which is not the lowest id of its token.
+    billing = _create_integration(url, cookie_a, "billing")
+    _connect_mailpit(url, cookie_a, billing, "billing@example.com")
+    _, two_integrations_token = _create_token(
+        url, cookie_a, "integration two integrations", integration_a, billing
+    )
 
     cookie_b = _register(url, "b")
     integration_b = _default_integration_id(url, cookie_b)
     _, no_connection_token = _create_token(
         url, cookie_b, "integration no connection", integration_b
     )
-    return Integration(url, mailpit_url, token, revoked_token, no_connection_token)
+    return Integration(
+        url, mailpit_url, token, revoked_token, no_connection_token, two_integrations_token
+    )
 
 
 @pytest.fixture(scope="session", autouse=True)

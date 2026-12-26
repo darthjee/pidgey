@@ -11,8 +11,11 @@ A release heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z
 
 - First real release: `PidgeyClient`, a synchronous client for `POST /v1/messages` with zero
   runtime dependencies, built on the standard library's `http.client`.
-- `send(to, subject, text, html, idempotency_key)`, keyword-only, returning the API's success
-  body plus `replayed`; every call carries an `Idempotency-Key`.
+- `send(to, subject, text, html, integration, idempotency_key)`, keyword-only, returning the API's
+  success body plus `replayed`; every call carries an `Idempotency-Key`.
+- The `integration` selector, an argument of `send` and a keyword of the Django backend (there is
+  no setting), chooses which of the token's linked integrations sends. It requires Pidgey 0.7.0
+  or later; older servers ignore it. `422 UNKNOWN_INTEGRATION` is never retried.
 - `PidgeyError`, with `code`, `message`, `status_code`, `possibly_sent`, `details`, `smtp`,
   `body` and `body_truncated`.
 - Options `token`, `base_url`, `allow_insecure_http`, `max_retries`, `retry_delay`,
