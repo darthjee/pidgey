@@ -23,7 +23,9 @@ import os
 
 from pidgey_client import PidgeyClient, PidgeyError
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     try:
         client.send(to="alice@example.com", subject="Hello", text="Hi!")
     except PidgeyError as error:
@@ -66,7 +68,9 @@ import os
 
 from pidgey_client import PidgeyClient, PidgeyError
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     try:
         client.send(to="not-an-address", subject="Hello", text="Hi!")
     except PidgeyError as error:
@@ -103,7 +107,9 @@ import os
 from pidgey_client import PidgeyClient, PidgeyError
 
 try:
-    PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com", max_retries=-1)
+    PidgeyClient(
+        token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com", max_retries=-1
+    )
 except PidgeyError as error:
     print(error.code, error.possibly_sent)
     print(error.message)
@@ -131,7 +137,9 @@ import os
 
 from pidgey_client import PidgeyClient, PidgeyError
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     try:
         client.send(to="alice@example.com", subject="Hello", text="Hi!")
     except PidgeyError as error:

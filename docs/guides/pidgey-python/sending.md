@@ -21,7 +21,9 @@ import os
 
 from pidgey_client import PidgeyClient
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     result = client.send(
         to="alice@example.com",
         subject="Your order shipped",
@@ -62,7 +64,9 @@ import os
 
 from pidgey_client import PidgeyClient, PidgeyError
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     try:
         client.send(to="alice@example.com", subject="Your order shipped", text="")
     except PidgeyError as error:
@@ -86,8 +90,12 @@ import os
 
 from pidgey_client import PidgeyClient
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
-    result = client.send(to="alice@example.com", subject="Invoice", text="Attached below.", integration="billing")
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
+    result = client.send(
+        to="alice@example.com", subject="Invoice", text="Attached below.", integration="billing"
+    )
 
 print(result["status"])
 ```

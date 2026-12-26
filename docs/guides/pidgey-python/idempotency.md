@@ -23,9 +23,15 @@ import os
 
 from pidgey_client import PidgeyClient
 
-message = {"to": "alice@example.com", "subject": "Order 1042 confirmed", "text": "We received your order."}
+message = {
+    "to": "alice@example.com",
+    "subject": "Order 1042 confirmed",
+    "text": "We received your order.",
+}
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     first = client.send(**message, idempotency_key="order-1042-confirmation")
     second = client.send(**message, idempotency_key="order-1042-confirmation")
 
@@ -64,9 +70,13 @@ import os
 
 from pidgey_client import PidgeyClient, PidgeyError
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     try:
-        client.send(to="alice@example.com", subject="Hello", text="Hi!", idempotency_key="order 1042")
+        client.send(
+            to="alice@example.com", subject="Hello", text="Hi!", idempotency_key="order 1042"
+        )
     except PidgeyError as error:
         print(error.code, error.possibly_sent)
         print(error.message)

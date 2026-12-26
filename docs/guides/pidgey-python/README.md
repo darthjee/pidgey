@@ -49,7 +49,9 @@ import os
 
 from pidgey_client import PidgeyClient
 
-with PidgeyClient(token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com") as client:
+with PidgeyClient(
+    token=os.environ["PIDGEY_TOKEN"], base_url="https://pidgey.example.com"
+) as client:
     result = client.send(to="alice@example.com", subject="Hello", text="Hi!")
 
 print(result)
