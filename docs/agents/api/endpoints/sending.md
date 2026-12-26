@@ -290,6 +290,74 @@ Then a valid token lacking scope `send` answers `403 FORBIDDEN`.
 | SMTP failure | `502` / `503` / `504` with the `SMTP_*` code and, when available, `error.smtp` ([email/failures.md](../../email/failures.md)) |
 | Unexpected error | `500 INTERNAL_ERROR` |
 
+### Send-request log line
+
+Every `POST /v1/messages` request, successful or not, writes one `info` record with the message
+`send-request`, so that a failure in the logs can be tied to a client type and version:
+
+```text
+pidgey.INFO: send-request {"client":"node","clientVersion":"0.3.0","userAgent":"pidgey-client-node/0.3.0","status":409,"code":"NO_SMTP_CONNECTION","organizationId":1,"apiTokenId":2} []
+```
+
+The context holds these keys, in this order, all of them always present:
+
+| Key | Value | `null` when |
+| --- | --- | --- |
+| `client` | `cli`, `node`, `python` or `other` | never |
+| `clientVersion` | The version, or the string `unknown` | never |
+| `userAgent` | The `User-Agent`, [sanitized and cut](#reading-the-user-agent); `""` when sent empty | the header is missing |
+| `status` | The HTTP status of the response | never |
+| `code` | The `error.code` of the response body | the status is below `400` |
+| `organizationId` | The organization of the API token | no token was authenticated |
+| `apiTokenId` | The id of the API token | no token was authenticated |
+
+**When it is written.** Only for requests that match the `POST /v1/messages` route, once the
+response is final
+([front-controller.md](../../request-handler/front-controller.md#send-request-line)).
+
+- Included: send failures, rejected authentication, unexpected errors and
+  [idempotent replays](#idempotency-key) (`code` is read from the response body, so a replayed
+  error is covered).
+- Both ids are `null` for a `401` and for the origin-check `403`, which is answered before
+  authentication. A missing-scope `403` has both, since authentication succeeded.
+- No line for CORS preflights, other methods, other paths (a path the router does not match, such
+  as one with a trailing slash, included) or the invalid-configuration `500`.
+- A PHP fatal error (memory or execution-time limit) produces no line.
+- A `LOG_LEVEL` above `info` suppresses the line.
+- A failure to build or write the line is swallowed and never changes the response.
+
+The line never carries the token, the recipient or any message content taken from the request
+by the server. A secret that a caller puts in `User-Agent` is logged, as in the web server's
+access log. It costs one log line per request, unauthenticated ones included, and no extra
+database query.
+
+#### Reading the `User-Agent`
+
+The header is **diagnostic information only**: the caller controls it, so it never drives
+behaviour and no request is rejected or changed because of it.
+
+It is read as received, split on spaces into `name/version` products (each split at its first
+`/`; empty parts from repeated spaces are ignored). Names are case-sensitive. The first name of
+this list that is present decides the type, whatever its position in the header:
+
+| Precedence | Product name | `client` |
+| --- | --- | --- |
+| 1 | `pidgey-cli` | `cli` |
+| 2 | `pidgey-client-node` | `node` |
+| 3 | `pidgey-client-python` | `python` |
+| 4 | none of the above | `other` |
+
+- `clientVersion` is the version of the product that decided the type; for `other` it is
+  `unknown`. If a name repeats, its first occurrence counts.
+- A version is valid when it starts with `N.N.N`, uses only letters, digits, `.`, `+` and `-`,
+  and has at most 32 characters. Otherwise, or for a bare name, it is `unknown` and the type is
+  kept.
+- A missing or empty header is `other` with version `unknown`.
+- With both `pidgey-cli` and `pidgey-client-node`, the type is `cli` and the version is the
+  CLI's; the logged `userAgent` still shows the library version.
+- The logged `userAgent` has every byte outside printable ASCII replaced with `?` and is cut to
+  200 characters. Parsing happens before the cut, so a known product past it still counts.
+
 ## Edge cases
 
 - The organization's only user is `pending` or `denied` → `401` with a token that is not
@@ -315,6 +383,10 @@ The implementation must cover at least:
 - `403` for a token without scope `send`;
 - a `subject` of exactly 255 characters is accepted and one of 256 characters answers
   `400 VALIDATION_FAILED`; a body over 1 MiB answers `413 HTTP_413`;
+- the [send-request log line](#send-request-log-line): success, send failure, rejected
+  authentication, missing scope, origin-check `403`, unexpected `500` and idempotent replay; no
+  line for a preflight, another method or another path; a failing logger leaves the response
+  unchanged; every row of the client type table, invalid versions, sanitizing and truncation;
 - the error envelope on every failure, including `409 NO_SMTP_CONNECTION` and the `SMTP_*`
   codes;
 - [connection resolution](#connection-resolution): only linked, same-organization, enabled

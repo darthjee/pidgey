@@ -53,6 +53,12 @@ Facts of the built client beyond the spec:
 - `send` has no `integration` argument: the generated `SendMessageRequest` lists the
   [selector](../api/endpoints/sending.md#request-selector), but the client never sends it.
 
+### Client identification
+
+Every request carries `User-Agent: pidgey-client-python/<version>`. The server reads it and logs
+the library as `python` with that version in its
+[send-request line](../api/endpoints/sending.md#send-request-log-line), for diagnostics only.
+
 ### Retries
 
 `send` makes at most `max_retries + 1` attempts (3 by default), all with the same body bytes and
