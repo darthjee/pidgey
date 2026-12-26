@@ -1,5 +1,6 @@
 """The retry loop of ``send``; the decision table itself is in ``test_retry.py``."""
 
+import json
 import time
 from typing import Any
 
@@ -40,6 +41,29 @@ def test_every_attempt_sends_the_same_body_and_key(server, sleeps):
     assert retried.headers["Idempotency-Key"] == first.headers["Idempotency-Key"]
     assert later.headers["Idempotency-Key"] != first.headers["Idempotency-Key"]
     assert sleeps == [0.5]
+
+
+def test_every_attempt_sends_the_same_integration(server, sleeps):
+    server.expect(TEMPORARY, respond(200, SUCCESS))
+
+    make(server.base_url).send(**MESSAGE, integration="billing")
+
+    first, retried = server.requests
+    assert json.loads(first.body) == {**MESSAGE, "integration": "billing"}
+    assert retried.body == first.body
+
+
+@pytest.mark.parametrize("options", [{}, {"retry_ambiguous": True}], ids=["default", "ambiguous"])
+def test_an_unknown_integration_is_not_retried(server, sleeps, options):
+    server.expect(refusal(422, "UNKNOWN_INTEGRATION"))
+    client = make(server.base_url, **options)
+
+    with pytest.raises(PidgeyError) as caught:
+        client.send(**MESSAGE, integration="billing")
+
+    assert (caught.value.code, caught.value.possibly_sent) == ("UNKNOWN_INTEGRATION", False)
+    assert len(server.requests) == 1
+    assert sleeps == []
 
 
 def test_the_last_error_is_raised_when_the_retries_run_out(server, sleeps):
