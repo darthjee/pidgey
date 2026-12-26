@@ -76,7 +76,7 @@ For one request:
 6. **`RequestHandler::handle()`** ([handlers.md](handlers.md#requesthandler)): request hooks, handler (or early response), response hooks.
 7. **Errors:** any `Throwable` from steps 1–6 → [`ErrorFormatter::format()`](request-response/errors.md#errorformatter) → `ErrorResponse`.
 8. **CORS step, headers part:** adds the CORS headers to the final response, errors included.
-9. **Request-logging step** on the final response ([Request-logging step](#request-logging-step)).
+9. **Logging** on the final response: the [`send-request` line](#send-request-line) (built) and the [request-logging step](#request-logging-step) (planned, not built yet).
 10. **Send:** [`ResponseSender::send()`](request-response/response.md#responsesender).
 
 Steps 1 and 10 belong to `run()`; steps 2–9 are `handle()`.
@@ -125,7 +125,18 @@ Trusted origins, exact matching, the echoed origin, `Vary: Origin`, credentials 
 - Every final response (success, early answer or error) gets `Access-Control-Allow-Origin` (the matched origin) and `Access-Control-Allow-Credentials: true` when the request `Origin` is trusted, plus `Vary: Origin`.
 - The step only **adds headers**: it never changes a status or a body, so the gate's uniform `401` stays byte-for-byte identical ([api/authentication/gate.md](../api/authentication/gate.md#uniform-401)).
 
+## Send-request line
+
+`handle()` writes one `info` record, `send-request`, when the request matched the `POST /v1/messages` route, after the response is final (error formatting and CORS headers included). Its keys, the client types and the cases without a line are in [api/endpoints/sending.md](../api/endpoints/sending.md#send-request-log-line).
+
+- It is written here, not by a middleware, because error responses skip the response hooks, and rejected authentication and unexpected errors must be included. So the matched route and the authenticated token stay available when the dispatch throws. This state is local to one `handle()` call, never kept on the instance.
+- It uses the request container's logger, so `LOG_LEVEL` applies. A failure to build or write it is swallowed and never changes the response.
+- It is **separate** from the [request-logging step](#request-logging-step), which covers every request and is still not built.
+- The `User-Agent`, sanitized and cut, is the **one header it logs**: an exception to "headers are never logged". The header is diagnostic only and never drives behaviour.
+
 ## Request-logging step
+
+**Planned, not built yet.** The only per-request line written today is the [`send-request` line](#send-request-line).
 
 Request logging is a front-controller step, not a middleware ([middlewares.md](middlewares.md#request-logging-is-a-front-controller-step)).
 
@@ -136,7 +147,7 @@ Request logging is a front-controller step, not a middleware ([middlewares.md](m
   - the duration, measured with the monotonic `Pidgey\Infra\Clock`;
   - the matched route pattern, when a route matched.
 - It covers every request: success, early answer, preflight, errors and routing `404`s.
-- **Never logged:** headers, cookies, the body and the query string (redaction per [request-response/request.md](request-response/request.md#headers) and [api/authentication.md](../api/authentication.md)).
+- **Never logged** by this step: headers, cookies, the body and the query string (redaction per [request-response/request.md](request-response/request.md#headers) and [api/authentication.md](../api/authentication.md)).
 - A **`500`** additionally logs the real exception at `error` ([request-response/errors.md](request-response/errors.md#errorformatter)).
 - The log level threshold is `LOG_LEVEL` (default `info`, see [architecture/configuration.md](../architecture/configuration.md#logging)).
 

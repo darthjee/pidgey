@@ -6,7 +6,9 @@ namespace Pidgey\Http;
 
 use Closure;
 use InvalidArgumentException;
+use Pidgey\Auth\AuthenticatedApiToken;
 use Pidgey\Container;
+use Pidgey\Http\Handler\SendMessageHandler;
 use Pidgey\Infra\ConfigValidator;
 use Pidgey\Infra\LoggerFactory;
 use Psr\Log\LoggerInterface;
@@ -21,7 +23,11 @@ use Throwable;
  * (e.g. /health.json or the static files) opens no database connection.
  *
  * The CORS step answers preflights before routing and adds its headers to every final response,
- * errors included. Request logging is a later step.
+ * errors included.
+ *
+ * A `POST /v1/messages` request also gets its `send-request` line (SendRequestLog), written here
+ * so that rejected authentication and unexpected errors are included. A generic request log is
+ * not built.
  */
 final class FrontController
 {
@@ -100,25 +106,33 @@ final class FrontController
      */
     public function handle(Request $request): Response
     {
+        $dispatched = [];
+
         try {
-            $response = $this->cors->preflight($request) ?? $this->dispatch($request);
+            $response = $this->cors->preflight($request) ?? $this->dispatch($request, $dispatched);
         } catch (Throwable $error) {
             $response = $this->errorFormatter->format($error);
         }
 
-        return $this->cors->addHeaders($request, $response);
+        $response = $this->cors->addHeaders($request, $response);
+        $this->logSendRequest($request, $response, $dispatched);
+
+        return $response;
     }
 
     /**
      * Routes the request and runs the matched handler with its middlewares.
      *
-     * @param Request $request The request to dispatch.
+     * @param Request              $request    The request to dispatch.
+     * @param array<string, mixed> $dispatched Filled as the dispatch goes, so it survives a throw:
+     *                                         `match` (RouteMatch), `container` (Container) and
+     *                                         `processing` (ProcessingRequest).
      *
      * @return Response
      *
      * @throws NotFoundException When no route matches.
      */
-    private function dispatch(Request $request): Response
+    private function dispatch(Request $request, array &$dispatched): Response
     {
         $match = $this->router->match($request);
 
@@ -126,12 +140,40 @@ final class FrontController
             throw new NotFoundException('Cannot ' . $request->method() . ' ' . $request->path());
         }
 
-        $processing = new ProcessingRequest($request, $match->params);
-        $factory = new HandlerFactory(($this->containerFactory)());
+        $dispatched['match'] = $match;
+        $dispatched['container'] = $container = ($this->containerFactory)();
+        $dispatched['processing'] = $processing = new ProcessingRequest($request, $match->params);
+        $factory = new HandlerFactory($container);
         $handler = $factory->handler($match->handlerClass);
         $middlewares = $factory->middlewares([...$this->router->globalMiddlewares(), ...$match->middlewares]);
 
         return $handler->handle($processing, $middlewares);
+    }
+
+    /**
+     * Writes the `send-request` line when the request was dispatched to the send handler.
+     *
+     * @param Request              $request    The request.
+     * @param Response             $response   The final response.
+     * @param array<string, mixed> $dispatched What dispatch() filled.
+     *
+     * @return void
+     */
+    private function logSendRequest(Request $request, Response $response, array $dispatched): void
+    {
+        if (
+            !isset($dispatched['processing'])
+            || $dispatched['match']->handlerClass !== SendMessageHandler::class
+        ) {
+            return;
+        }
+
+        try {
+            $log = new SendRequestLog($dispatched['container']->logger());
+            $log->record($request, $response, $dispatched['processing']->attached(AuthenticatedApiToken::class));
+        } catch (Throwable) {
+            // Getting the logger must not affect the response either.
+        }
     }
 
     /**

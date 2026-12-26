@@ -183,6 +183,25 @@ Never follow a 3xx on `POST /v1/messages`: following it would replay the request
 
 **Do not:** enable redirect following for convenience.
 
+## Identify your client
+
+Optionally, send a `User-Agent` of the form `name/version`, for example `billing-worker/1.4.0`. Pidgey logs it with each send request for diagnostics, so that a failure can be traced to a client and its version.
+
+```bash
+curl -sS --max-time 30 -w '\n%{http_code}\n' -X POST https://pidgey.example.com/v1/messages -A 'billing-worker/1.4.0' -H "Authorization: Bearer $PIDGEY_TOKEN" -H 'Content-Type: application/json' -H "Idempotency-Key: $(uuidgen)" -d '{"to":"alice@example.com","subject":"Your order shipped","text":"Your order #1042 is on its way."}'
+```
+
+Expected output (the same as without the header):
+
+```text
+{"status":"sent","smtp":{"code":250,"message":"2.0.0 Ok: queued as 1xyjJZrnyyrioXZybK66N9"}}
+200
+```
+
+The header is never required, and it never changes the answer.
+
+**Do not:** put a token, a password, an address or any other secret or personal data in `User-Agent`: it is written to the server's logs.
+
 ## Handling the token
 
 | Rule | Detail |
@@ -205,6 +224,7 @@ Never follow a 3xx on `POST /v1/messages`: following it would replay the request
 | Backoff | `min(500 * 2^(n-1), 8000)` ms, 3 attempts. |
 | Timeout | 30 s per attempt. |
 | Redirects | Never followed. |
+| `User-Agent` | Optional `name/version`, logged for diagnostics. No secrets. |
 
 | Scenario | Option |
 | --- | --- |

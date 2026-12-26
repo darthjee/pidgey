@@ -85,6 +85,21 @@ final class FrontControllerRunTest extends TestCase
 
     #[RunInSeparateProcess]
     #[PreserveGlobalState(false)]
+    public function testWritesNoSendRequestLineOnAnInvalidConfiguration(): void
+    {
+        $_SERVER['REQUEST_METHOD'] = 'POST';
+        $_SERVER['REQUEST_URI'] = '/v1/messages';
+        $this->redirectErrorLog();
+
+        ob_start();
+        FrontController::run(static fn (): array => ['DB_HOST: missing']);
+        ob_end_clean();
+
+        $this->assertStringNotContainsString('send-request', $this->loggedText());
+    }
+
+    #[RunInSeparateProcess]
+    #[PreserveGlobalState(false)]
     public function testRefusesAnInvalidLogLevelAndStillLogsIt(): void
     {
         $this->setValidEnvironment();
