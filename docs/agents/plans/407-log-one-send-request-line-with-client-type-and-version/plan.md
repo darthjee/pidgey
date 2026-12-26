@@ -6,7 +6,7 @@ Issue: [407-log-one-send-request-line-with-client-type-and-version.md](../../iss
 
 The server writes one `send-request` `info` line per `POST /v1/messages`, with the client type and version parsed from `User-Agent`. `backend` builds and tests it; `product-owner` documents it in the area docs and the API guide, in the same PR.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 
