@@ -8,8 +8,8 @@
 # the release branch, opens (or resumes) its pull request, waits for it to be
 # green, squash merges it, waits for CI on the merge commit in main and tags
 # that commit once per target, waiting for the library on npm before the CLI
-# tag, and creates the GitHub release of each tag. A merged release PR with
-# missing tags is resumed at the wait for main.
+# tag, and creates the GitHub release of each tag. A merged release PR lacking a
+# tag or a GitHub release is resumed at the wait for main.
 #
 # The script checks out other commits while running, so everything it needs is
 # sourced first and its body is in main, parsed in full before the first
@@ -62,7 +62,7 @@ main() {
   preflight
   resume_merged_pr
 
-  # A merged PR with missing tags only needs the wait for main and the tags.
+  # A resumed merged PR only needs the wait for main, the tags and releases.
   if [[ "$PR_MERGED" != "true" ]]; then
     resume_open_pr
 
