@@ -184,8 +184,8 @@ Success: **`201`**, the item plus `token`, the **plain token, returned once**:
 ## Immutable links
 
 There is **no token `PATCH`**: a token's integrations, like its scopes, are fixed at creation.
-To change what a token is linked to, create a new one and revoke the old one. A revoked token
-keeps its links. The links decide which connection a send with the token uses (see
+To change what a token is linked to, create a new one and revoke the old one: adding a link
+could silently redirect the token's selector-less traffic. A revoked token keeps its links. The links decide which connection a send with the token uses (see
 [connection resolution](../sending.md#connection-resolution)).
 
 ## `DELETE /api-tokens/:id.json`

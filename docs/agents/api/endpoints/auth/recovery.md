@@ -147,8 +147,9 @@ recover cooldown.
 The recovery email is a **system email**: it is sent by Pidgey itself, not on behalf of an
 organization.
 
-- **Sender:** the **active SMTP connection of the system organization**, the one organization
-  marked as the instance's own. There are no `SYSTEM_SMTP_*` settings, and the user's own
+- **Sender:** an **active SMTP connection of the system organization**, the one organization
+  marked as the instance's own (which one, when it has several, is a
+  [pending decision](#pending-decisions)). There are no `SYSTEM_SMTP_*` settings, and the user's own
   organization's connection is not used (a fresh organization has none).
 - It goes through the **same SMTP client** as the [send flow](../../../email/send-flow.md)
   (timeouts, TLS policy, failure categories of [email/failures.md](../../../email/failures.md)),
@@ -203,10 +204,11 @@ The implementation must cover at least:
 
 ## Pending decisions
 
-- **Pending decision:** which connection sends system emails. "The active SMTP connection of the
-  system organization" no longer names one, since an organization can have an active connection
-  in each of its integrations (see
-  [specs/integrations/sending.md](../../../specs/integrations/sending.md#system-emails)).
+- **Pending decision:** which connection sends system emails. Each integration can have its own
+  active connection, so "the system organization's active connection" names none. The recovery
+  email is not sent on behalf of an API token, so
+  [token resolution](../sending.md#connection-resolution) does not apply to it. It is related to
+  the setup flow, which defines the system organization (next item).
 - **Pending decision:** how the system organization is marked and who marks it, deferred to
   the setup flow (with the first admin, see
   [organizations/bootstrap.md](../../../organizations/bootstrap.md)). For example an

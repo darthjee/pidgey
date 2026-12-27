@@ -153,7 +153,9 @@ a successful send stays at one query.
 
 - **No fallback and no default integration:** an integration the token is not linked to is
   never used, even when it is the only usable one of the organization. A token with no link has
-  no candidate.
+  no candidate. A fallback would send from a sender the token was not granted; and since links
+  are [immutable](pidgey-admin/api-tokens.md#immutable-links) and there is no default, granting
+  access can never redirect a client's selector-less traffic.
 - **No detail:** the `409` body is the same for every cause and never lists integrations or why each
   was excluded.
 - **Picked once:** a send-time or SMTP failure does not make the endpoint try the next
@@ -367,6 +369,9 @@ this list that is present decides the type, whatever its position in the header:
   [deleted](pidgey-admin/smtp-connections.md#delete-smtp-connectionsidjson) or deactivated), or
   the token has no link → `409 NO_SMTP_CONNECTION`. The token is not revoked: it sends again
   as soon as a linked integration is enabled and has an active connection.
+- An integration disabled, or its connection deactivated or deleted, **during** a send → the
+  send uses the connection read at resolution and completes; the next request sees the new
+  state.
 - A selector naming a deleted integration → `422 UNKNOWN_INTEGRATION`. If the slug is later
   reused, older tokens are not linked to the new integration, so they still get `422`.
 - A server rolled back to a version without the selector ignores the field, so a retry of a
