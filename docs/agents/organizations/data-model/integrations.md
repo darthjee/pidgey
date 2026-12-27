@@ -8,8 +8,7 @@ Integrations are managed through the
 delete, enable, disable) and shown on the
 [API token item](../../api/endpoints/pidgey-admin/api-tokens.md#api-token-item). Sending reads
 them to [resolve the connection](../../api/endpoints/sending.md#connection-resolution) of an API
-token. The rest of the feature is specified in
-[specs/integrations.md](../../specs/integrations.md).
+token.
 
 ## `integrations`
 

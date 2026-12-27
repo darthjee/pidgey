@@ -69,8 +69,9 @@ Steps (after the guards, `:id` parsing and the user lookup):
 2. Otherwise:
    1. create the token;
    2. send the [recovery email](../auth/recovery.md#recovery-email) **synchronously**, before
-      answering: the same content, sender (the system organization's active SMTP
-      connection) and SMTP client as self-service recovery, to the target's **stored
+      answering: the same content, sender (an active SMTP connection of the system
+      organization, which one being a
+      [pending decision](../auth/recovery.md#pending-decisions)) and SMTP client as self-service recovery, to the target's **stored
       `users.email`**;
    3. answer `201 { "sent": true }`, or `201 { "sent": false }` on **any** SMTP failure
       (connection, TLS, authentication, rejection, timeout). On failure the token is

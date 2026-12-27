@@ -51,7 +51,9 @@ against CSRF by the origin check (see
 
 - **Pending decision:** the setup flow, to be handled by a future issue: how the first admin
   is created in production, whether a development seed exists, and how the **system
-  organization** (the instance's own organization, whose active SMTP connection sends system
-  emails such as password recovery) is marked and by whom, e.g. an `is_system` flag on
-  `organizations`, at most one, set by the setup flow (see
-  [api/endpoints/auth/recovery.md](../api/endpoints/auth/recovery.md#recovery-email)).
+  organization** (the instance's own organization, which sends system emails such as password
+  recovery) is marked and by whom, e.g. an `is_system` flag on `organizations`, at most one,
+  set by the setup flow (see
+  [api/endpoints/auth/recovery.md](../api/endpoints/auth/recovery.md#recovery-email)). Which of
+  its connections sends those emails is also pending (see
+  [the pending decision](../api/endpoints/auth/recovery.md#pending-decisions)).
