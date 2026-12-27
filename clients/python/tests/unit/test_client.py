@@ -8,6 +8,7 @@ import pytest
 from pidgey_client import PidgeyClient, PidgeyError, __version__, _client
 from tests.support.fixtures import ERROR_CASES, MESSAGE, SUCCESS, TOKEN, envelope
 from tests.support.server import drop, raw, respond, stall
+from tests.support.user_agent import assert_recognized_user_agent
 
 OK = b"HTTP/1.1 200 OK\r\n"
 
@@ -61,6 +62,14 @@ def test_request(server, client):
     assert str(uuid.UUID(key)) == key
     assert second.headers["Idempotency-Key"] != key
     assert json.loads(first.body) == MESSAGE
+
+
+def test_the_server_recognizes_the_user_agent(server, client):
+    server.expect(respond(200, SUCCESS))
+
+    client.send(**MESSAGE)
+
+    assert_recognized_user_agent(server.requests[0].headers["User-Agent"])
 
 
 @pytest.mark.parametrize("integration", ["billing", "", " Billing "], ids=["slug", "empty", "raw"])

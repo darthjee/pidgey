@@ -22,6 +22,7 @@ from pidgey_client.django import EmailBackend, UnsupportedMessageError
 from pidgey_client.django._cache import _CACHE
 from tests.support.fixtures import SUCCESS, TOKEN, envelope
 from tests.support.server import respond
+from tests.support.user_agent import assert_recognized_user_agent
 
 BACKEND = "pidgey_client.django.EmailBackend"
 SENT = respond(200, SUCCESS)
@@ -52,6 +53,14 @@ def test_send_mail_sends_one_request(server, pidgey):
     assert send_mail("Hello", "Hi!", "from@example.com", ["ann@example.com"]) == 1
 
     assert bodies(server) == [{"to": "ann@example.com", "subject": "Hello", "text": "Hi!"}]
+
+
+def test_the_server_recognizes_the_user_agent_of_the_backend(server, pidgey):
+    server.expect(SENT)
+
+    send_mail("Hello", "Hi!", None, ["ann@example.com"])
+
+    assert_recognized_user_agent(server.requests[0].headers["User-Agent"])
 
 
 def test_send_mail_with_html_sends_both_bodies(server, pidgey):
