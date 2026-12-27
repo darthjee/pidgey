@@ -139,6 +139,8 @@ apart. It precedes the library's own product in
 - **Why generic.** Any application can name itself. A CLI-specific flag was rejected for that
   reason.
 
+> Folded from spec `docs/agents/specs/client-version-logging.md` by #404.
+
 ### `send(message, { signal, idempotencyKey })`
 
 - **Arguments.** A mistake rejects with `CLIENT_CONFIGURATION` before any request: a message that

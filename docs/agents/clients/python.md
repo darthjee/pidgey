@@ -79,6 +79,8 @@ Every request carries `User-Agent: pidgey-client-python/<version>`. The server r
 the library as `python` with that version in its
 [send-request line](../api/endpoints/sending.md#send-request-log-line), for diagnostics only.
 
+> Folded from spec `docs/agents/specs/client-version-logging.md` by #404.
+
 ### Retries
 
 `send` makes at most `max_retries + 1` attempts (3 by default), all with the same body bytes and

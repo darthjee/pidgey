@@ -163,6 +163,8 @@ library's. The server logs the client type and version from it. There is no flag
 variable to change or suppress it. It needs `pidgey-client` `0.3.0` or later, the floor of the
 packed dependency ([The dependency on the library](#the-dependency-on-the-library)).
 
+> Folded from spec `docs/agents/specs/client-version-logging.md` by #404.
+
 ### Exit codes
 
 | Code | Meaning |
