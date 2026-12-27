@@ -8,7 +8,7 @@ Test-only change under `clients/python/tests/`: one shared helper that checks th
 ## Context
 The library already sends `User-Agent: pidgey-client-python/<__version__>` (`src/pidgey_client/_transport.py`). The server (`source/lib/Http/ClientIdentity.php`) logs the version as `unknown` when it does not match its format.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 
@@ -26,13 +26,13 @@ The product name is a literal in the helper, not read from the library. Add `tes
 - accepted: `0.1.0`, `0.2.0rc1`, `0.2.0.post1`, `0.2.0.dev1`, `0.2.0+local`, a version of exactly 32 characters;
 - rejected: `1.0`, `1!1.0.0`, a version of 33 characters, a non-ASCII digit, another product name, a trailing second product, `None`.
 
-Relies on: [Reading the `User-Agent`](../../specs/client-version-logging.md#reading-the-user-agent), [Testing](../../specs/client-version-logging.md#testing)
+Relies on: [Reading the `User-Agent`](docs/agents/specs/client-version-logging.md#reading-the-user-agent), [Testing](docs/agents/specs/client-version-logging.md#testing)
 
 ### Step 2 — Check the header actually sent
 - In `tests/unit/test_client.py`, send once to the local `server` and pass `server.requests[0].headers["User-Agent"]` to the helper. Leave `test_request` and its exact-header assertion as they are.
 - In `tests/unit/django/test_backend.py`, send through Django's `send_mail` with the `pidgey` fixture and check the received header with the same helper.
 
-Relies on: [Python library](../../specs/client-version-logging.md#python-library)
+Relies on: [Python library](docs/agents/specs/client-version-logging.md#python-library)
 
 ## Files to Change
 - `clients/python/tests/support/user_agent.py` — new helper.
