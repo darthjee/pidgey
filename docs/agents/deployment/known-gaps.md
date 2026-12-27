@@ -178,11 +178,10 @@ hand. One serial group per package would remove the restriction; it is not track
 
 ## Release script not exercised yet
 
-`scripts/release.sh` has no automated tests and has not
-run a real release yet: no `release/*` PR exists. `--dry-run` covers only the steps up
-to the local commit, so the PR, merge and tagging steps are first exercised by the first real
-release. Follow that run, and keep [releasing by hand](operations.md#release-by-hand) as the
-fallback. Not tracked yet.
+`scripts/release.sh` has no automated tests, and the creation of GitHub releases has not run in
+a real release yet. `--dry-run` covers only the steps up to the local commit, so that step is
+first exercised by the next real release. Follow that run, and keep
+[releasing by hand](operations.md#release-by-hand) as the fallback. Not tracked yet.
 
 ## Client tags are not protected
 
