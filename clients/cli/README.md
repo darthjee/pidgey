@@ -106,6 +106,12 @@ slug is 1 to 64 lowercase letters, digits and hyphens. There is no environment v
   when the server gave one, then `pidgey: the message was possibly sent` when it may have been
   delivered. The message content, the token and the response body are never printed.
 
+### User-Agent
+
+Every request identifies the CLI and the library it runs on, as
+`User-Agent: pidgey-cli/<version> pidgey-client-node/<version>`, so that the server can log which
+client made a send.
+
 ### Exit codes
 
 | Code | Meaning |

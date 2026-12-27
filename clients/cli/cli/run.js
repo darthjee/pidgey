@@ -83,6 +83,7 @@ async function send(args, io) {
     baseUrl,
     retryAmbiguous: args.retryAmbiguous,
     allowInsecureHttp: args.allowInsecureHttp,
+    application: `pidgey-cli/${VERSION}`,
   });
   return client.send(
     {
