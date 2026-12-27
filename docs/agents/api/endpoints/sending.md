@@ -360,6 +360,8 @@ this list that is present decides the type, whatever its position in the header:
 - The logged `userAgent` has every byte outside printable ASCII replaced with `?` and is cut to
   200 characters. Parsing happens before the cut, so a known product past it still counts.
 
+> Folded from spec `docs/agents/specs/client-version-logging.md` by #404.
+
 ## Edge cases
 
 - The organization's only user is `pending` or `denied` → `401` with a token that is not

@@ -29,7 +29,6 @@ docs of its area cover it.
 | Spec | Status | Purpose |
 | --- | --- | --- |
 | [python-client](specs/python-client.md) | — | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Library core, retries, Django backend, integration tests, release scripts, changelog, smoke check, CircleCI release jobs and the backend's shared client cache and token hygiene (#363) built ([clients/python.md](clients/python.md)); not released yet (the release jobs have never run; first release #355); no decision is pending. |
-| [client-version-logging](specs/client-version-logging.md) | Ready | One application log line per `POST /v1/messages` with the client type and version, which the clients send in `User-Agent` (epic #401). |
 
 ## Conventions
 
