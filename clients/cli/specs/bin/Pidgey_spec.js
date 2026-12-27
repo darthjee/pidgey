@@ -124,6 +124,15 @@ describe('bin/pidgey.js', () => {
       expect(JSON.parse(server.requests[0].body)).toEqual({ to: 'a@example.com', subject: 'Hello', text: 'Hi!' });
     });
 
+    it('identifies the CLI and the library in User-Agent', async () => {
+      server = await TestServer.start();
+      const result = await sendWith([...BASE_ARGS, '--text', 'Hi!']).done;
+
+      expect(result.code).toBe(0);
+      expect(server.requests[0].headers['user-agent'])
+        .toBe(`pidgey-cli/${CLI_VERSION} pidgey-client-node/${LIBRARY_VERSION}`);
+    });
+
     it('prints the result with --verbose', async () => {
       server = await TestServer.start();
       const result = await sendWith([...BASE_ARGS, '--text', 'Hi!', '--verbose']).done;

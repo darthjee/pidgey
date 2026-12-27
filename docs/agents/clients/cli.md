@@ -16,7 +16,7 @@ needs to know what a status or code means, the classification belongs in the lib
 | Field | Value |
 | --- | --- |
 | Name | `pidgey-cli` |
-| Version | `0.1.0`, the first release line; not on npm as of 2026-11-30, see [Releases](../clients.md#releases). |
+| Version | `0.3.0`; the history is in `CHANGELOG.md`, the publishing procedure in [Releases](../clients.md#releases). |
 | Command | `pidgey`, mapped by `bin` to `bin/pidgey.js`. |
 | Module system | ESM (`"type": "module"`). |
 | Node.js | `engines.node` is `>=22.12.0`. |
@@ -154,6 +154,15 @@ CLI validates nothing, the API does.
 - A parse error prints `pidgey: <reason>` and then the usage text. Any other usage error prints
   only `pidgey: <reason>`: the usage text appears after a parse error only.
 
+### User-Agent
+
+The CLI passes `application: 'pidgey-cli/<version>'` to the library's client
+([nodejs.md](nodejs.md)), so every request sends
+`User-Agent: pidgey-cli/<version> pidgey-client-node/<version>`: the CLI's version, then the
+library's. The server logs the client type and version from it. There is no flag or environment
+variable to change or suppress it. It needs `pidgey-client` `0.3.0` or later, the floor of the
+packed dependency ([The dependency on the library](#the-dependency-on-the-library)).
+
 ### Exit codes
 
 | Code | Meaning |
@@ -220,7 +229,7 @@ Under `clients/cli/specs/`, mirroring the source:
   line limit. The unreadable token file is provoked with a symlink loop;
 - `specs/bin/Pidgey_spec.js`: spawns the real `bin/pidgey.js` against the in-process server and
   covers only what an in-process spec cannot prove: the exit status and the streams, a body
-  through a real pipe and its cap, SIGINT in flight (`130`, the connection aborted), and that
+  through a real pipe and its cap, the `User-Agent` on the wire, SIGINT in flight (`130`, the connection aborted), and that
   the process exits promptly after a send;
 - `specs/integration/Send_spec.js`: the end-to-end spec against a real Pidgey, run by
   `yarn test:integration` only ([clients.md](../clients.md#integration));

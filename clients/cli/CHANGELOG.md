@@ -7,6 +7,20 @@ heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z - YYYY-MM
 
 ## Unreleased
 
+## 0.3.0
+
+### Added
+
+- Every request sends `User-Agent: pidgey-cli/<version> pidgey-client-node/<version>`, so that
+  the server can log the CLI and library versions behind a send. It requires `pidgey-client`
+  `^0.3.0`.
+
+### Changed
+
+- Through that library, some `5xx` failures now also print
+  `pidgey: the message was possibly sent`; see the
+  [library's `0.3.0` changelog](../nodejs/CHANGELOG.md#030) for the exact cases.
+
 ## 0.2.0
 
 ### Added

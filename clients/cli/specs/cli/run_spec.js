@@ -91,6 +91,7 @@ describe('run', () => {
       baseUrl: 'https://pidgey.example.com',
       retryAmbiguous: true,
       allowInsecureHttp: true,
+      application: `pidgey-cli/${CLI_VERSION}`,
     });
   });
 
