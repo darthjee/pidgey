@@ -8,7 +8,7 @@ The CLI identifies itself through the library's `application` option, then is pr
 ## Context
 The server logs the client type and version from `User-Agent`. The Node.js library `0.3.0` (#408, already in `clients/nodejs/`) has the `application` option; the CLI consumes it from `file:../nodejs`.
 
-Spec: [Client version logging](../../specs/client-version-logging.md)
+Spec: [Client version logging](docs/agents/specs/client-version-logging.md)
 Spec revision: `sha256:75acf950b1e2b00f4179be2f808524a18b34fc971a7fec08629960601263cf0c`
 The spec wins on technical detail; the issue on scope.
 
