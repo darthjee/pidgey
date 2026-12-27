@@ -12,7 +12,7 @@ Commands on the host run over SSH as the host user (see [variables.md](variables
 
 `scripts/release.sh` releases the project (and, with other flags, the
 [client packages](#release-a-client-package)) in one run: version bump, release PR, merge, wait
-for CI in `main` and tag. Run it from a clone of the repository, on a maintainer's machine or
+for CI in `main`, tag and GitHub release. Run it from a clone of the repository, on a maintainer's machine or
 anywhere with the same credentials; it needs no AI session. When it cannot be used,
 [release by hand](#release-by-hand). Both paths end with [the same
 verification](#verify-the-release).
@@ -29,7 +29,7 @@ scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]]
 | `--nodejs-client [X.Y.Z]` | The `pidgey-client` npm package. | Its next patch. |
 | `--cli [X.Y.Z]` | The `pidgey-cli` npm package. | Its next patch. |
 | `--yes` | Skips every confirmation (see below). | |
-| `--dry-run` | Stops after the local commit: no push, PR, merge or tag. | |
+| `--dry-run` | Stops after the local commit: no push, PR, merge, tag or GitHub release. | |
 | `--help` | Prints the usage and exits `0`, whatever else is given. | |
 
 - Running it with no argument also prints the usage and exits `0`; it never defaults to a
@@ -102,6 +102,11 @@ Argument errors exit `2`:
    A tag already on `origin` at the merge commit is skipped, and a local one at that commit is
    just pushed.
 
+   Once a tag is on `origin`, also one that was already there, the script creates its GitHub
+   release, titled with the tag and with GitHub's generated notes
+   (`gh release create <tag> --verify-tag --generate-notes --title <tag>`). A release that
+   already exists is left as it is. Creating a release asks for no confirmation of its own.
+
 The run ends by listing the tags. It does not follow the deploy or publish pipelines: watch them
 in CircleCI and [verify the release](#verify-the-release).
 
@@ -114,16 +119,19 @@ resumed: **PRs from forks are never considered**, since the repository is public
 A PR matches the request when both name the same targets and every version given equals the
 PR's (an omitted version matches any).
 
-- **Merged release PR with missing tags** (checked first): the run goes to the wait for `main`
-  and tags the PR's merge commit. A target is missing when `origin` has no tag of it with that
-  version or a higher one, so an abandoned release older than a newer one never blocks. When
-  several merged PRs miss the same target, only the highest version counts (the last merged one,
-  on equal versions). The request must name every target of the branch, even one already
-  tagged; a superseded target is not tagged.
+- **Merged release PR lacking a tag or a GitHub release** (checked first): the run goes to the
+  wait for `main`, tags the PR's merge commit where needed and creates the missing releases.
+  For each target only the merged PR with its highest version counts (the last merged one, on
+  equal versions), and it is pending when `origin` has no higher version tag of that target and
+  either lacks that version's tag or GitHub lacks its release. So an abandoned or older version
+  is never tagged or released after a newer one. The request must name every target of the
+  branch, even a complete one; a superseded target is neither tagged nor released.
   - When pending PRs exist and none matches, or more than one does, the run stops and lists
-    each one with its missing tags and the command that finishes it.
+    each one with what it lacks and the command that finishes it. This also holds when only a
+    release is missing, for example after one was deleted.
   - To give up a merge commit that will never be green, request an explicit **higher** version
-    for every missing target of its PR. That PR is then ignored and a new release starts.
+    for every pending target of its PR. That PR is then ignored and a new release starts.
+  - A release query that fails for another reason than "release not found" stops the run.
 - **Open release PR:** when it matches, the run continues from the wait for the PR, without
   bumping or pushing again. Otherwise it stops and names the PR. More than one open release PR
   also stops the run: close all but one.
@@ -135,7 +143,7 @@ recovery.
 
 | Exit code | Cause |
 | --- | --- |
-| `1` | Dirty working tree, missing command, failed `git` or `gh` step, failed bump, diverged branch, nothing to release, PR in the way (see [Resume a release](#resume-a-release)), declined or unreadable confirmation, tag on another commit, or failed tag push. |
+| `1` | Dirty working tree, missing command, failed `git` or `gh` step, failed bump, diverged branch, nothing to release, PR in the way (see [Resume a release](#resume-a-release)), declined or unreadable confirmation, tag on another commit, failed tag push, or failed GitHub release query or creation. |
 | `2` | [Argument error](#run-the-release-script). |
 | `3` | A check failed on the PR, or on the merge commit in `main`. The failing names are printed. |
 | `4` | The PR has merge conflicts: the release branch needs rebasing. |
@@ -156,6 +164,12 @@ green.
    ```bash
    git tag X.Y.Z <commit>
    git push origin X.Y.Z
+   ```
+
+4. Create its GitHub release:
+
+   ```bash
+   gh release create X.Y.Z --verify-tag --generate-notes --title X.Y.Z
    ```
 
 ### Verify the release
@@ -509,8 +523,8 @@ scripts/release.sh --nodejs-client --cli
 ```
 
 Usage, confirmations, resuming and exit codes are the ones of [Release](#release). It bumps the
-packages, merges the release PR and pushes `pidgey-client-vX.Y.Z` and `pidgey-cli-vX.Y.Z` on the
-merge commit. In a combined client release it keeps the required order:
+packages, merges the release PR, pushes `pidgey-client-vX.Y.Z` and `pidgey-cli-vX.Y.Z` on the
+merge commit and creates their GitHub releases. In a combined client release it keeps the required order:
 
 1. it pushes the library tag;
 2. it waits for the library on the public npm registry, running
@@ -561,6 +575,9 @@ to 6 below. The script does not cover the
 
 A CLI-only release needs only its own tag: the library version it depends on is already on
 npm.
+
+Then create the GitHub release of each pushed tag, as in step 4 of
+[Release by hand](#release-by-hand), with the client tag as tag and title.
 
 ### First trusted publish
 

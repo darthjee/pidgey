@@ -2,8 +2,9 @@
 #
 # Tagging of the merge commit, of scripts/release.sh. Meant to be SOURCED: it
 # reads ROOT, ASSUME_YES, TARGETS and the versions of args.sh and
-# MERGE_COMMIT (merge.sh), and uses ref_exists (branch.sh), stop (checks.sh)
-# and wait_for_library_publish (publish_wait.sh).
+# MERGE_COMMIT (merge.sh), and uses ref_exists (branch.sh), stop (checks.sh),
+# wait_for_library_publish (publish_wait.sh) and create_github_release
+# (github_release.sh).
 
 # Output of git ls-remote --tags origin
 REMOTE_TAGS=""
@@ -148,10 +149,10 @@ report_tags() {
   echo "Watch CircleCI for the deploy and publish pipelines."
 }
 
-# Tags MERGE_COMMIT once per target, in the order of TARGETS. Every tag is
-# checked before the first push.
+# Tags MERGE_COMMIT once per target, in the order of TARGETS, and creates the
+# GitHub release of each tag. Every tag is checked before the first push.
 tag_release() {
-  local target
+  local target tag
 
   # The merge commit is newer than the preflight fetch.
   git -C "$ROOT" fetch origin || stop 1 "git fetch from origin failed."
@@ -164,7 +165,10 @@ tag_release() {
     if [[ "$target" == "cli" ]]; then
       wait_before_cli_tag
     fi
-    push_tag "$(tag_name "$target" "$(target_version "$target")")"
+    tag="$(tag_name "$target" "$(target_version "$target")")"
+    push_tag "$tag"
+    # Outside push_tag: a tag already on origin may still lack its release.
+    create_github_release "$tag"
   done
 
   report_tags

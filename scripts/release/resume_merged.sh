@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 #
-# Detection of a merged release PR whose tags are not all on origin, of
+# Detection of a merged release PR lacking a tag or a GitHub release, of
 # scripts/release.sh. Meant to be SOURCED: it reads ROOT, DRY_RUN, TARGETS and
 # the parsed request of args.sh, and uses fail (preflight.sh),
-# parse_release_head (summary.sh), head_matches_request (resume.sh) and
-# tag_name, read_remote_tags and remote_tag_commit (tags.sh).
+# parse_release_head (summary.sh), head_matches_request (resume.sh),
+# tag_name, read_remote_tags and remote_tag_commit (tags.sh) and
+# release_missing (github_release.sh).
 #
 # A target is pending for a merged PR when no other merged PR has a higher
-# version of it, and origin has no tag of that target with an equal or higher
-# version: an old commit is never tagged after a newer release.
+# version of it, origin has no tag of that target with a higher version, and
+# either origin lacks the tag of that version or GitHub lacks its release: an
+# old version is never tagged or released after a newer one.
 #
 # PR_URL, PR_MERGED, TARGETS and the *_VERSION globals it sets are read by the
 # other sourced scripts.
@@ -54,24 +56,25 @@ head_version() {
   esac
 }
 
-# Succeeds when origin has a tag of <target> at <version> or higher.
-remote_has_version_from() {
+# Succeeds when origin has a tag of <target> higher than <version>.
+remote_has_higher_version() {
   local target="$1" version="$2" sha ref pattern
 
   pattern="^refs/tags/$(tag_name "$target" "")([0-9]+\.[0-9]+\.[0-9]+)(\^\{\})?\$"
 
   while read -r sha ref; do
     [[ "$ref" =~ $pattern ]] || continue
-    version_gt "$version" "${BASH_REMATCH[1]}" || return 0
+    ! version_gt "${BASH_REMATCH[1]}" "$version" || return 0
   done <<<"$REMOTE_TAGS"
 
   return 1
 }
 
 # Fills PENDING_TARGETS from the merged PRs <prs>: for each target, the PR of
-# its highest version, unless origin already reached it.
+# its highest version, unless origin went past it or has both its tag and its
+# release.
 find_pending_targets() {
-  local prs="$1" target url head version best best_url
+  local prs="$1" target url head version best best_url tag
 
   PENDING_TARGETS=""
 
@@ -91,7 +94,11 @@ find_pending_targets() {
     done <<<"$prs"
 
     [[ -n "$best" ]] || continue
-    if remote_has_version_from "$target" "$best"; then
+    if remote_has_higher_version "$target" "$best"; then
+      continue
+    fi
+    tag="$(tag_name "$target" "$best")"
+    if [[ -n "$(remote_tag_commit "$tag")" ]] && ! release_missing "$tag"; then
       continue
     fi
 
@@ -144,12 +151,18 @@ request_supersedes() {
   done
 }
 
-# Prints the missing tags of <targets> of the last parsed head.
-missing_tags() {
-  local target list=""
+# Prints what each of the pending <targets> of the last parsed head lacks: its
+# tag (and so its release too) or only its GitHub release.
+missing_items() {
+  local target tag item list=""
 
   for target in $1; do
-    list="${list:+$list, }$(tag_name "$target" "$(head_version "$target")")"
+    tag="$(tag_name "$target" "$(head_version "$target")")"
+    item="tag $tag"
+    if [[ -n "$(remote_tag_commit "$tag")" ]]; then
+      item="GitHub release $tag"
+    fi
+    list="${list:+$list, }$item"
   done
 
   printf '%s\n' "$list"
@@ -174,7 +187,7 @@ finish_command() {
 # TARGETS and returns, or exits 0 on a dry run. Otherwise reports the pending
 # PRs and exits. Changes nothing.
 resume_merged_pr() {
-  local prs url head targets target tag kept=""
+  local prs url head targets target version tag kept=""
   local listed="" count=0 found_url="" found_head="" found_targets=""
 
   prs="$(merged_prs)" || fail "Could not list the merged PRs with gh."
@@ -193,7 +206,7 @@ resume_merged_pr() {
     fi
 
     listed="${listed}  ${head} ${url}"$'\n'
-    listed="${listed}    missing: $(missing_tags "$targets")"$'\n'
+    listed="${listed}    missing: $(missing_items "$targets")"$'\n'
     listed="${listed}    finish with: $(finish_command)"$'\n'
 
     if head_matches_request; then
@@ -207,7 +220,7 @@ resume_merged_pr() {
   [[ -n "$listed" ]] || return 0
 
   if [[ $count -ne 1 ]]; then
-    printf 'Merged release PRs have tags missing on origin:\n%s' "$listed" >&2
+    printf 'Merged release PRs lack tags or GitHub releases:\n%s' "$listed" >&2
     if [[ $count -eq 0 ]]; then
       fail "None matches the request: nothing was changed."
     fi
@@ -216,7 +229,7 @@ resume_merged_pr() {
 
   parse_release_head "$found_head"
   printf 'Found the merged release PR of this request: %s %s\n' "$found_head" "$found_url"
-  printf 'Missing tags: %s\n' "$(missing_tags "$found_targets")"
+  printf 'Missing: %s\n' "$(missing_items "$found_targets")"
 
   if [[ "$DRY_RUN" == "true" ]]; then
     exit 0
@@ -229,10 +242,15 @@ resume_merged_pr() {
   CLI_VERSION="$HEAD_CLI_VERSION"
 
   for target in $TARGETS; do
-    tag="$(tag_name "$target" "$(head_version "$target")")"
+    version="$(head_version "$target")"
+    tag="$(tag_name "$target" "$version")"
 
-    if [[ " $found_targets " != *" $target "* && -z "$(remote_tag_commit "$tag")" ]]; then
-      echo "Not tagging $tag: a newer release of $target supersedes it."
+    # A tag on origin stays in the run, for its release, unless origin went
+    # past it.
+    if [[ " $found_targets " != *" $target "* ]] &&
+      { [[ -z "$(remote_tag_commit "$tag")" ]] ||
+        remote_has_higher_version "$target" "$version"; }; then
+      echo "Not tagging or releasing $tag: a newer release of $target supersedes it."
     else
       kept="${kept:+$kept }$target"
     fi
