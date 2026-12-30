@@ -1,23 +1,71 @@
 # Python client (`pidgey-client`)
 
 The Python library for Pidgey's `/v1` API, the package `pidgey-client` (imported as
-`pidgey_client`), in `clients/python/`.
+`pidgey_client`), in `clients/python/`. It covers `POST /v1/messages` only and ships an optional
+Django email backend. Its first consumer is Majora's Django backend, which sends email with
+`django.core.mail.send_mail` and can switch to Pidgey with settings only.
 
-**Status: library core with retries and the Django email backend.** `PidgeyClient`, `PidgeyError`
-and `__version__` are built, `send` [retries](#retries) as the spec decides (`max_retries`,
-`retry_delay`, `retry_ambiguous` and `total_timeout` across the attempts), and
-[`pidgey_client.django`](#django-backend) sends Django's email through a process-wide
-[shared client](#shared-client), with the token kept out of Django's reports
-([token hygiene](#token-hygiene)). [Integration tests](#integration-tests) prove the library and
-the backend against a real Pidgey. The [release scripts](#release-scripts), the `CHANGELOG.md`,
-the offline build smoke check and the CircleCI [release jobs](#release-jobs) are built, but the
-jobs have never run (the first release is #355), so only the yanked `0.0.0` name placeholder is on
-PyPI. The package is at version `0.1.0`, requires Python 3.11 or later, ships a `py.typed` marker
-and has no runtime dependencies. Its only extra, `django`, declares `django>=5.2`.
+**Status: built, not released.** The library with its retries, the Django backend, the
+[integration tests](#integration-tests), the [release scripts](#release-scripts), the
+`CHANGELOG.md`, the offline build smoke check and the CircleCI [release jobs](#release-jobs) are
+built. The package is at version `0.1.0`, but **`0.1.0` is on neither PyPI nor TestPyPI**: the
+release PR (#355) is merged, no `pidgey-client-python-v*` tag has been pushed, the release jobs
+have never run, and both indexes serve only the `0.0.0` name placeholder (yanked on PyPI). What
+is left to publish it is in [First release](#first-release-010).
 
-The behaviour is specified in the [Python client spec](../specs/python-client.md). The usage is in
-the [Python client guide](../../guides/pidgey-python/README.md); `clients/python/README.md`, the
-PyPI long description, holds only the installation, one example and a link to that guide.
+The usage is in the [Python client guide](../../guides/pidgey-python/README.md);
+`clients/python/README.md`, the PyPI long description, holds only the installation, one example
+and a link to that guide.
+
+| File | Content |
+| --- | --- |
+| This file | Stack, modules, deviations from the Node client, versioning, checks, package contents, releases, integration tests, commands. |
+| [python-library.md](python-library.md) | The library's behaviour: options, `send`, request headers, timeouts, cleartext rule and TLS, types, errors, failure classification, retries, token secrecy, connections, response cap. |
+| [python-django.md](python-django.md) | The Django email backend: packaging, settings, message mapping, sending, logging, shared client and token hygiene. |
+
+## Scope
+
+The shared scope and non-goals of the clients are in [clients.md](../clients.md#scope). Specific
+to Python:
+
+- **No command-line client:** [`pidgey-cli`](cli.md) already covers the command line.
+- **No async API.** The client is synchronous, as Django's `send_mail` and gunicorn sync workers
+  are. The HTTP layer is one internal module, so an async transport (for example
+  `httpx.AsyncClient` behind a future extra) can be added without changing the sync API.
+- **No backend change:** the client consumes the API as built.
+
+## Stack
+
+- **Location and names.** In this repository, so it shares `make tests`, `clients/scripts/` and
+  the integration stack, which tests against the branch's own Pidgey (a separate repository was
+  rejected). Distribution `pidgey-client`, the same name as the npm library, imported as
+  `pidgey_client`; PyPI treats `pidgey-client`, `pidgey_client` and `pidgey.client` as one
+  project. The PyPI name `pidgey` belongs to an unrelated library.
+- **Python 3.11 or later, no upper bound** (`requires-python = ">=3.11"`); the classifiers list
+  the tested versions only. 3.11 is Majora's constraint, and 3.10 is end-of-life. A cap on a
+  library would propagate to every consumer under Poetry. The floor moves to the next minor at
+  the latest when it reaches end of life (3.11: October 2027), provided the house images run it;
+  a floor raise is [breaking](#versioning-and-breaking-changes).
+- **Zero runtime dependencies.** The HTTP layer is the standard library's `http.client`, with
+  `ssl` and `json`: it never follows redirects, separates connecting from writing and reading
+  (which tells "not sent" from "possibly sent") and allows a deadline per attempt. Rejected:
+  `urllib.request` (follows redirects, hides the failing phase, reads proxy variables silently),
+  `requests` and `httpx` (dependency trees every consumer would inherit; `httpx` stays the
+  candidate for an async extra). Adding a runtime dependency is a recorded decision, and
+  `security` is consulted before any dependency is added.
+- **One extra, `django`** (`django>=5.2`). Every declared range has a floor only; a cap is added
+  only for a version known to break the client.
+- **Build and layout.** `poetry-core` (`>=2.0,<3`), PEP 621 `[project]` metadata, a `src/`
+  layout with the tests outside it. A pure-Python wheel and an sdist. The package ships
+  `py.typed`, so consumers get the types.
+- **Development environment.** Poetry 2 with a committed `poetry.lock`, in the one-off
+  `clients_python` compose service on the stock image `darthjee/django:0.2.0` (the house Python,
+  3.12; Django itself comes from the lock). No image of its own. The virtualenv lives in a volume
+  outside the project ([docker/volumes.md](../docker/volumes.md)).
+- **Tools.** ruff (lint and format, `line-length = 100`, `target-version = "py311"`), mypy
+  `--strict` targeting 3.11 over sources and tests, `django-stubs` without its mypy plugin (it
+  needs a settings module), pytest and coverage.py. All configured in `pyproject.toml`; the tool
+  versions are pinned exactly.
 
 ## Modules
 
@@ -38,185 +86,53 @@ and the two exported by `django/__init__.py`.
 | `_types_v1.py` | `TypedDict` types generated from `source/openapi/v1.json`, committed and never edited by hand. |
 | `django/__init__.py` | Exports `EmailBackend` and `UnsupportedMessageError`. Without Django, importing it raises `ImportError` with the install hint. `pidgey_client` never imports it. |
 | `django/_settings.py` | The `PIDGEY_*` settings, the resolution of the keyword overrides and `_client_for`, which finds or builds the shared client and raises `ImproperlyConfigured`. |
-| `django/_cache.py` | The process-wide, fork-safe LRU [cache of clients](#shared-client) and `token_digest`. |
+| `django/_cache.py` | The process-wide, fork-safe LRU [cache of clients](python-django.md#shared-client) and `token_digest`. |
 | `django/_mapping.py` | `UnsupportedMessageError`, `Send` (the arguments of one request) and `plan_batch`, which checks a whole batch and maps it to requests. |
 | `django/_backend.py` | `EmailBackend`: sending, `fail_silently` and the logging. |
 
-## As-built details
+## Deviations from the Node client
 
-Facts of the built client beyond the spec:
+Parity with the Node.js library ([nodejs.md](nodejs.md)) is the default. Adding, removing or
+changing a deviation updates this table in the same PR, and a behaviour change meant for both
+libraries is one PR.
 
-- `base_url` must be visible ASCII.
-- A leading byte order mark in a response is ignored.
-- The name resolution is not bounded by `timeout` or `total_timeout`.
-- The token is also redacted from the messages of the cause chain, because `http.client` can quote
-  what a server answered (a bad status line).
+| Node | Python | Why |
+| --- | --- | --- |
+| `camelCase`, milliseconds (`timeoutMs`, `retryDelayMs`) | `snake_case`, seconds (`timeout`, `retry_delay`) | Python naming; the standard library's timeouts are in seconds. |
+| Options object | Keyword-only arguments | Python idiom; swapping `token` and `base_url` is impossible. |
+| `send(message, { signal, idempotencyKey })` | `send(*, to, subject, text, html, integration, idempotency_key)` | Typed whitelist; there is no `AbortSignal`. |
+| `ABORTED` code, `signal` | None; `KeyboardInterrupt` and friends propagate | Sync API, no cancellation primitive. |
+| `VERSION` | `__version__` | Python convention. |
+| Absent fields on the error | `None` | Python attributes are always defined. |
+| Transport ambiguity from cause codes; timeout always ambiguous | [Phase rule](python-library.md#failure-classification); a connect timeout is not ambiguous | `http.client` exposes the phases. |
+| `application` option, prefixed to `User-Agent` | No counterpart | Added to Node only (#404). |
+| (none) | `close()` and context manager | Python resource idiom for kept connections. |
+| No whole-call option (`AbortSignal.timeout()` instead) | `total_timeout` option, default `None` | No `AbortSignal` in sync Python. |
+| JSON body as produced by `JSON.stringify` (UTF-8) | `ensure_ascii=False`, UTF-8 | Same wire size as Node. |
+| No minimum token length; redacts the raw token | Token of at least 16 characters; redacts the raw, JSON-escaped and URL-encoded forms | Keeps the redaction from rewriting short substrings, and covers an echo inside JSON or a URL. |
+| Pack check, `.d.ts` declarations | [Expected-file lists](#package-contents), generated `TypedDict` module | Python packaging and typing. |
 
-### Integration selector
+## Versioning and breaking changes
 
-`send` takes an optional keyword argument, `integration`, sent as the request body field of the
-same name ([request selector](../api/endpoints/sending.md#request-selector)).
+The same rules as the Node packages ([clients.md](../clients.md#versioning)). The first real
+release is `0.1.0`. On `0.x`, a breaking change bumps the **minor** and anything else bumps the
+patch; moving to `1.0.0` is a later, explicit decision. Versions are plain `X.Y.Z`, with no pre-,
+post- or dev-releases. The version is static in `[project] version`, independent of the npm
+library and of the backend, and `__version__` in `_version.py` is kept equal to it by a test.
+`scripts/bump-version.sh` does not cover the Python client: both files and the changelog heading
+are edited by hand.
 
-- `None`, the default, omits the field: the request is byte-identical to one without the
-  argument.
-- A value that is not a `str` raises `PidgeyError` `CLIENT_CONFIGURATION`, and nothing is sent.
-- A `str` is never trimmed, lowercased or dropped: `""` is sent, and the API refuses it
-  (`400 VALIDATION_FAILED`).
-- There is no constructor default and no environment variable.
-- `422 UNKNOWN_INTEGRATION` raises `PidgeyError` with that `code` and `possibly_sent=False`, and
-  is never retried, whatever the options. Retries of other failures repeat the same body,
-  selector included.
-- Reusing an `idempotency_key` with another selector, or adding or removing it, answers
-  `422 IDEMPOTENCY_KEY_REUSED`.
-- **Minimum server version: Pidgey 0.7.0.** An older server (or one rolled back below it)
-  silently ignores the field and sends through the token's lowest-id usable integration. The
-  client does not detect or refuse older servers.
+| | Changes |
+| --- | --- |
+| Breaking | Removing or renaming a public name, a keyword argument or a `PidgeyError` field; changing a default (timeouts, retries, ambiguous retry); retrying more cases; changing an error code; changing a Django setting name or the backend's documented behaviour (`fail_silently`, the message mapping); raising the Python floor; adding a runtime dependency to the core; raising the extra's floor; renaming or removing an extra. |
+| Not breaking | Adding an extra; moving the house or newest tested Python version; adding an optional keyword argument whose default keeps today's behaviour; a new client-local code. |
 
-The [Django backend](#integration-selector-of-the-backend) takes the same selector.
-### Client identification
-
-Every request carries `User-Agent: pidgey-client-python/<version>`. The server reads it and logs
-the library as `python` with that version in its
-[send-request line](../api/endpoints/sending.md#send-request-log-line), for diagnostics only.
-
-> Folded from spec `docs/agents/specs/client-version-logging.md` by #404.
-
-### Retries
-
-`send` makes at most `max_retries + 1` attempts (3 by default), all with the same body bytes and
-`Idempotency-Key`. Which failures are retried follows the
-[decision order of the spec](../specs/python-client/errors-and-retry.md#retry-policy-and-idempotency-key):
-by default only transient failures that delivered nothing, and with `retry_ambiguous` also the
-transient ones that may have delivered. The wait before retry *n* (1-based) is
-`min(retry_delay * 2**(n-1), 8.0)` seconds, through `time.sleep`, with no jitter. No state of the
-loop is kept on the client, so sharing it across threads is unaffected.
-
-Deadlines:
-
-- Each attempt has its own `timeout` deadline, cut to the `total_timeout` deadline of the call when
-  that is sooner. The first attempt is always made.
-- No wait starts when the time left of `total_timeout` is less than **or equal to** the delay: the
-  attempt after it would have no time.
-- No retry starts when no time is left after the wait (an oversleep, or a `retry_delay` of `0`).
-
-Outcome:
-
-- The error raised is always the **last** attempt's, whether it is not retryable, the retries ran
-  out or `total_timeout` stopped the loop.
-- Its `possibly_sent` is `True` if **any** attempt may have delivered the message.
-- Its `__cause__` is that of the last attempt. Earlier errors and causes are dropped, not chained.
-
-Where the code differs from the letter of Node's `retry.js` or of the spec, with no difference in
-behaviour from the spec:
-
-- The backoff bounds `retry_delay` to 8 s and the exponent to 64 **before** the product, so no
-  accepted option (a huge `max_retries` or `retry_delay`) raises `OverflowError`; Node gets
-  `Infinity` and caps it.
-
-## Django backend
-
-The behaviour (settings, message mapping, address rule, refusals, sending, logging) is in the
-[Django backend spec](../specs/python-client/django.md). As built, beyond it:
-
-### Integration selector of the backend
-
-`EmailBackend` takes `integration` as a keyword argument only:
-`get_connection(integration="billing")`, passed as `connection=`, or the `OPTIONS` of a `MAILERS`
-entry on Django 6.1.
-
-- There is **no `PIDGEY_INTEGRATION` setting**, and no per-message selector.
-- It is passed to every `send` of the backend instance, every recipient of the fan-out included.
-  `None` sends no field.
-- A value that is not a `str` raises `ImproperlyConfigured` when the backend is built, even with
-  `fail_silently=True`.
-- It is an argument of each `send`, not a client option, so it is not part of the
-  [cache key](#shared-client): backends that differ only by selector share one client and its
-  connections.
-- With `fail_silently=True`, an `UNKNOWN_INTEGRATION` failure is logged like any other. The slug
-  is not logged.
-- The [minimum server version](#integration-selector) is that of the library.
-
-### Shared client
-
-Django builds a backend per `send_mail`, so a client per backend would pay a new connection for
-every email. Instead, backends that resolve the same options and token share one `PidgeyClient`
-per process, and its connections are reused across `send_mail` calls and backend instances.
-`send_messages` does not close them, `open()` returns `False` and `close()` does nothing.
-
-**Cache.** An LRU of 8 clients, in `django/_cache.py`:
-
-- A backend finds or builds its client when it is constructed. A hit becomes the most recently
-  used entry.
-- A missing client is built outside the lock and then added only if its key is still absent. When
-  another thread added one meanwhile, that one is used and the redundant client is closed.
-- Adding a ninth entry evicts the least recently used one and closes its client. A backend that
-  still holds it can go on sending, since a closed client stays usable.
-- Evicted and redundant clients are closed outside the lock, so closing a socket never stalls
-  other threads.
-- A refused configuration never creates an entry: each later backend raises
-  `ImproperlyConfigured` again. An unhashable option value is a miss, then refused the same way.
-- Fork safety: in a new process (another PID) the cache is replaced, lock included, before any
-  lock is taken. The inherited clients are dropped without `close()`, so the parent's connections
-  are left alone and a lock held at the fork cannot deadlock the child.
-
-**Key.** Every resolved option as a `(type, value)` pair, in a fixed order, then a digest of the
-token. An absent setting has its own marker.
-
-- The type is there because `True`, `1` and `1.0` are equal in Python: with bare values, a value
-  the constructor refuses could find the client of an accepted one.
-- The digest is `HMAC-SHA-256(salt, token)`, with a random salt per process. It keeps the raw
-  token out of the keys; it is not a secrecy control.
-- The token digested is the stripped one held in the library's `_Secret` wrapper, which is what
-  `token_digest` takes, so a padded and an unpadded form of a token share a client.
-- `token_digest` never raises. A value that is not a `str` is held, and digested, as `""`; a token
-  with a surrogate, which UTF-8 cannot encode, is digested with `surrogatepass`. Both then reach
-  the constructor, which refuses them, so the error is `ImproperlyConfigured` and no error report
-  quotes part of the token.
-
-**Equivalent options are not normalised**, on purpose. An absent setting and the same default
-written out, `5` and `5.0`, or `base_url` with and without a trailing slash give separate
-entries. Each client is correct for its options, so the only cost is a slot of the cache.
-
-### Token hygiene
-
-- `_client_for`, in `django/_settings.py`, is the only reader of `settings.PIDGEY_TOKEN`. It reads
-  it once per call, straight into a `_Secret`, so the value checked, digested and sent is the
-  same one.
-- No local variable of `_client_for` names the raw token, so its frame does not show it even with
-  `DEBUG=True`. It is also decorated with bare `@sensitive_variables()`, so with `DEBUG` off
-  Django's error reports hide all of its local variables.
-- The `PIDGEY_TOKEN` setting itself is cleansed by Django's `SafeExceptionReporterFilter`, by its
-  name, with no configuration.
-- Neither the backend nor a cache key holds the raw token. The cached clients hold it, each in
-  its `_Secret` wrapper, and `token_digest` reads it without binding it to a name. `repr(backend)`
-  shows no option values.
-
-### Settings and constructor
-
-- `PIDGEY_BASE_URL` and `PIDGEY_TOKEN` count as missing when absent, `None` or `""`.
-- A keyword override wins only when it is not `None`. A setting present as `None` is passed to the
-  library, which accepts it for `total_timeout` and refuses it for `timeout`.
-- Besides the overrides, the constructor takes `username` and `password` (only `None`, which
-  Django 5.2's `send_mail` always passes; a value is a `TypeError`), and `alias` and
-  `_ignore_unknown_kwargs` (what Django 6.1 passes for a `MAILERS` entry). It takes no `token`
-  and no `**kwargs`.
-- It sets `self.fail_silently` itself.
-
-### Mapping and logging
-
-- `bytes`, `bytearray` and `memoryview` bodies are decoded as UTF-8; invalid UTF-8 is refused.
-- A message without recipients is still checked.
-- The logged indexes are 0-based, and the recipient's is its position after deduplication.
-- No traceback or error message is logged. An error `code` that does not match `[A-Z0-9_]{1,64}`
-  is logged as `unrecognized`.
-
-### Tests
-
-In `clients/python/tests/unit/django/`, with Django configured once by its `conftest.py`, with an
-example `SECRET_KEY` (Django's safe-settings report refuses an empty one). An autouse fixture
-there gives each test an empty client cache. The `MAILERS` test is skipped below Django 6.1, and
-the test that really forks runs on POSIX only. The lazy import is tested in
-`tests/unit/test_django_import.py`, which needs no configured Django.
+**Compatibility.** `/v1` is additive-only, so an existing client keeps working; a new request
+field needs a client release. The `integration` selector needs
+[Pidgey 0.7.0 or later](python-library.md#integration-selector). When the API gains a field (the
+pending items of
+[email/message-scope.md](../email/message-scope.md#pending-decisions-future-scope)), the Django
+backend will map it natively instead of fanning out or refusing, which can be a visible change.
 
 ## Checks
 
@@ -278,6 +194,32 @@ works in temporary folders. It builds the sdist and the wheel and checks:
 - the wheel metadata: the `django` extra declaring `django>=5.2`, and no unconditional
   dependency.
 
+### Test approach
+
+- **Real HTTP, never mocked.** The unit tests run against a scripted `ThreadingHTTPServer`
+  (`tests/support/server.py`) on `127.0.0.1` with port `0`, which records every request; only a
+  real socket proves redirects, timeouts, drips, drops and connection reuse. TLS cases use a
+  `trustme` CA. No test calls a real external service.
+- **Layout.** `tests/unit/` mirrors the package module by module and is the only default
+  collection; `tests/integration/` is named explicitly by its runner.
+- **Time.** The client calls `time.sleep` and `time.monotonic` through the `time` module, so tests
+  spy on or fake them; per-attempt deadlines are tested in real time with sub-second values and
+  upper bounds only. `pytest-timeout` caps each test at 10 s.
+- **Coverage.** 100 % of lines and branches, unit run only. A `# pragma: no cover` carries its
+  reason on the same line.
+- **Django per Python version.** The development group pins Django 5.2 below Python 3.12 and 6.x
+  from 3.12, so the floor job tests Majora's line and the others the newest Django.
+
+### Python versions in CI
+
+The matrix is the floor (3.11, `cimg/python`), the house version (3.12,
+`darthjee/circleci_django`, the counterpart of the development image) and the newest stable
+minor (3.15, `cimg/python`), pinned by exact tag. Integration tests and the coverage upload run
+on the house version only. The newest tag moves to the next minor once `cimg/python` publishes
+it, together with the classifiers. Every check job, `release_checks` included, has no context and
+no publishing secret ([deployment/pipeline.md](../deployment/pipeline.md#check-jobs)).
+
+
 ## Package contents
 
 The wheel and the sdist must hold exactly the files the committed lists name.
@@ -307,13 +249,116 @@ rm -rf "$out"
 
 If an unexpected file appears, narrow the package contents instead of accepting it in the list.
 
+## Releases
+
+The reasons and rules of the release chain. The CircleCI side is described in
+[deployment/pipeline.md](../deployment/pipeline.md#pypi-publish-chain) and the procedures in
+[deployment/operations.md](../deployment/operations.md#release-the-python-client).
+
+### Publish mechanism
+
+Project-scoped PyPI **API tokens** used from CircleCI, one per index: `TESTPYPI_API_TOKEN` in the
+context `pidgey-testpypi` and `PYPI_API_TOKEN` in `pidgey-pypi`
+([variables](../deployment/variables.md#pypi-contexts)). Each publish job gets only its own, and
+the [publish script](#publishing) refuses to run when it can see the other one. Every release goes
+to TestPyPI first and to PyPI only if that succeeded. Nobody approves anything after the tag is
+pushed. There are no PEP 740 attestations
+([known gap](../deployment/known-gaps.md#python-packages-published-without-attestations)).
+
+Rejected: PyPI Trusted Publishing (it does not support CircleCI); a GitHub Actions publish
+workflow (a second CI system, splitting the release gate); manual `twine` uploads for every
+release (kept as the [emergency path](../deployment/operations.md#publish-a-python-client-release-manually));
+a human approval job (the npm chain has none, and the context restriction is the gate).
+
+### Release tag
+
+`pidgey-client-python-vX.Y.Z`, filter `/^pidgey-client-python-v\d+\.\d+\.\d+$/`. It carries the
+runtime because the npm library of the same name is released by `pidgey-client-vX.Y.Z`, and it
+matches neither the npm nor the deploy filters. Each package is released on its own.
+
+### Trigger and job chain
+
+Three tag-only jobs: `python_release_build` (no context, after every check job), then
+`python_publish_testpypi`, then `python_publish_pypi`
+([jobs](../deployment/pipeline.md#pypi-publish-chain)).
+
+- **Byte check.** The build job runs third-party code (the build backend) without a secret, while
+  the publish jobs hold one. So each publish job rebuilds from the checkout, with the token
+  removed from the environment, and requires byte-identical files.
+- **One shared executor**, the digest-pinned house image
+  ([release executor](../deployment/pipeline.md#release-executor)), which keeps that comparison
+  meaningful. It must keep providing Poetry 2, Python, `git` and `curl`.
+- **Build tools of the rebuild.** `poetry build` uses the `poetry-core` bundled with the image's
+  Poetry, not the one in `poetry.lock` (2.5.0, the version the images bundle; nothing enforces
+  the match). A bundled version outside the `>=2.0,<3` of `[build-system]` would make Poetry do
+  an isolated build, fetching an unlocked `poetry-core` inside the job that holds the token.
+
+### Partial-upload rule
+
+A version is two files, so an index can hold only part of it. The publish script reads
+`GET <json base>/pidgey-client/<version>/json` (`https://test.pypi.org/pypi` or
+`https://pypi.org/pypi`) and compares `urls[].filename` and `urls[].digests.sha256` with the
+files of `dist/`:
+
+| Answer | Outcome |
+| --- | --- |
+| `404` | Nothing is served: upload, then wait. |
+| `200`, every file served with the same digest | Nothing is uploaded or waited for. Success; on TestPyPI, outside a dry run, only if the [install check](#install-check) passes. |
+| `200`, a served file with another digest | Fail. |
+| `200`, a served filename missing from `dist/` | Fail. |
+| `200`, only some files served, all matching | Upload the missing ones (`twine upload --skip-existing`), then wait. |
+| Any other status, or JSON that does not parse | Fail. |
+
+Why: a check on the version alone would skip a partial upload forever on rerun.
+
+### Install check
+
+Run for TestPyPI only, never in a dry run. It installs the version from TestPyPI into a clean
+virtualenv, from a requirements file pinned to the `sha256` of the rebuilt wheel
+(`--require-hashes`, `--no-deps`, wheels only, pip isolated), and imports `pidgey_client` with
+`python3 -I`. The hash keeps another file added to that version from being installed. It also
+runs when everything was already served: files are uploaded before they are checked, so a rerun
+after a failed check or a wait timeout must not pass unverified and let PyPI be published.
+
+### Changelog and rollback
+
+`clients/python/CHANGELOG.md` has an empty `## Unreleased` heading, then `## X.Y.Z` or
+`## X.Y.Z - YYYY-MM-DD` entries. The build job fails without a heading for the tag version, and
+the [checks](#checks) require one for the current `pyproject.toml` version.
+
+A bad release is **yanked** and fixed forward with a patch, never deleted: PyPI never allows a
+filename to be reused. The exception is a secret leaked inside a file: delete the release and
+rotate the secret ([runbook](../deployment/operations.md#yank-a-python-client-release)).
+
+### Name reservation
+
+`pidgey-client 0.0.0`, a placeholder with no code, was uploaded by hand to TestPyPI and PyPI on
+2026-12-12 (#348) and yanked on PyPI, so `pip install pidgey-client` never resolves to it. Only an
+upload reserves a name, and the existing project is what allows project-scoped tokens before the
+first release. Deleting the account-wide token used for the upload, and confirming that both
+projects belong to the maintainer's 2FA account, have not been confirmed. No typo variants are
+registered.
+
+### First release (`0.1.0`)
+
+Not done. `0.1.0` is to be published **by CI**, not by hand: unlike npm, the placeholder lets the
+tokens exist before the first release. The version, the changelog entry and the merged release PR
+are in place. What remains, as the maintainer's steps in the
+[first PyPI publish checklist](../deployment/operations.md#first-pypi-publish):
+
+1. [Set up PyPI publishing](../deployment/operations.md#set-up-pypi-publishing): the two
+   project-scoped tokens in their restricted contexts, and no account-wide token left.
+2. With CI green, dry-run both indexes, then push `pidgey-client-python-v0.1.0` on the release
+   commit of `main`.
+3. Check that all three jobs are green, that `pip install pidgey-client==0.1.0` works and that
+   `0.0.0` stays yanked.
+
 ## Release scripts
 
 In `clients/scripts/`. The build and publish scripts are the bodies of the CircleCI
 [release jobs](#release-jobs), and also run locally; the [status script](#release-status) is run
-by hand only. The reasons behind the chain are in the
-[release spec](../specs/python-client/packaging.md#releases). A release tag is
-`pidgey-client-python-vX.Y.Z`, with no pre-, post- or dev-release.
+by hand only. The rules behind the chain are in [Releases](#releases), and the
+[release tag](#release-tag) is `pidgey-client-python-vX.Y.Z`.
 
 | Script | Does |
 | --- | --- |
@@ -328,7 +373,7 @@ by hand only. The reasons behind the chain are in the
 install, and is called as found on `PATH`. The build needs the development group too, for the
 smoke check's `poetry-core`; the publish needs only `release`. The builds themselves use the
 `poetry-core` bundled with Poetry, not the locked one
-([why it matters](../specs/python-client/packaging.md#trigger-and-job-chain)). Locally, from
+([why it matters](#trigger-and-job-chain)). Locally, from
 `clients/python/`:
 
 ```sh
@@ -347,8 +392,8 @@ has no context; each publish job uses only the context of its index (`pidgey-tes
 `pidgey-pypi`). The jobs, their executor and their installs are described in
 [PyPI publish chain](../deployment/pipeline.md#pypi-publish-chain).
 
-They have never run: no such tag has been pushed, and the two contexts and their tokens do not
-exist yet. The first release is #355.
+They have never run: no such tag has been pushed, and the two contexts and their tokens are
+still to be created ([First release](#first-release-010)).
 
 ### Commit time
 
@@ -371,7 +416,7 @@ The publish script, in order:
 2. A rebuild from the checkout ([git needed](#commit-time)), which must be byte-identical to
    `<dist_dir>`.
 3. The files the index already serves for the version are compared with `<dist_dir>`, by name and
-   `sha256` ([partial-upload rule](../specs/python-client/packaging.md#partial-upload-rule)): all
+   `sha256` ([partial-upload rule](#partial-upload-rule)): all
    served and equal means nothing is uploaded or waited for, and the run succeeds, on TestPyPI
    outside a dry run only if step 6 passes; a different digest, a served file that `<dist_dir>`
    lacks or an unexpected answer fails; otherwise the missing files are to be uploaded.
@@ -380,7 +425,7 @@ The publish script, in order:
 5. `twine upload --skip-existing`, then a wait until the index serves every file with its digest,
    polled every 10 s for at most 300 s (`PYTHON_RELEASE_WAIT_INTERVAL`,
    `PYTHON_RELEASE_WAIT_TIMEOUT`).
-6. On TestPyPI only, the [install check](../specs/python-client/packaging.md#install-check): the
+6. On TestPyPI only, the [install check](#install-check): the
    version is installed from there into a clean virtualenv, pinned to the `sha256` of the rebuilt
    wheel (`--require-hashes`, `--no-deps`), and imported, with `python3 -I`. It also runs when
    step 3 found everything served, so that a rerun after a failed install or a wait timeout does

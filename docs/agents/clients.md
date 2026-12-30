@@ -5,7 +5,7 @@ of `POST /v1/messages` only; the admin UI keeps its own cookie-authenticated cli
 ([frontend/layout.md](frontend/layout.md)), because mixing credentials on the admin UI's surface
 would break the disjoint-credentials rule.
 
-Why: without a client, every consumer hand-rolls the request body of `POST /v1/messages`, the
+There are Node.js and Python clients. Why: without a client, every consumer hand-rolls the request body of `POST /v1/messages`, the
 `Authorization: Bearer` header, the decoding of the success body and of the error envelope, and
 the decision of whether an `SMTP_*` failure may be retried. The clients consume the API contract
 as built in [api/endpoints/sending.md](api/endpoints/sending.md),
@@ -17,7 +17,9 @@ their types and contract spec come from the `/v1` OpenAPI document
 | --- | --- |
 | [nodejs.md](clients/nodejs.md) | The `pidgey-client` package: usage, surface (options, the cleartext rule, `send`, retry policy, `PidgeyError` and client-local codes, failure classification, forward compatibility), the generated types and the contract spec, scripts, coverage threshold, pack check, the pack smoke test, commands, CI job. |
 | [cli.md](clients/cli.md) | The `pidgey-cli` package and its `pidgey` command: surface (flags, token and URL, body and stdin, output, exit codes), source and specs layout, scripts, pack check, the dependency on the library and its range rules, commands, CI. |
-| [python.md](clients/python.md) | The Python `pidgey-client` package, the library core with retries and the optional Django email backend: status, modules, as-built details, checks, package contents, release scripts and jobs, CI job, integration tests, commands, link to its spec. |
+| [python.md](clients/python.md) | The Python `pidgey-client` package: release state, stack, modules, deviations from the Node client, versioning and breaking changes, checks, package contents, release mechanism, scripts and jobs, integration tests, commands. |
+| [python-library.md](clients/python-library.md) | The behaviour of the Python library: options, `send`, timeouts, cleartext rule and TLS, errors, failure classification, retries, token secrecy, connections. |
+| [python-django.md](clients/python-django.md) | The Django email backend of the Python client: settings, message mapping, sending, logging, shared client, token hygiene. |
 
 The `clients/` folder:
 
@@ -25,7 +27,7 @@ The `clients/` folder:
 | --- | --- | --- |
 | `clients/nodejs/` | The Node.js library `pidgey-client`. | Built: send, retries, errors, validation, the types generated from the OpenAPI document and the contract spec. |
 | `clients/cli/` | The command-line client `pidgey-cli`. | Built: the send flags, the token file and environment, the body and capped stdin, the output, the exit codes and SIGINT. |
-| `clients/python/` | The Python library `pidgey-client`. | Library core with retries and the Django email backend; not released. |
+| `clients/python/` | The Python library `pidgey-client`, with the optional Django email backend. | Built: send, retries, errors, the generated types, the Django backend and the release chain. `0.1.0` is [not on PyPI or TestPyPI](clients/python.md#first-release-010). |
 | `clients/scripts/` | Shared scripts. `checks.sh` runs the checks of every package; `pack_cli.sh` packs the CLI from a staging copy; `smoke_test.sh` is the pack smoke test; `python_checks.sh` runs the checks of the Python client; `integration.sh` runs the integration specs of the Node.js packages, with `integration_seed.mjs` and `integration_support.mjs`, and `python_integration.sh` runs the [Python integration tests](clients/python.md#integration-tests); `release_pack.sh`, `release_publish.sh` and `release_lib.sh` are the npm release scripts, `python_release_build.sh`, `python_release_publish.sh` and `python_release_lib.sh` are the [Python release scripts](clients/python.md#release-scripts), with `test/python_release_scripts_test.sh`, `python_smoke_test.sh` is the build smoke check of the Python client, `trust_setup.sh` sets up npm trusted publishing (OIDC mode) and `test/release_scripts_test.sh` tests the publish script, in token and OIDC mode, and the trust setup script ([Releases](#releases)). | Built. |
 
 The package folders are independent: there is no workspace tooling and no `package.json` at
@@ -35,21 +37,25 @@ Two packages, not one: a single package carrying the library and the `pidgey` bi
 because library consumers would install CLI code they do not use; two packages keep ownership
 and releases separate.
 
-**Names.** Both packages are unscoped. The unscoped name `pidgey` belongs to an unrelated
+**Names.** Both npm packages are unscoped. The unscoped name `pidgey` belongs to an unrelated
 library (an event emitter with no `bin`), so only the CLI's package name differs from its
-command; the command does not clash.
+command; the command does not clash. The Python package has the same name as the npm library,
+`pidgey-client` ([python.md](clients/python.md#stack)).
 
 ## Scope
 
 Out of scope (non-goals of the clients):
 
-- **Other languages.** Ruby, Python, PHP or any other client is a separate, future issue, living
-  in its own folder under `clients/`.
+- **Other languages.** Beyond Node.js and Python, a Ruby, PHP or any other client is a separate,
+  future issue, living in its own folder under `clients/`.
+- **Python command line and async API.** See [python.md](clients/python.md#scope).
 - **Browser target.** No browser build, bundle or browser test run. The library uses no
   Node-only API beyond `fetch` and `AbortSignal`, so a later browser target needs no rewrite.
 - **CLI Docker image or standalone binaries.** The CLI is distributed only as an npm package.
 - **Admin API.** No organization, user, API-token or SMTP-connection management: those routes
   are cookie-session only, and the OpenAPI document covers `/v1` only.
+- **Changes in consumer projects.** Wiring a client into an application happens in that
+  application's repository.
 - **Future message fields.** Multiple recipients, `cc`/`bcc`, `reply_to`, custom headers, `from`
   override, attachments and templates (the pending items of
   [email/message-scope.md](email/message-scope.md#pending-decisions-future-scope)). The clients
@@ -59,6 +65,10 @@ Docs and examples of the clients use placeholder tokens (`pdg_example…`) and `
 only.
 
 ## Stack
+
+This section and [Node.js version](#nodejs-version) are about the two Node.js packages. The
+Python client's stack (Python 3.11 or later, `http.client`, zero runtime dependencies, Poetry,
+ruff, mypy, pytest) is in [python.md](clients/python.md#stack).
 
 - **Plain JavaScript, ESM only:** `"type": "module"`, an `exports` map, no CommonJS build.
   CommonJS consumers use `require(esm)` on a supported Node.js ([Node.js version](#nodejs-version)).
@@ -119,7 +129,11 @@ The release jobs run on another image (Node.js 24, for npm 11), which is not the
 
 ## Checks
 
-`clients/scripts/checks.sh` is the single entry point of the checks. It takes no argument and
+The Python client has its own entry point, `clients/scripts/python_checks.sh`, run by
+`make clients-python-checks` (part of `make tests`) and by the CircleCI job
+`clients_python_checks` on Python 3.11, 3.12 and 3.15 ([python.md](clients/python.md#checks)).
+
+For the Node.js packages, `clients/scripts/checks.sh` is the single entry point of the checks. It takes no argument and
 can be called from any working directory. It loops over the package list `nodejs cli`, in this
 order because the CLI consumes the library, and for each package runs, stopping at the first
 failure:
@@ -167,6 +181,10 @@ only, while CI also runs the floor version ([nodejs.md](clients/nodejs.md#ci)). 
 that the working tree is unchanged after the checks, which proves no pack touched it.
 
 ## Testing approach
+
+The Python client follows the same approach (real HTTP against a local server, 100 % coverage, a
+build smoke check, integration tests against a real Pidgey) with pytest
+([python.md](clients/python.md#test-approach)). The points below are the Node.js ones.
 
 - **Real `fetch`, local server.** The unit specs exercise HTTP with real `fetch` against an
   in-process `node:http` server started per spec (`specs/support/TestServer.js` in each
@@ -216,8 +234,8 @@ built with `allowInsecureHttp` / `--allow-insecure-http` (`allow_insecure_http=T
 because the stack is plain HTTP on a non-loopback host.
 
 The Python library has its own tests in `clients/python/tests/integration/`, against the same
-stack: the cases above except the two that name an integration (the client has no `integration`
-argument), and one Django `send_mail` through its email backend. They seed their own fixtures,
+stack: the cases above, the integration selector ones included, and one Django `send_mail`
+through its email backend. They seed their own fixtures,
 so they share neither the Node seed nor its tokens
 ([python.md](clients/python.md#integration-tests)).
 
@@ -265,6 +283,12 @@ the 100 % threshold or the Codacy upload. For the Python tests, see
 [python.md](clients/python.md#integration-tests).
 
 ## Releases
+
+The Python client is released to PyPI by the tag `pidgey-client-python-vX.Y.Z`, with TestPyPI
+first ([python.md](clients/python.md#releases),
+[deployment/pipeline.md](deployment/pipeline.md#pypi-publish-chain)). Its `0.1.0` is
+[not on PyPI or TestPyPI](clients/python.md#first-release-010). The rest of this section is about
+the npm packages.
 
 State on 2026-11-30:
 
@@ -374,6 +398,11 @@ within npm's 72-hour window, together with rotating that secret
 
 ## Versioning
 
+This section and [Supply chain](#supply-chain) are about the npm packages; the Python client
+follows the same `0.x` rules, with its own
+[breaking-change list](clients/python.md#versioning-and-breaking-changes) and no runtime
+dependency.
+
 - The first release is `0.1.0` for both packages. While on `0.x`, semver's `0.x` rules apply: a
   breaking change bumps the **minor** (`0.1.x` to `0.2.0`), anything else bumps the patch.
   Moving to `1.0.0` is a later, explicit decision.
@@ -455,12 +484,16 @@ variable for `--allow-insecure-http`, or a `--max-body-size` flag); documentatio
 | --- | --- |
 | `nodejs` | `clients/nodejs/`. |
 | `cli` | `clients/cli/`. |
+| `python` | `clients/python/`, the Django backend included, and the guide `docs/guides/pidgey-python/`. |
 | `infra` | `clients/scripts/` (including the pack script, the smoke test, the integration scripts, the release scripts, the trust setup and the release script tests), the `clients` compose service (with its `source/openapi` mount), the `integration_app` compose service, the `make` targets and the CI jobs. |
 | `product-owner` | These docs. |
 
 The agent `cli` is named like its folder `clients/cli/`, so the ownership rule is unambiguous;
 the library folder `clients/nodejs/` names the runtime and leaves room for other runtimes under
-`clients/`.
+`clients/`. A change needed in another package goes through `architect`. A behaviour change meant
+for both libraries is one PR, and a `/v1` OpenAPI change regenerates the types of both in the same
+PR. `security` is consulted before any dependency is added, and `email` for the Django backend's
+message mapping.
 
 ## Still to come
 
@@ -471,4 +504,6 @@ the library folder `clients/nodejs/` names the runtime and leaves room for other
   the one-time setup of the trusted publishers
   ([checklist](deployment/operations.md#first-trusted-publish));
 - publishing only with OIDC before npm removes token publishing in January 2027, which closes
-  the [token-mode gap](deployment/known-gaps.md#npm-token-mode-stores-a-long-lived-secret).
+  the [token-mode gap](deployment/known-gaps.md#npm-token-mode-stores-a-long-lived-secret);
+- the first release of the Python client, `0.1.0`
+  ([python.md](clients/python.md#first-release-010)).
