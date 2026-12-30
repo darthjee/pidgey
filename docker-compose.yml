@@ -149,7 +149,7 @@ services:
       - ./docker_volumes/clients_cli_node_modules:/home/node/app/clients/cli/node_modules
 
   # One-off service for the Python client under clients/python/ (see
-  # docs/agents/specs/python-client/development.md). Run it with `make clients-python-checks`;
+  # docs/agents/clients/python.md#stack). Run it with `make clients-python-checks`;
   # `make clients-integration` also runs its integration tests here.
   clients_python:
     image: darthjee/django:0.2.0

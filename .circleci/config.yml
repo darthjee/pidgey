@@ -251,7 +251,7 @@ jobs:
 
   # Checks of the Python client on the floor (3.11, stock cimg/python), house
   # (3.12, darthjee/circleci_django) and newest (3.15, stock cimg/python)
-  # versions (docs/agents/specs/python-client/testing.md#ci). Coverage is
+  # versions (docs/agents/clients/python.md#python-versions-in-ci). Coverage is
   # uploaded once, from the house image only.
   clients_python_checks:
     parameters:
