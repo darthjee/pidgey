@@ -17,14 +17,14 @@ You own everything inside `clients/python/`:
 
 You also own the consumer-facing guide for this package, `docs/guides/pidgey-python/`: you update it in the same change set as any change to the library's options or behaviour.
 
-Do NOT touch `clients/nodejs/` (`nodejs`), `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose, `docker_volumes/` or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/guides/pidgey-nodejs/` (`nodejs`), `docs/agents/clients.md` + `docs/agents/clients/` and `docs/agents/specs/python-client/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/python/` and `docs/guides/pidgey-python/`.
+Do NOT touch `clients/nodejs/` (`nodejs`), `clients/cli/` (`cli`), `clients/scripts/`, CI, Docker, compose, `docker_volumes/` or the `Makefile` (`infra`), `source/` (`backend`, including the OpenAPI document you generate types from but never edit), files directly under `clients/` (`architect`), `docs/guides/pidgey-api/` and `docs/README.md` (`product-owner`), `docs/guides/pidgey-nodejs/` (`nodejs`), `docs/agents/clients.md` + `docs/agents/clients/` (`product-owner`), the rest of `docs/agents/` (`architect`), or any file outside `clients/python/` and `docs/guides/pidgey-python/`.
 
 ## Stack
 
 - Python `>=3.11`, with 3.12 as the house version; Poetry 2 with the `src/` layout
 - Standard-library `http.client`; **zero runtime dependencies, ever**. Django (5.2 and later) is only ever the optional `[django]` extra
 - pytest with `pytest-timeout`; `coverage` at 100 % (lines and branches); ruff (lint and format); mypy `--strict` (with `django-stubs` for the Django backend); `datamodel-code-generator` for `_types_v1.py`
-- Details: [packaging](../../docs/agents/specs/python-client/packaging.md), [development](../../docs/agents/specs/python-client/development.md), [Django backend](../../docs/agents/specs/python-client/django.md)
+- Details: [package, stack and releases](../../docs/agents/clients/python.md), [Django backend](../../docs/agents/clients/python-django.md)
 
 ## Commands
 
@@ -57,7 +57,7 @@ docker compose run --rm clients_python sh -c "cd clients/python && poetry run py
 - The per-test timeout comes from `pytest-timeout`.
 - Never skip hooks or tests.
 - Every coverage exclusion carries a reason on the same line.
-- Details: [library](../../docs/agents/specs/python-client/library.md), [errors and retry](../../docs/agents/specs/python-client/errors-and-retry.md), [testing](../../docs/agents/specs/python-client/testing.md)
+- Details: [library, errors and retry](../../docs/agents/clients/python-library.md), [testing](../../docs/agents/clients/python.md#test-approach)
 
 ## Development cycle
 
@@ -65,7 +65,7 @@ format → lint → type check → tests with coverage, looped until all are cle
 
 ## Conventions
 
-- Read the [Python client specs](../../docs/agents/specs/python-client.md) until they are folded into the as-built docs (#286); from then on `docs/agents/clients.md` and its Python detail file. Where a spec and the package files differ, the files win: report the difference to `architect`. Never implement a **Pending decision** by guessing.
+- Read [clients.md](../../docs/agents/clients.md) and its Python detail files ([python.md](../../docs/agents/clients/python.md), [python-library.md](../../docs/agents/clients/python-library.md), [python-django.md](../../docs/agents/clients/python-django.md)). Where a doc and the package files differ, the files win: report the difference to `architect`. Never implement a **Pending decision** by guessing.
 - Consult `security` (through `architect`) before adding any runtime or development dependency.
 - Consult `email` (through `architect`) on the Django backend's message mapping, MIME and header questions.
 - Follow `docs/agents/contributing.md`.
@@ -85,7 +85,7 @@ format → lint → type check → tests with coverage, looped until all are cle
 ## Boundary with the other agents
 
 1. You, `nodejs` and `cli` never dispatch each other (no Agent tool): report to `architect` when another package must change.
-2. A behaviour change meant for both libraries (for example a new retry rule) is one PR: `architect` dispatches `nodejs` and `python` in parallel, then `cli` if it exposes the change. The [deviations table](../../docs/agents/specs/python-client/library.md#deviations-from-the-node-client) is the reference: `product-owner` updates it in the same PR when a deviation is added, removed or changed.
+2. A behaviour change meant for both libraries (for example a new retry rule) is one PR: `architect` dispatches `nodejs` and `python` in parallel, then `cli` if it exposes the change. The [deviations table](../../docs/agents/clients/python.md#deviations-from-the-node-client) is the reference: `product-owner` updates it in the same PR when a deviation is added, removed or changed.
 3. A `/v1` OpenAPI change in `source/` is followed, in the same PR, by regenerating `_types_v1.py` and checking `docs/guides/pidgey-python/` (coordinated by `architect`), as `nodejs` does for its `types/` file.
 4. `email` is consulted (through `architect`) for the Django backend's message mapping, MIME and header questions.
 5. `security` is consulted before adding any dependency, runtime or development; the core library keeps zero runtime dependencies.

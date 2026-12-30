@@ -50,7 +50,7 @@ When a task spans multiple agents:
 Client work (`clients/`) is never routed to `backend` or `frontend`:
 
 - A change spanning the Node library and the CLI is one PR: dispatch `nodejs` first, then `cli` (the CLI consumes the library's public API); `product-owner` updates both as-built docs in the same PR.
-- A behaviour change meant for both libraries (Node.js and Python) is one PR: dispatch `nodejs` and `python` in parallel (they are independent), then `cli` if it exposes the change; `product-owner` updates the as-built docs and the [deviations table](../../docs/agents/specs/python-client/library.md#deviations-from-the-node-client) in the same PR.
+- A behaviour change meant for both libraries (Node.js and Python) is one PR: dispatch `nodejs` and `python` in parallel (they are independent), then `cli` if it exposes the change; `product-owner` updates the as-built docs and the [deviations table](../../docs/agents/clients/python.md#deviations-from-the-node-client) in the same PR.
 - A `/v1` OpenAPI change by `backend` is followed, in the same PR, by `nodejs` regenerating the committed `types/` file, by `product-owner` updating the API guide (`docs/guides/pidgey-api/`) when the public surface changes, by `nodejs` checking its client guide (`docs/guides/pidgey-nodejs/`), and by `python` regenerating `_types_v1.py` in `clients/python/` and checking its client guide (`docs/guides/pidgey-python/`).
 - When `cli` reports that it needs a library change, route it to `nodejs`; `nodejs`, `cli` and `python` never dispatch each other, so a change one of them needs in another package is reported to `architect`.
 - Consult `email` for the Django backend's message mapping, MIME and header questions.

@@ -140,7 +140,7 @@ to trusted publishing (#266).
 ## PyPI publishing from CI not exercised yet
 
 The [PyPI publish chain](pipeline.md#pypi-publish-chain) has never run: its jobs run only on a
-release tag, the spec allows no pre-release version to rehearse with, and the contexts and tokens
+release tag, releases are plain `X.Y.Z`, so there is no pre-release version to rehearse with, and the contexts and tokens
 do not exist yet. Only config validation, dry runs of the job commands in the release image and
 the script tests against a faked index and `twine` cover it.
 
@@ -156,7 +156,7 @@ The wheel and the sdist are published without PEP 740 attestations, so a consume
 that they were built from a commit of this repository, the counterpart of
 [npm provenance](#npm-packages-published-without-provenance). PyPI accepts attestations only
 through Trusted Publishing, which does not support CircleCI
-([spec](../specs/python-client/packaging.md#publish-mechanism)).
+([publish mechanism](../clients/python.md#publish-mechanism)).
 
 The same limit means CI stores two long-lived, project-scoped tokens: a leaked `PYPI_API_TOKEN`
 can publish any new version of `pidgey-client`, from anywhere, until it is revoked. That is the

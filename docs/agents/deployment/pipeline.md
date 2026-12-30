@@ -357,7 +357,7 @@ placeholder is on PyPI, and the first release is #355 (see
 
 There is one mode only: a project-scoped API token per index, since PyPI Trusted Publishing does
 not support CircleCI
-([spec](../specs/python-client/packaging.md#publish-mechanism)). No human approves a publish: a
+([publish mechanism](../clients/python.md#publish-mechanism)). No human approves a publish: a
 release is "merge the release PR, push the tag".
 
 | Job | Context | Requires | What it does |
@@ -380,10 +380,14 @@ jobs set `no_output_timeout: 20m`, above the script's two 300 s waits.
 All three jobs run on the executor `python-release`: the house image
 `darthjee/circleci_django:0.2.0`, pinned by its multi-arch index digest in
 `.circleci/config.yml`, as the `circleci` user (Python 3.12, Poetry 2.5.1; decided in #285, see
-the [spec](../specs/python-client/packaging.md#trigger-and-job-chain)).
+[trigger and job chain](../clients/python.md#trigger-and-job-chain)).
 
 - One shared executor is what makes the [byte check](#python-publish-script) meaningful:
   `poetry build` uses the `poetry-core` bundled with the image's Poetry.
+- The image must keep providing Poetry 2, Python, `git` and `curl`, and its Poetry must bundle a
+  `poetry-core` within `>=2.0,<3`. Outside that range `poetry build` does an isolated build, which
+  fetches an unlocked `poetry-core` inside the job that holds the token. The lock pins
+  `poetry-core` 2.5.0 for the smoke check, but nothing enforces that it matches the bundled one.
 - Rejected: a stock `cimg/python` image, a second toolchain to track.
 - A bump of the house image changes, in the same PR, the executor's tag and digest, the
   `darthjee/circleci_django` entry of the [`clients_python_checks`](#check-jobs) matrix (not
@@ -414,7 +418,7 @@ built wheel and sdist pass `twine check --strict` and hold exactly the files of
 4. asks the index which files of the version it serves. **All served** with matching digests: a
    success with nothing uploaded. **Some missing:** those are uploaded, which is how a rerun
    completes a partial upload. A different digest, or a served file that was not built, fails the
-   job (see the [partial-upload rule](../specs/python-client/packaging.md#partial-upload-rule));
+   job (see the [partial-upload rule](../clients/python.md#partial-upload-rule));
 5. uploads with `twine upload --skip-existing`, the token reaching that command only, as
    `TWINE_PASSWORD`;
 6. polls every 10 s, for up to 300 s, until the index serves every file;
@@ -440,7 +444,10 @@ own cleanup cannot erase it from the environment the step was started with
   `twine` runs;
 - `poetry sync --only release` also installs the project itself, the repository's own code, with
   the image's `poetry-core`;
-- the build job, which installs the development group, has no context.
+- the build job, which installs the development group, has no context;
+- the scripts run with the virtualenv's `bin` on `PATH`, not through `poetry run`: the script's
+  `unset` of a token does not erase it from the environment it was started with, so no `poetry`
+  process is left as one more holder.
 
 The publish jobs have no `serial-group`: each version has its own file names, and two runs for
 one version are covered by the partial-upload rule and `--skip-existing`.
@@ -533,7 +540,7 @@ the maintainer with the first release (#355, see
   Only pipelines on Python client release tags get the context, and an SSH rerun, which would
   give a shell with the token, does not.
 
-The spec also restricts them to the maintainer. A security group would do that, but security
+They are also meant to be restricted to the maintainer. A security group would do that, but security
 groups are not available on the CircleCI free plan, so it rests on who can push a release tag
 (see [Who can publish](#who-can-publish)).
 
