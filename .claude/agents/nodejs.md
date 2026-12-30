@@ -74,6 +74,6 @@ lint → typecheck → coverage, looped until all three are clean. Never conside
 ## Boundary with `python`
 
 1. Neither agent dispatches the other (no Agent tool): report to `architect` when the Python package must change.
-2. A behaviour change meant for both libraries is one PR: `architect` dispatches `nodejs` and `python` in parallel (then `cli` if it exposes the change), and `product-owner` updates the [deviations table](../../docs/agents/specs/python-client/library.md#deviations-from-the-node-client) in the same PR when a deviation is added, removed or changed.
+2. A behaviour change meant for both libraries is one PR: `architect` dispatches `nodejs` and `python` in parallel (then `cli` if it exposes the change), and `product-owner` updates the [deviations table](../../docs/agents/clients/python.md#deviations-from-the-node-client) in the same PR when a deviation is added, removed or changed.
 3. A `/v1` OpenAPI change in `source/` regenerates both `types/` (yours) and `_types_v1.py` (`python`) in the same PR.
 4. Releases are independent: each package has its own tag and release cycle.

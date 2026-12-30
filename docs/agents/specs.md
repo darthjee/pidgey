@@ -17,7 +17,7 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 | [email](email.md) | SMTP connections, synchronous send flow, message scope, failure handling. |
 | [api](api.md) | JSON API v1 surface, token authentication and scopes, conventions. |
 | [frontend](frontend.md) | React admin UI stack, layout, client layer, screens, build. |
-| [clients](clients.md) | Client libraries under `clients/`: the `pidgey-client` Node.js package and the `pidgey-cli` command, their checks, the pack smoke test, CI job and npm releases. |
+| [clients](clients.md) | Client libraries under `clients/`: the `pidgey-client` Node.js package, the `pidgey-cli` command and the `pidgey-client` Python package (with its Django email backend), their checks, CI jobs and npm and PyPI releases. |
 | [contributing](contributing.md) | Commit, PR and code-organization rules, plus testing, linting and definition of done in [contributing/testing.md](contributing/testing.md). |
 | [deployment](deployment.md) | The production deployment as implemented: pipeline, variables, server, operations, known gaps. |
 
@@ -26,9 +26,10 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 Features not built yet. Each spec is temporary: it is removed, with its row, once the as-built
 docs of its area cover it.
 
+No spec is open.
+
 | Spec | Status | Purpose |
 | --- | --- | --- |
-| [python-client](specs/python-client.md) | — | Python library for `POST /v1/messages` with an optional Django email backend, published on PyPI (epic #271). Library core, retries, Django backend, integration tests, release scripts, changelog, smoke check, CircleCI release jobs and the backend's shared client cache and token hygiene (#363) built ([clients/python.md](clients/python.md)); not released yet (the release jobs have never run; first release #355); no decision is pending. |
 
 ## Conventions
 
