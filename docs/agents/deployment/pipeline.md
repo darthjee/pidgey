@@ -363,8 +363,8 @@ release is "merge the release PR, push the tag".
 | Job | Context | Requires | What it does |
 | --- | --- | --- | --- |
 | `python_release_build` | None | `backend_checks`, `backend_tests`, `frontend_checks`, `clients_checks` and `clients_python_checks` (every instance of both matrices), `clients_integration` | `poetry sync --with release`, then `clients/scripts/python_release_build.sh "$CIRCLE_TAG" release`, then persists `release/` (the wheel and the sdist) to the workspace. |
-| `python_publish_testpypi` | `pidgey-testpypi` | `python_release_build` | Checks out the repository, attaches the workspace at `/tmp/workspace` (outside the checkout), runs `poetry sync --only release`, unsets `PYPI_API_TOKEN` in the publish step (so a project-level PyPI token does not conflict), then runs `clients/scripts/python_release_publish.sh --index testpypi "$CIRCLE_TAG" /tmp/workspace/release`. |
-| `python_publish_pypi` | `pidgey-pypi` | `python_publish_testpypi` | The same with `--index pypi`, without unsetting `PYPI_API_TOKEN`. |
+| `python_publish_testpypi` | `pidgey-testpypi` | `python_release_build` | Checks out the repository, attaches the workspace at `/tmp/workspace` (outside the checkout), runs `poetry sync --only release`, unsets `PYPI_API_TOKEN` in the publish step (so a project-level PyPI token does not conflict; see the next row for the other direction), then runs `clients/scripts/python_release_publish.sh --index testpypi "$CIRCLE_TAG" /tmp/workspace/release`. |
+| `python_publish_pypi` | `pidgey-pypi` | `python_publish_testpypi` | The same with `--index pypi`, unsetting `TESTPYPI_API_TOKEN` instead (so a project-level TestPyPI token does not conflict). |
 
 The two publish entries use one job definition, `python_publish`, with an `index` parameter
 (`testpypi` or `pypi`), so both indexes run identical steps. PyPI is published only after
@@ -410,9 +410,10 @@ built wheel and sdist pass `twine check --strict` and hold exactly the files of
 
 1. fails if the **other** index's token variable is set, even to an empty value, and (outside a
    dry run) if the selected one is unset or empty; then removes both from its environment,
-   keeping the selected token in a shell variable that is not exported. The TestPyPI CI step
-   first unsets `PYPI_API_TOKEN`, allowing that variable to be configured at project level for
-   the later PyPI publish job;
+   keeping the selected token in a shell variable that is not exported. The CI publish step
+   first unsets the other index's variable (`PYPI_API_TOKEN` for TestPyPI,
+   `TESTPYPI_API_TOKEN` for PyPI), so a token configured at project level does not make the
+   script fail;
 2. checks the tag version against `pyproject.toml`, and that `<dist_dir>` holds exactly the
    wheel and the sdist;
 3. **byte check:** builds the checkout again and fails, publishing nothing, unless both files are
@@ -469,9 +470,9 @@ one version are covered by the partial-upload rule and `--skip-existing`.
   holds either no variable (OIDC mode) or `NPM_TOKEN` (token mode). They install nothing and run
   no package lifecycle script; they run the committed release scripts and the tools of the image.
 - **Python publish jobs** (`python_publish_testpypi`, `python_publish_pypi`) each use the context
-  of their own index, which holds one PyPI token. The TestPyPI publish step unsets any ambient
-  `PYPI_API_TOKEN` before invoking the script, so a project-level PyPI token does not conflict
-  with the TestPyPI token. Unlike the npm jobs these jobs install third-party code, the locked
+  of their own index, which holds one PyPI token. Each publish step unsets any ambient token of
+  the other index before invoking the script, so a project-level token does not conflict with
+  the selected one. Unlike the npm jobs these jobs install third-party code, the locked
   `twine` and its dependencies (see [What holds the token](#what-holds-the-token)).
 
 Why: third-party code never runs next to the deploy key, or in a job that can publish to npm,
