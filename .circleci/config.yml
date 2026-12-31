@@ -486,10 +486,13 @@ jobs:
           # check for 300 s.
           no_output_timeout: 20m
           command: |
-            # PYPI_API_TOKEN may be configured as a project-level variable for
-            # the PyPI release. The TestPyPI script rejects the other index's
-            # token, so remove it from this step before invoking the script.
+            # The publish script rejects the other index's token, even when
+            # empty, and either token may also be configured as a project-level
+            # variable. Remove the other index's token from this step before
+            # invoking the script: PYPI_API_TOKEN for TestPyPI and
+            # TESTPYPI_API_TOKEN for PyPI.
             if [ "<< parameters.index >>" = testpypi ]; then unset PYPI_API_TOKEN; fi
+            if [ "<< parameters.index >>" = pypi ]; then unset TESTPYPI_API_TOKEN; fi
             venv="$(poetry -C clients/python env info --path)"
             PATH="${venv}/bin:${PATH}" clients/scripts/python_release_publish.sh --index << parameters.index >> "$CIRCLE_TAG" /tmp/workspace/release
 
