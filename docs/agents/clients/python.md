@@ -260,10 +260,10 @@ The reasons and rules of the release chain. The CircleCI side is described in
 Project-scoped PyPI **API tokens** used from CircleCI, one per index: `TESTPYPI_API_TOKEN` in the
 context `pidgey-testpypi` and `PYPI_API_TOKEN` in `pidgey-pypi`
 ([variables](../deployment/variables.md#pypi-contexts)). Each context supplies its index's token.
-The TestPyPI publish step additionally unsets `PYPI_API_TOKEN` before invoking the
-[publish script](#publishing), so a project-level `PYPI_API_TOKEN` can be used by the later PyPI
-publish without conflicting with TestPyPI's token. The script still refuses to run when it can
-see the other index's token. Every release goes to TestPyPI first and to PyPI only if that
+Each publish step also unsets the other index's variable (`PYPI_API_TOKEN` for TestPyPI,
+`TESTPYPI_API_TOKEN` for PyPI) before invoking the [publish script](#publishing), so a token
+configured at project level does not make the release fail. The script still refuses to run when
+it can see the other index's token. Every release goes to TestPyPI first and to PyPI only if that
 succeeded. Nobody approves anything after the tag is pushed. There are no PEP 740 attestations
 ([known gap](../deployment/known-gaps.md#python-packages-published-without-attestations)).
 
@@ -391,9 +391,9 @@ poetry run ../scripts/python_release_publish.sh --dry-run --index testpypi <tag>
 Pushing a `pidgey-client-python-vX.Y.Z` tag runs, after every check job,
 `python_release_build`, then `python_publish_testpypi`, then `python_publish_pypi`. The build job
 has no context; each publish job uses the context of its index (`pidgey-testpypi` or
-`pidgey-pypi`). The TestPyPI publish step unsets `PYPI_API_TOKEN` before running the publish
-script; the PyPI publish step leaves it available. The jobs, their executor and their installs
-are described in [PyPI publish chain](../deployment/pipeline.md#pypi-publish-chain).
+`pidgey-pypi`). Each publish step unsets the other index's token variable before running the
+publish script. The jobs, their executor and their installs are described in
+[PyPI publish chain](../deployment/pipeline.md#pypi-publish-chain).
 
 They have never run: no such tag has been pushed, and the two contexts and their tokens are
 still to be created ([First release](#first-release-010)).
