@@ -119,8 +119,9 @@ release is `0.1.0`. On `0.x`, a breaking change bumps the **minor** and anything
 patch; moving to `1.0.0` is a later, explicit decision. Versions are plain `X.Y.Z`, with no pre-,
 post- or dev-releases. The version is static in `[project] version`, independent of the npm
 library and of the backend, and `__version__` in `_version.py` is kept equal to it by a test.
-`scripts/bump-version.sh` does not cover the Python client: both files and the changelog heading
-are edited by hand.
+Bump with `scripts/bump-version.sh python-client [X.Y.Z]` rather than by hand
+([what it updates](../clients.md#versioning)). `scripts/release.sh` does not handle the Python
+client.
 
 | | Changes |
 | --- | --- |
