@@ -414,6 +414,10 @@ dependency.
 - Bump with `scripts/bump-version.sh cli [X.Y.Z]` or `scripts/bump-version.sh nodejs-client
   [X.Y.Z]` rather than by hand: besides `package.json`, it updates the `VERSION` constant, the
   changelog heading and the CLI's lockfile entry for the library.
+- The Python client is bumped with `scripts/bump-version.sh python-client [X.Y.Z]`, which has no
+  `package.json` or CLI lockfile to update: under `clients/python/`, it changes `version` in
+  `pyproject.toml`, `__version__` in `_version.py` and the `CHANGELOG.md` heading. Without a
+  version, it takes the next patch of the `pyproject.toml` version.
 
 ### What is breaking
 
