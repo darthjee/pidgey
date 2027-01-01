@@ -787,10 +787,11 @@ the first release (#355). The name reservation that creates the project is done.
 CI publishes a release. After the tag is pushed there is nothing to approve. The first one also
 follows [First PyPI publish](#first-pypi-publish).
 
-1. **Release PR:** bump the version in `clients/python/pyproject.toml` and in
-   `clients/python/src/pidgey_client/_version.py`, and add its `## X.Y.Z` heading (optionally
-   `## X.Y.Z - YYYY-MM-DD`) to `clients/python/CHANGELOG.md`. All three are needed:
-   `scripts/bump-version.sh` does not cover the Python client.
+1. **Release PR:** on a branch, run `scripts/bump-version.sh python-client [X.Y.Z]` (without a
+   version, the next patch). It sets the version in `clients/python/pyproject.toml` and in
+   `clients/python/src/pidgey_client/_version.py`, and adds the `## X.Y.Z` heading to
+   `clients/python/CHANGELOG.md` (the date, `## X.Y.Z - YYYY-MM-DD`, is optional and added by
+   hand). `scripts/release.sh` does not handle the Python client.
 2. After the merge, check that CI is green on `main`, then tag the merge commit and push the tag:
 
    ```bash
