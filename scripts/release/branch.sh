@@ -14,6 +14,7 @@ default_version() {
   case "$1" in
     project) project_default_version ;;
     nodejs-client) nodejs_client_default_version ;;
+    python-client) python_client_default_version ;;
     cli) cli_default_version ;;
   esac
 }
@@ -45,6 +46,9 @@ resolve_versions() {
   fi
   if [[ "$RELEASE_NODEJS_CLIENT" == "true" ]]; then
     NODEJS_CLIENT_VERSION="$(resolve_version nodejs-client "$NODEJS_CLIENT_VERSION")" || exit 1
+  fi
+  if [[ "$RELEASE_PYTHON_CLIENT" == "true" ]]; then
+    PYTHON_CLIENT_VERSION="$(resolve_version python-client "$PYTHON_CLIENT_VERSION")" || exit 1
   fi
   if [[ "$RELEASE_CLI" == "true" ]]; then
     CLI_VERSION="$(resolve_version cli "$CLI_VERSION")" || exit 1
@@ -112,6 +116,9 @@ bump_targets() {
       nodejs-client)
         "$ROOT/scripts/bump-version.sh" nodejs-client "$NODEJS_CLIENT_VERSION"
         ;;
+      python-client)
+        "$ROOT/scripts/bump-version.sh" python-client "$PYTHON_CLIENT_VERSION"
+        ;;
       cli)
         "$ROOT/scripts/bump-version.sh" cli "$CLI_VERSION"
         ;;
@@ -127,6 +134,7 @@ release_message() {
     case "$target" in
       project) version="$PROJECT_VERSION" ;;
       nodejs-client) version="$NODEJS_CLIENT_VERSION" ;;
+      python-client) version="$PYTHON_CLIENT_VERSION" ;;
       cli) version="$CLI_VERSION" ;;
     esac
     message="${message:+$message, }$target $version"
@@ -167,7 +175,7 @@ prepare_release_branch() {
   local branch
 
   resolve_versions
-  branch="release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+  branch="release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$PYTHON_CLIENT_VERSION" "$CLI_VERSION")"
 
   checkout_release_branch "$branch"
   bump_targets

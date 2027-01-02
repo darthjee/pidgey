@@ -14,6 +14,7 @@ target_version() {
   case "$1" in
     project) printf '%s\n' "$PROJECT_VERSION" ;;
     nodejs-client) printf '%s\n' "$NODEJS_CLIENT_VERSION" ;;
+    python-client) printf '%s\n' "$PYTHON_CLIENT_VERSION" ;;
     cli) printf '%s\n' "$CLI_VERSION" ;;
   esac
 }
@@ -23,6 +24,7 @@ tag_name() {
   case "$1" in
     project) printf '%s\n' "$2" ;;
     nodejs-client) printf 'pidgey-client-v%s\n' "$2" ;;
+    python-client) printf 'pidgey-client-python-v%s\n' "$2" ;;
     cli) printf 'pidgey-cli-v%s\n' "$2" ;;
   esac
 }

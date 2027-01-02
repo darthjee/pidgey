@@ -10,11 +10,13 @@
 # "true" for each requested target
 RELEASE_PROJECT="false"
 RELEASE_NODEJS_CLIENT="false"
+RELEASE_PYTHON_CLIENT="false"
 RELEASE_CLI="false"
 
 # Explicit version of each target, empty when omitted
 PROJECT_VERSION=""
 NODEJS_CLIENT_VERSION=""
+PYTHON_CLIENT_VERSION=""
 CLI_VERSION=""
 
 # Requested targets, space separated, always in the release order

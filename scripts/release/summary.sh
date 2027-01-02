@@ -9,10 +9,11 @@
 # Versions of each target of the last parsed head, empty when absent
 HEAD_PROJECT_VERSION=""
 HEAD_NODEJS_CLIENT_VERSION=""
+HEAD_PYTHON_CLIENT_VERSION=""
 HEAD_CLI_VERSION=""
 
-# Prints the summary for the given versions (project, nodejs-client, cli),
-# skipping the empty ones.
+# Prints the summary for the given versions (project, nodejs-client,
+# python-client, cli), skipping the empty ones.
 build_summary() {
   local summary=""
 
@@ -23,7 +24,10 @@ build_summary() {
     summary="${summary:+$summary-}nodejs-client-$2"
   fi
   if [[ -n "$3" ]]; then
-    summary="${summary:+$summary-}cli-$3"
+    summary="${summary:+$summary-}python-client-$3"
+  fi
+  if [[ -n "$4" ]]; then
+    summary="${summary:+$summary-}cli-$4"
   fi
 
   printf '%s\n' "$summary"
@@ -36,16 +40,18 @@ parse_release_head() {
 
   HEAD_PROJECT_VERSION=""
   HEAD_NODEJS_CLIENT_VERSION=""
+  HEAD_PYTHON_CLIENT_VERSION=""
   HEAD_CLI_VERSION=""
 
   [[ "$head" == release/?* ]] || return 1
   rest="-${head#release/}"
 
   version='[0-9]+\.[0-9]+\.[0-9]+'
-  pattern="^(-project-($version))?(-nodejs-client-($version))?(-cli-($version))?\$"
+  pattern="^(-project-($version))?(-nodejs-client-($version))?(-python-client-($version))?(-cli-($version))?\$"
   [[ "$rest" =~ $pattern ]] || return 1
 
   HEAD_PROJECT_VERSION="${BASH_REMATCH[2]}"
   HEAD_NODEJS_CLIENT_VERSION="${BASH_REMATCH[4]}"
-  HEAD_CLI_VERSION="${BASH_REMATCH[6]}"
+  HEAD_PYTHON_CLIENT_VERSION="${BASH_REMATCH[6]}"
+  HEAD_CLI_VERSION="${BASH_REMATCH[8]}"
 }
