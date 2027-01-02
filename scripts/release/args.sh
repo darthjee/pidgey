@@ -28,7 +28,7 @@ DRY_RUN="false"
 usage() {
   cat <<'USAGE'
 Usage:
-  scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--yes] [--dry-run]
+  scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--python-client [X.Y.Z]] [--yes] [--dry-run]
   scripts/release.sh --help
   scripts/release.sh
 
@@ -38,6 +38,8 @@ Targets (at least one is required; they can be combined):
   --cli [X.Y.Z]            release the pidgey-cli npm package
                            (default: its next patch version)
   --nodejs-client [X.Y.Z]  release the pidgey-client npm package
+                           (default: its next patch version)
+  --python-client [X.Y.Z]  release the pidgey-client PyPI package
                            (default: its next patch version)
 
 Options:
@@ -70,6 +72,7 @@ add_target() {
   case "$flag" in
     --project) seen="$RELEASE_PROJECT" ;;
     --nodejs-client) seen="$RELEASE_NODEJS_CLIENT" ;;
+    --python-client) seen="$RELEASE_PYTHON_CLIENT" ;;
     --cli) seen="$RELEASE_CLI" ;;
   esac
 
@@ -85,6 +88,10 @@ add_target() {
     --nodejs-client)
       RELEASE_NODEJS_CLIENT="true"
       NODEJS_CLIENT_VERSION="$version"
+      ;;
+    --python-client)
+      RELEASE_PYTHON_CLIENT="true"
+      PYTHON_CLIENT_VERSION="$version"
       ;;
     --cli)
       RELEASE_CLI="true"
@@ -102,6 +109,9 @@ order_targets() {
   fi
   if [[ "$RELEASE_NODEJS_CLIENT" == "true" ]]; then
     TARGETS="${TARGETS:+$TARGETS }nodejs-client"
+  fi
+  if [[ "$RELEASE_PYTHON_CLIENT" == "true" ]]; then
+    TARGETS="${TARGETS:+$TARGETS }python-client"
   fi
   if [[ "$RELEASE_CLI" == "true" ]]; then
     TARGETS="${TARGETS:+$TARGETS }cli"
@@ -128,7 +138,7 @@ parse_args() {
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --project | --nodejs-client | --cli)
+      --project | --nodejs-client | --python-client | --cli)
         flag="$1"
         version=""
         has_version="false"
@@ -158,6 +168,6 @@ parse_args() {
   order_targets
 
   if [[ -z "$TARGETS" ]]; then
-    argument_error "At least one of --project, --cli, --nodejs-client is required. See --help."
+    argument_error "At least one of --project, --cli, --nodejs-client, --python-client is required. See --help."
   fi
 }
