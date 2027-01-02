@@ -11,7 +11,8 @@ Commands on the host run over SSH as the host user (see [variables.md](variables
 ## Release
 
 `scripts/release.sh` releases the project (and, with other flags, the
-[client packages](#release-a-client-package)) in one run: version bump, release PR, merge, wait
+[npm client packages](#release-a-client-package) and the
+[Python client](#release-the-python-client)) in one run: version bump, release PR, merge, wait
 for CI in `main`, tag and GitHub release. Run it from a clone of the repository, on a maintainer's machine or
 anywhere with the same credentials; it needs no AI session. When it cannot be used,
 [release by hand](#release-by-hand). Both paths end with [the same
@@ -20,13 +21,14 @@ verification](#verify-the-release).
 ### Run the release script
 
 ```bash
-scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--yes] [--dry-run]
+scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]] [--python-client [X.Y.Z]] [--yes] [--dry-run]
 ```
 
 | Flag | Releases or does | Version when omitted |
 | --- | --- | --- |
 | `--project [X.Y.Z]` | The project. | README's "Next Release". |
 | `--nodejs-client [X.Y.Z]` | The `pidgey-client` npm package. | Its next patch. |
+| `--python-client [X.Y.Z]` | The `pidgey-client` PyPI package. | Its next patch. |
 | `--cli [X.Y.Z]` | The `pidgey-cli` npm package. | Its next patch. |
 | `--yes` | Skips every confirmation (see below). | |
 | `--dry-run` | Stops after the local commit: no push, PR, merge, tag or GitHub release. | |
@@ -35,11 +37,11 @@ scripts/release.sh [--project [X.Y.Z]] [--cli [X.Y.Z]] [--nodejs-client [X.Y.Z]]
 - Running it with no argument also prints the usage and exits `0`; it never defaults to a
   project release.
 - Targets can be combined, and then share one branch and PR. They are always processed in the
-  order `project`, `nodejs-client`, `cli`.
+  order `project`, `nodejs-client`, `python-client`, `cli`.
 - Omitted versions are read from `origin/main`, or from the branch name of a
   [resumed](#resume-a-release) release.
 - **`--yes` also skips the confirmations of the tags**, which deploy to production
-  (`--project`) or publish a package to npm (the client flags). Without it, only `y` or `yes`
+  (`--project`) or publish a package to npm or PyPI (the client flags). Without it, only `y` or `yes`
   confirms, once before the merge and once before each tag.
 - `--yes` with `--dry-run` is accepted and changes nothing.
 
@@ -64,7 +66,18 @@ Argument errors exit `2`:
 | Unknown argument | `Unknown flag: <flag>. See --help.` |
 | Target flag given twice | `<flag> given more than once. See --help.` |
 | Version not in `X.Y.Z` form | `Invalid version for <flag>: <value>` |
-| Arguments given, but no target flag | `At least one of --project, --cli, --nodejs-client is required. See --help.` |
+| Arguments given, but no target flag | `At least one of --project, --cli, --nodejs-client, --python-client is required. See --help.` |
+
+A run that is not a [resume](#resume-a-release) also refuses, with exit `1`, a `python-client`
+version (given or defaulted) whose tag is already on `origin`, also with `--dry-run` and when other
+targets are combined with it:
+
+```
+The tag pidgey-client-python-vX.Y.Z is already on origin: nothing was pushed. Choose a higher --python-client version, or rerun the CircleCI workflow of the tag if its publish failed.
+```
+
+No branch is created and the checkout is left detached at `origin/main`. If the publish of that tag
+failed, [rerun its workflow](#rerun-a-failed-pypi-publish) instead of releasing again.
 
 ### What a run does
 
@@ -95,6 +108,7 @@ Argument errors exit `2`:
    | --- | --- |
    | `project` | `X.Y.Z` |
    | `nodejs-client` | `pidgey-client-vX.Y.Z` |
+   | `python-client` | `pidgey-client-python-vX.Y.Z` |
    | `cli` | `pidgey-cli-vX.Y.Z` |
 
    The tags are lightweight and unsigned. Before the first push, every tag of the run is checked:
@@ -524,7 +538,7 @@ scripts/release.sh --nodejs-client --cli
 
 Usage, confirmations, resuming and exit codes are the ones of [Release](#release). It bumps the
 packages, merges the release PR, pushes `pidgey-client-vX.Y.Z` and `pidgey-cli-vX.Y.Z` on the
-merge commit and creates their GitHub releases. In a combined client release it keeps the required order:
+merge commit and creates their GitHub releases. When both are released it keeps the required order:
 
 1. it pushes the library tag;
 2. it waits for the library on the public npm registry, running
@@ -539,8 +553,7 @@ version never reached npm, give up the release with a
 [higher version](#resume-a-release).
 
 After the run, check `publish_client` / `publish_cli` in CircleCI and `npm view`, as in steps 3
-to 6 below. The script does not cover the
-[Python client](#release-the-python-client).
+to 6 below.
 
 ### Release a client package by hand
 
@@ -787,11 +800,30 @@ the first release (#355). The name reservation that creates the project is done.
 CI publishes a release. After the tag is pushed there is nothing to approve. The first one also
 follows [First PyPI publish](#first-pypi-publish).
 
+[`scripts/release.sh`](#run-the-release-script) is the primary path, with `--python-client`,
+alone or together with other targets:
+
+```bash
+scripts/release.sh --python-client
+```
+
+Usage, confirmations, resuming and exit codes are the ones of [Release](#release). It bumps the
+package, merges the release PR, pushes `pidgey-client-python-vX.Y.Z` on the merge commit and
+creates its GitHub release. The tag does not wait for any other package: in a combined run it is
+pushed before the npm wait that precedes the CLI tag. The script does not follow the publish
+pipeline: continue with steps 3 and 4 below.
+
+A version equal to the one in `origin/main` and not tagged yet changes nothing in the bump: alone,
+the run stops with nothing to release, so tag it by hand; combined with a target that does produce
+a change, it is tagged on the merge commit.
+
+When the script cannot be used, steps 1 and 2 are the manual fallback:
+
 1. **Release PR:** on a branch, run `scripts/bump-version.sh python-client [X.Y.Z]` (without a
    version, the next patch). It sets the version in `clients/python/pyproject.toml` and in
    `clients/python/src/pidgey_client/_version.py`, and adds the `## X.Y.Z` heading to
    `clients/python/CHANGELOG.md` (the date, `## X.Y.Z - YYYY-MM-DD`, is optional and added by
-   hand). `scripts/release.sh` does not handle the Python client.
+   hand).
 2. After the merge, check that CI is green on `main`, then tag the merge commit and push the tag:
 
    ```bash
