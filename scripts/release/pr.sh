@@ -25,6 +25,7 @@ release_target_list() {
     case "$target" in
       project) version="$PROJECT_VERSION" ;;
       nodejs-client) version="$NODEJS_CLIENT_VERSION" ;;
+      python-client) version="$PYTHON_CLIENT_VERSION" ;;
       cli) version="$CLI_VERSION" ;;
     esac
     printf -- '- %s %s\n' "$target" "$version"
@@ -35,7 +36,8 @@ release_target_list() {
 open_release_pr() {
   local branch="$1" title output
 
-  title="Release $(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+  title="Release $(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" \
+    "$PYTHON_CLIENT_VERSION" "$CLI_VERSION")"
 
   output="$(
     cd "$ROOT" &&

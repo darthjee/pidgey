@@ -120,8 +120,12 @@ patch; moving to `1.0.0` is a later, explicit decision. Versions are plain `X.Y.
 post- or dev-releases. The version is static in `[project] version`, independent of the npm
 library and of the backend, and `__version__` in `_version.py` is kept equal to it by a test.
 Bump with `scripts/bump-version.sh python-client [X.Y.Z]` rather than by hand
-([what it updates](../clients.md#versioning)). `scripts/release.sh` does not handle the Python
-client.
+([what it updates](../clients.md#versioning)). The primary release path is
+`scripts/release.sh --python-client [X.Y.Z]`, alone or with its other targets: it bumps the
+version, takes it through a release PR and, once CI passes on `main`, pushes the
+[release tag](#release-tag) and creates the GitHub release. Without a version, it takes the next
+patch of the `pyproject.toml` one on `origin/main`
+([procedure](../deployment/operations.md#release-the-python-client)).
 
 | | Changes |
 | --- | --- |

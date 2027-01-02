@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# release.sh — release pidgey and/or its Node.js client packages.
+# release.sh — release pidgey and/or its client packages.
 #
 # Run scripts/release.sh --help for the usage.
 #
@@ -30,6 +30,8 @@ source "$SCRIPT_DIR/bump-version/project.sh"
 source "$SCRIPT_DIR/bump-version/nodejs-client.sh"
 # shellcheck source-path=SCRIPTDIR source=bump-version/cli.sh
 source "$SCRIPT_DIR/bump-version/cli.sh"
+# shellcheck source-path=SCRIPTDIR source=bump-version/python-client.sh
+source "$SCRIPT_DIR/bump-version/python-client.sh"
 # shellcheck source-path=SCRIPTDIR source=release/args.sh
 source "$SCRIPT_DIR/release/args.sh"
 # shellcheck source-path=SCRIPTDIR source=release/summary.sh
@@ -69,7 +71,7 @@ main() {
     # An empty PR_URL means nothing was resumed.
     if [[ -z "$PR_URL" ]]; then
       prepare_release_branch
-      open_release_pr "release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+      open_release_pr "release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$PYTHON_CLIENT_VERSION" "$CLI_VERSION")"
     fi
 
     poll_release_pr

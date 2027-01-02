@@ -2,8 +2,9 @@
 #
 # The release branch of scripts/release.sh: version resolution, branch, bump,
 # commit and push. Meant to be SOURCED: it reads ROOT, DRY_RUN and the parsed
-# request of args.sh, and uses fail (preflight.sh), build_summary (summary.sh)
-# and the helpers of scripts/bump-version/*.sh.
+# request of args.sh, and uses fail (preflight.sh), build_summary (summary.sh),
+# read_remote_tags, remote_tag_commit and tag_name (tags.sh) and the helpers of
+# scripts/bump-version/*.sh.
 #
 # It checks out other commits, so every script it needs must be sourced before
 # it runs; bump-version.sh is deliberately the one of the checked out commit.
@@ -14,6 +15,7 @@ default_version() {
   case "$1" in
     project) project_default_version ;;
     nodejs-client) nodejs_client_default_version ;;
+    python-client) python_client_default_version ;;
     cli) cli_default_version ;;
   esac
 }
@@ -46,8 +48,26 @@ resolve_versions() {
   if [[ "$RELEASE_NODEJS_CLIENT" == "true" ]]; then
     NODEJS_CLIENT_VERSION="$(resolve_version nodejs-client "$NODEJS_CLIENT_VERSION")" || exit 1
   fi
+  if [[ "$RELEASE_PYTHON_CLIENT" == "true" ]]; then
+    PYTHON_CLIENT_VERSION="$(resolve_version python-client "$PYTHON_CLIENT_VERSION")" || exit 1
+  fi
   if [[ "$RELEASE_CLI" == "true" ]]; then
     CLI_VERSION="$(resolve_version cli "$CLI_VERSION")" || exit 1
+  fi
+}
+
+# Fails when the resolved python-client version is already tagged on origin:
+# its PR would be merged and then no tag of the run could be pushed.
+require_untagged_python_client() {
+  local tag
+
+  [[ "$RELEASE_PYTHON_CLIENT" == "true" ]] || return 0
+
+  read_remote_tags
+  tag="$(tag_name python-client "$PYTHON_CLIENT_VERSION")"
+
+  if [[ -n "$(remote_tag_commit "$tag")" ]]; then
+    fail "The tag $tag is already on origin: nothing was pushed. Choose a higher --python-client version, or rerun the CircleCI workflow of the tag if its publish failed."
   fi
 }
 
@@ -112,6 +132,9 @@ bump_targets() {
       nodejs-client)
         "$ROOT/scripts/bump-version.sh" nodejs-client "$NODEJS_CLIENT_VERSION"
         ;;
+      python-client)
+        "$ROOT/scripts/bump-version.sh" python-client "$PYTHON_CLIENT_VERSION"
+        ;;
       cli)
         "$ROOT/scripts/bump-version.sh" cli "$CLI_VERSION"
         ;;
@@ -127,6 +150,7 @@ release_message() {
     case "$target" in
       project) version="$PROJECT_VERSION" ;;
       nodejs-client) version="$NODEJS_CLIENT_VERSION" ;;
+      python-client) version="$PYTHON_CLIENT_VERSION" ;;
       cli) version="$CLI_VERSION" ;;
     esac
     message="${message:+$message, }$target $version"
@@ -167,7 +191,8 @@ prepare_release_branch() {
   local branch
 
   resolve_versions
-  branch="release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$CLI_VERSION")"
+  require_untagged_python_client
+  branch="release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$PYTHON_CLIENT_VERSION" "$CLI_VERSION")"
 
   checkout_release_branch "$branch"
   bump_targets
