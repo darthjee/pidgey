@@ -52,6 +52,7 @@ head_version() {
   case "$1" in
     project) printf '%s\n' "$HEAD_PROJECT_VERSION" ;;
     nodejs-client) printf '%s\n' "$HEAD_NODEJS_CLIENT_VERSION" ;;
+    python-client) printf '%s\n' "$HEAD_PYTHON_CLIENT_VERSION" ;;
     cli) printf '%s\n' "$HEAD_CLI_VERSION" ;;
   esac
 }
@@ -78,7 +79,7 @@ find_pending_targets() {
 
   PENDING_TARGETS=""
 
-  for target in project nodejs-client cli; do
+  for target in project nodejs-client python-client cli; do
     best=""
     best_url=""
 
@@ -132,6 +133,10 @@ requests_higher_version() {
       requested="$RELEASE_NODEJS_CLIENT"
       explicit="$NODEJS_CLIENT_VERSION"
       ;;
+    python-client)
+      requested="$RELEASE_PYTHON_CLIENT"
+      explicit="$PYTHON_CLIENT_VERSION"
+      ;;
     cli)
       requested="$RELEASE_CLI"
       explicit="$CLI_VERSION"
@@ -172,7 +177,7 @@ missing_items() {
 finish_command() {
   local target version command="scripts/release.sh"
 
-  for target in project nodejs-client cli; do
+  for target in project nodejs-client python-client cli; do
     version="$(head_version "$target")"
     [[ -n "$version" ]] || continue
     command="$command --$target $version"
@@ -239,6 +244,7 @@ resume_merged_pr() {
   PR_MERGED="true"
   PROJECT_VERSION="$HEAD_PROJECT_VERSION"
   NODEJS_CLIENT_VERSION="$HEAD_NODEJS_CLIENT_VERSION"
+  PYTHON_CLIENT_VERSION="$HEAD_PYTHON_CLIENT_VERSION"
   CLI_VERSION="$HEAD_CLI_VERSION"
 
   for target in $TARGETS; do
