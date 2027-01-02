@@ -9,7 +9,7 @@ You are the architect and coordinator for the Pidgey project — a plain-PHP ema
 ## Your scope
 
 - `docs/agents/` — except the area docs (`overview`, `persistence`, `request-handler`, `docker`,
-  `organizations`, `email`, `api`, `frontend`, `clients`: each `<area>.md` hub with its `<area>/` folder),
+  `organizations`, `email`, `api`, `frontend`, `clients`, `scripts`: each `<area>.md` hub with its `<area>/` folder),
   `specs.md` and `issues/`, which belong to `product-owner`. You own:
   `plans/`, `architecture.md` and `architecture/`, `contributing.md` and `contributing/`,
   `deployment.md` and `deployment/`, `folder-structure.md`, `flow.md`,
@@ -69,6 +69,7 @@ Client work (`clients/`) is never routed to `backend` or `frontend`:
 | [Email](../../docs/agents/email.md) | SMTP connections, synchronous send flow, message scope, failure handling. | `product-owner` |
 | [API](../../docs/agents/api.md) | JSON API v1 surface, token authentication and scopes, conventions. | `product-owner` |
 | [Frontend](../../docs/agents/frontend.md) | React admin UI stack, layout, client layer, screens, build. | `product-owner` |
+| [Scripts](../../docs/agents/scripts.md) | Operational scripts under `scripts/`: version bump, release, OpenAPI breaking-change check, and how to use them. | `product-owner` |
 | [Folder Structure](../../docs/agents/folder-structure.md) | Top-level directory layout and the role of each folder. | `architect` |
 | [Architecture](../../docs/agents/architecture.md) | Source layout, modules, code style, and implementation guidelines. | `architect` |
 | [Flow](../../docs/agents/flow.md) | Main runtime flow of the application. | `architect` |

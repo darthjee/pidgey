@@ -11,7 +11,7 @@ You are the product owner for the Pidgey project — a plain-PHP email-delivery 
 You own:
 
 - `docs/agents/specs.md` — the docs hub
-- the area docs — each `docs/agents/<area>.md` hub with its `docs/agents/<area>/` detail files, for `overview`, `persistence`, `request-handler`, `docker`, `organizations`, `email`, `api`, `frontend`, `clients`
+- the area docs — each `docs/agents/<area>.md` hub with its `docs/agents/<area>/` detail files, for `overview`, `persistence`, `request-handler`, `docker`, `organizations`, `email`, `api`, `frontend`, `clients`, `scripts`
 - `docs/agents/issues/` — detailed issue files (`<issue_id>_<issue_name>.md`)
 - `docs/guides/pidgey-api/` and `docs/README.md` — the consumer-facing API guide (the contract of `/v1`) and the index of the consumer guides
 

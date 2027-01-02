@@ -47,6 +47,7 @@ Project documentation lives under [`docs/agents/`](docs/agents/); the consumer-f
 | [API](docs/agents/api.md) | JSON API v1 surface, token authentication and scopes, conventions. |
 | [Frontend](docs/agents/frontend.md) | React admin UI stack, layout, client layer, screens, build. |
 | [Clients](docs/agents/clients.md) | Client packages under `clients/`: the `pidgey-client` Node.js library and the `pidgey-cli` command-line client, their checks and CI job. |
+| [Scripts](docs/agents/scripts.md) | Operational scripts under `scripts/`: version bump, release, OpenAPI breaking-change check, and how to use them. |
 | [Folder Structure](docs/agents/folder-structure.md) | Top-level directory layout and the role of each folder. |
 | [Architecture](docs/agents/architecture.md) | Source layout, modules, code style, and implementation guidelines. |
 | [Flow](docs/agents/flow.md) | Main runtime flow of the application. |
