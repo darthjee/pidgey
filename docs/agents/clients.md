@@ -20,6 +20,7 @@ their types and contract spec come from the `/v1` OpenAPI document
 | [python.md](clients/python.md) | The Python `pidgey-client` package: release state, stack, modules, deviations from the Node client, versioning and breaking changes, checks, package contents, release mechanism, scripts and jobs, integration tests, commands. |
 | [python-library.md](clients/python-library.md) | The behaviour of the Python library: options, `send`, timeouts, cleartext rule and TLS, errors, failure classification, retries, token secrecy, connections. |
 | [python-django.md](clients/python-django.md) | The Django email backend of the Python client: settings, message mapping, sending, logging, shared client, token hygiene. |
+| [new-client.md](clients/new-client.md) | The checklist for adding a client: its targets in the bump and release scripts, its release tag, and the docs of both scripts. |
 
 The `clients/` folder:
 
