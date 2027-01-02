@@ -7,6 +7,8 @@ A release heading is the bare version, without brackets: `## X.Y.Z` or `## X.Y.Z
 
 ## Unreleased
 
+## 0.1.1
+
 ## 0.1.0 - 2026-12-24
 
 - First real release: `PidgeyClient`, a synchronous client for `POST /v1/messages` with zero
