@@ -2,8 +2,9 @@
 #
 # The release branch of scripts/release.sh: version resolution, branch, bump,
 # commit and push. Meant to be SOURCED: it reads ROOT, DRY_RUN and the parsed
-# request of args.sh, and uses fail (preflight.sh), build_summary (summary.sh)
-# and the helpers of scripts/bump-version/*.sh.
+# request of args.sh, and uses fail (preflight.sh), build_summary (summary.sh),
+# read_remote_tags, remote_tag_commit and tag_name (tags.sh) and the helpers of
+# scripts/bump-version/*.sh.
 #
 # It checks out other commits, so every script it needs must be sourced before
 # it runs; bump-version.sh is deliberately the one of the checked out commit.
@@ -52,6 +53,21 @@ resolve_versions() {
   fi
   if [[ "$RELEASE_CLI" == "true" ]]; then
     CLI_VERSION="$(resolve_version cli "$CLI_VERSION")" || exit 1
+  fi
+}
+
+# Fails when the resolved python-client version is already tagged on origin:
+# its PR would be merged and then no tag of the run could be pushed.
+require_untagged_python_client() {
+  local tag
+
+  [[ "$RELEASE_PYTHON_CLIENT" == "true" ]] || return 0
+
+  read_remote_tags
+  tag="$(tag_name python-client "$PYTHON_CLIENT_VERSION")"
+
+  if [[ -n "$(remote_tag_commit "$tag")" ]]; then
+    fail "The tag $tag is already on origin: nothing was pushed. Choose a higher --python-client version, or rerun the CircleCI workflow of the tag if its publish failed."
   fi
 }
 
@@ -175,6 +191,7 @@ prepare_release_branch() {
   local branch
 
   resolve_versions
+  require_untagged_python_client
   branch="release/$(build_summary "$PROJECT_VERSION" "$NODEJS_CLIENT_VERSION" "$PYTHON_CLIENT_VERSION" "$CLI_VERSION")"
 
   checkout_release_branch "$branch"
