@@ -18,6 +18,7 @@ built yet, in the [Specs](#specs) table; a spec is removed once the as-built doc
 | [api](api.md) | JSON API v1 surface, token authentication and scopes, conventions. |
 | [frontend](frontend.md) | React admin UI stack, layout, client layer, screens, build. |
 | [clients](clients.md) | Client libraries under `clients/`: the `pidgey-client` Node.js package, the `pidgey-cli` command and the `pidgey-client` Python package (with its Django email backend), their checks, CI jobs and npm and PyPI releases. |
+| [scripts](scripts.md) | Maintenance scripts under `scripts/`: version bump, release and OpenAPI breaking-change check. |
 | [contributing](contributing.md) | Commit, PR and code-organization rules, plus testing, linting and definition of done in [contributing/testing.md](contributing/testing.md). |
 | [deployment](deployment.md) | The production deployment as implemented: pipeline, variables, server, operations, known gaps. |
 
